@@ -38,6 +38,8 @@ h1, h2, p { margin: 0; }
     font-weight: 780;
     letter-spacing: -0.04em;
 }
+.masthead-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; }
+.tv-link { color: var(--accent); font-weight: 650; text-underline-offset: .2em; }
 
 .connection, .secondary { color: var(--secondary); }
 .connection {
@@ -108,7 +110,7 @@ button {
 
 button:not(:disabled):hover { background: #34445d; }
 button:disabled { opacity: 0.48; cursor: default; }
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .tv-link:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
 }

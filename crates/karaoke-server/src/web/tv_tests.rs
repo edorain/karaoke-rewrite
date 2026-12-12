@@ -10,6 +10,24 @@ async fn body(response: Response) -> String {
 }
 
 #[tokio::test]
+async fn host_controls_link_to_the_tv_display() {
+    let host = body(super::phone::host_page()).await;
+    let guest = body(super::phone::page()).await;
+    assert!(
+        host.contains(r#"href="/tv""#),
+        "host navigation opens the TV view"
+    );
+    assert!(
+        host.contains("Open TV display"),
+        "the link describes its destination"
+    );
+    assert!(
+        !guest.contains(r#"href="/tv""#),
+        "the guest page only links to available routes"
+    );
+}
+
+#[tokio::test]
 async fn tv_uses_the_configured_guest_url_and_bundled_qr() {
     let display = Display::new("http://karaoke.local:8787").expect("encode join URL");
     let html = body(display.page()).await;

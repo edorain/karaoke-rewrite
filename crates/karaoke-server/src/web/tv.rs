@@ -75,7 +75,7 @@ pub(super) fn router(display: Display) -> Router {
         )
         .route(
             "/assets/tv.mjs",
-            get(|| async { super::phone::asset("text/javascript; charset=utf-8", SCRIPT) }),
+            get(|| async { super::phone::asset("text/javascript; charset=utf-8", SCRIPT.into()) }),
         )
         .with_state(display)
 }

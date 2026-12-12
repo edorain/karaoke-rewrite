@@ -33,7 +33,7 @@ KARAOKE_LIBRARY_ROOT="/path/to/songs" \
 cargo run --locked --offline -p karaoke-server
 ```
 
-On the host, open `http://127.0.0.1:8788/tv` on the TV and put the browser in fullscreen with F11. Open `http://127.0.0.1:8788/` in another tab or window for host controls. Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output.
+Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. Move the new tab to the TV and press F11 for fullscreen. You can also open `http://127.0.0.1:8788/tv` directly. Keep the host controls open in another tab or window. Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output.
 
 1. Confirm the idle screen shows the host's LAN URL and a scannable QR. Join from both phones, give them distinct singer names, and search for local songs.
 2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.

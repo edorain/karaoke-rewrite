@@ -49,7 +49,15 @@ const HELLO_LIMIT: Duration = Duration::from_secs(10);
 
 pub(crate) fn router(listener: Listener) -> Router {
     let mut router = Router::new()
-        .route("/", get(|| async { phone::page() }))
+        .route(
+            "/",
+            get(|State(listener): State<Listener>| async move {
+                match listener.role {
+                    WireRole::Host => phone::host_page(),
+                    WireRole::Guest => phone::page(),
+                }
+            }),
+        )
         .route("/assets/karaoke.css", get(|| async { phone::stylesheet() }))
         .route("/assets/phone.mjs", get(|| async { phone::script() }))
         .route(
