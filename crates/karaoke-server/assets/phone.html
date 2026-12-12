@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Karaoke</title>
+    <link rel="stylesheet" href="/assets/karaoke.css">
+    <script type="module" src="/assets/phone.mjs"></script>
+</head>
+<body>
+    <div class="shell">
+        <header class="masthead">
+            <h1>Karaoke</h1>
+            <p id="connection" class="connection" role="status">Connecting</p>
+        </header>
+        <main>
+            <section class="player" aria-labelledby="playing-heading">
+                <div class="player-heading">
+                    <h2 id="playing-heading">Now playing</h2>
+                    <span id="position" class="position"></span>
+                </div>
+                <p id="current-title" class="current-title">Waiting for the session</p>
+                <p id="current-singer" class="secondary"></p>
+                <div class="transport" aria-label="Playback controls">
+                    <button id="pause" type="button" disabled>Pause</button>
+                    <button id="restart" type="button" disabled>Restart</button>
+                    <button id="skip" type="button" disabled>Skip</button>
+                </div>
+                <div class="volume">
+                    <label for="volume">Volume</label>
+                    <input id="volume" type="range" min="0" max="100" value="100" disabled>
+                    <output id="volume-value" for="volume">100%</output>
+                </div>
+                <div class="next">
+                    <span>Up next</span>
+                    <p><strong id="next-title">—</strong> <span id="next-singer" class="secondary"></span></p>
+                </div>
+            </section>
+
+            <p id="notice" class="notice" role="status" hidden></p>
+
+            <form id="name-form" class="name-form">
+                <label for="singer-name">Your name</label>
+                <input id="singer-name" name="singer-name" autocomplete="nickname" maxlength="160" required disabled>
+                <button id="save-name" type="submit" disabled>Save</button>
+            </form>
+
+            <div class="columns">
+                <section class="panel library" aria-labelledby="library-heading">
+                    <div class="section-heading">
+                        <h2 id="library-heading">Song library</h2>
+                        <button id="rescan" type="button" hidden disabled>Rescan</button>
+                    </div>
+                    <label class="search-label" for="search">Search songs</label>
+                    <input id="search" type="search" maxlength="256" placeholder="Enter a song title" disabled>
+                    <p id="library-status" class="secondary" role="status">Waiting for the library</p>
+                    <ul id="songs" class="rows" aria-label="Search results"></ul>
+                    <button id="load-more" type="button" hidden disabled>Load more</button>
+                </section>
+                <section class="panel" aria-labelledby="queue-heading">
+                    <h2 id="queue-heading">Queue <span id="queue-count" class="secondary"></span></h2>
+                    <p id="queue-empty" class="secondary">Waiting for the queue</p>
+                    <ol id="queue" class="rows" aria-label="Pending requests"></ol>
+                </section>
+            </div>
+        </main>
+        <noscript><p>Enable JavaScript to join the session.</p></noscript>
+    </div>
+</body>
+</html>

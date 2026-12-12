@@ -1,0 +1,28 @@
+name: Workspace check
+
+"on":
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Install the workspace toolchain
+        run: rustup toolchain install --profile minimal
+      - name: Install verification tools
+        run: |
+          cargo install --locked --version 1.59.0 just
+          cargo install --locked --version 0.9.151 cargo-nextest
+          cargo install --locked --version 0.22.2 cargo-deny
+          cargo install --locked --version 0.10.1 cargo-machete
+      - name: Check the workspace
+        run: just check
+      - name: Exercise the loopback WebSocket
+        run: cargo test --locked -p karaoke-server real_websocket_welcomes_snapshots_and_pongs -- --ignored

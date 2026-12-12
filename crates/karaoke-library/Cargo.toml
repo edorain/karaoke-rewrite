@@ -1,0 +1,20 @@
+[package]
+name = "karaoke-library"
+description = "Media library boundary for the home karaoke system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+camino = "1.2.6"
+caseless = "0.2.2"
+karaoke-core = { path = "../karaoke-core", version = "0.0.0" }
+rustix = { version = "1.1.6", features = ["fs"] }
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

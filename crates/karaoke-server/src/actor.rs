@@ -1,0 +1,439 @@
+//! Single-writer session actor and its mailbox.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    io,
+};
+
+use karaoke_core::{
+    Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlaybackObservation, SongId, State,
+    Volume, apply, apply_player_event, register_singer,
+};
+use karaoke_protocol::{
+    DiagnosticOutcome, DiagnosticRecord, Diagnostics, ErrorCode, Intent, LibraryPage, LibraryQuery,
+    PublicState, ServerMessage, SessionToken, VERSION, WireEvent, WireRejection, WireRole,
+};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, warn};
+
+use crate::{library_worker::Scanned, player_worker::Desired};
+
+mod library;
+mod mailbox;
+#[cfg(test)]
+mod player_tests;
+mod recent;
+use library::Library;
+use recent::Recent;
+
+pub(crate) const MAILBOX_CAPACITY: usize = 256;
+pub(crate) const OUTBOUND_CAPACITY: usize = 64;
+const DEDUPE_CAPACITY: usize = 256;
+const SINGER_CAPACITY: usize = 1024;
+const CONNECTION_CAPACITY: usize = 256;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct ConnectionId(u64);
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ReceiptRequest {
+    pub(crate) command_id: u64,
+    pub(crate) expected_revision: Option<u64>,
+    pub(crate) command: Intent,
+}
+
+pub(crate) enum Message {
+    Join {
+        role: WireRole,
+        token: Option<SessionToken>,
+        outbound: mpsc::Sender<ServerMessage>,
+        cancelled: CancellationToken,
+        response: oneshot::Sender<Option<ConnectionId>>,
+    },
+    Command {
+        connection: ConnectionId,
+        request: ReceiptRequest,
+    },
+    Disconnect(ConnectionId),
+    Inspect(oneshot::Sender<Diagnostics>),
+    LibraryScanned(io::Result<Scanned>),
+    PlayerObserved(PlaybackObservation),
+    BrowseLibrary {
+        query: LibraryQuery,
+        reply: oneshot::Sender<LibraryPage>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Outcome {
+    Accepted(u64),
+    Rejected(WireRejection),
+}
+
+struct Connection {
+    singer: ClientId,
+    role: WireRole,
+    outbound: mpsc::Sender<ServerMessage>,
+    cancelled: CancellationToken,
+}
+
+struct Receipt {
+    request: ReceiptRequest,
+    outcome: Outcome,
+}
+
+pub(crate) struct Session {
+    state: State,
+    issue_token: fn(u64) -> Result<SessionToken, ErrorCode>,
+    tokens: BTreeMap<SessionToken, ClientId>,
+    receipts: BTreeMap<ClientId, VecDeque<Receipt>>,
+    connections: BTreeMap<ConnectionId, Connection>,
+    recent: Recent,
+    library: Library,
+    player: Option<watch::Sender<Desired>>,
+    last_connection: u64,
+    last_singer: u64,
+    last_entry: u64,
+}
+
+impl Session {
+    pub(crate) fn new(catalog: BTreeSet<SongId>) -> Self {
+        Self::from_state(State::new(catalog, BTreeMap::new()))
+    }
+
+    fn from_state(state: State) -> Self {
+        Self {
+            state,
+            issue_token: issue_os_token,
+            tokens: BTreeMap::new(),
+            receipts: BTreeMap::new(),
+            connections: BTreeMap::new(),
+            recent: Recent::default(),
+            library: Library::default(),
+            player: None,
+            last_connection: 0,
+            last_singer: 0,
+            last_entry: 0,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_token_source(
+        catalog: BTreeSet<SongId>,
+        issue_token: fn(u64) -> Result<SessionToken, ErrorCode>,
+    ) -> Self {
+        Self {
+            issue_token,
+            ..Self::new(catalog)
+        }
+    }
+
+    pub(crate) fn join(
+        &mut self,
+        role: WireRole,
+        token: Option<SessionToken>,
+        outbound: mpsc::Sender<ServerMessage>,
+        cancelled: CancellationToken,
+    ) -> Option<ConnectionId> {
+        if cancelled.is_cancelled() {
+            return None;
+        }
+        let id = ConnectionId(self.last_connection.checked_add(1)?);
+        // Reserve both initial frames before registering a singer. The same
+        // actor turn installs the connection before any later revision.
+        let mut initial = outbound.try_reserve_many(2).ok()?;
+        let singer = match (self.connections.len() < CONNECTION_CAPACITY, token) {
+            (false, _) => Err(ErrorCode::Unavailable),
+            (true, Some(token)) => self
+                .tokens
+                .get(&token)
+                .copied()
+                .map(|singer| (singer, None))
+                .ok_or(ErrorCode::InvalidSession),
+            (true, None) => self
+                .create_singer()
+                .map(|(singer, token)| (singer, Some(token))),
+        };
+        let (singer, issued) = match singer {
+            Ok(identity) => identity,
+            Err(code) => {
+                initial.next()?.send(ServerMessage::Error {
+                    protocol_version: VERSION,
+                    code,
+                });
+                return None;
+            }
+        };
+        initial.next()?.send(ServerMessage::Welcome {
+            protocol_version: VERSION,
+            client_id: singer.get(),
+            role,
+            token: issued,
+        });
+        initial.next()?.send(ServerMessage::Snapshot {
+            protocol_version: VERSION,
+            revision: self.state.revision().get(),
+            state: PublicState::from(&self.state),
+        });
+        drop(initial);
+        self.connections.insert(
+            id,
+            Connection {
+                singer,
+                role,
+                outbound,
+                cancelled,
+            },
+        );
+        self.last_connection = id.0;
+        debug!(
+            client_id = singer.get(),
+            connection_id = id.0,
+            ?role,
+            "connection joined"
+        );
+        Some(id)
+    }
+
+    fn create_singer(&mut self) -> Result<(ClientId, SessionToken), ErrorCode> {
+        if self.tokens.len() >= SINGER_CAPACITY {
+            return Err(ErrorCode::Unavailable);
+        }
+        let id = self
+            .last_singer
+            .checked_add(1)
+            .ok_or(ErrorCode::Unavailable)?;
+        let token = (self.issue_token)(id)?;
+        if self.tokens.contains_key(&token) {
+            return Err(ErrorCode::Unavailable);
+        }
+        let singer = ClientId::new(id);
+        let joined = register_singer(
+            &self.state,
+            singer,
+            DisplayName::new(format!("Singer {id}")),
+        )
+        .map_err(|reason| {
+            warn!(%reason, "singer registration failed");
+            ErrorCode::Unavailable
+        })?;
+        self.tokens.insert(token, singer);
+        self.last_singer = id;
+        self.publish(joined);
+        Ok((singer, token))
+    }
+
+    pub(crate) fn disconnect(&mut self, id: ConnectionId) {
+        if let Some(connection) = self.connections.remove(&id) {
+            connection.cancelled.cancel();
+            debug!(
+                connection_id = id.0,
+                client_id = connection.singer.get(),
+                "connection removed"
+            );
+        }
+    }
+
+    pub(crate) fn command(&mut self, id: ConnectionId, request: ReceiptRequest) {
+        let Some(connection) = self.connections.get(&id) else {
+            return;
+        };
+        let (singer, role) = (connection.singer, connection.role);
+        let command_id = request.command_id;
+        let outcome = self.cached(singer, role, &request).unwrap_or_else(|| {
+            let outcome = self.evaluate(singer, role, &request);
+            if outcome != Outcome::Rejected(WireRejection::Busy) {
+                let history = self.receipts.entry(singer).or_default();
+                if history.len() == DEDUPE_CAPACITY {
+                    history.pop_front();
+                }
+                history.push_back(Receipt { request, outcome });
+            }
+            outcome
+        });
+        let diagnostic = match outcome {
+            Outcome::Accepted(revision) => DiagnosticOutcome::Accepted { revision },
+            Outcome::Rejected(reason) => DiagnosticOutcome::Rejected { reason },
+        };
+        self.recent.record(DiagnosticRecord {
+            client_id: singer.get(),
+            connection_id: id.0,
+            command_id,
+            revision: self.state.revision().get(),
+            outcome: diagnostic,
+        });
+        let message = match outcome {
+            Outcome::Accepted(revision) => ServerMessage::Accepted {
+                protocol_version: VERSION,
+                command_id,
+                revision,
+            },
+            Outcome::Rejected(reason) => ServerMessage::Rejected {
+                protocol_version: VERSION,
+                command_id,
+                reason,
+            },
+        };
+        debug!(
+            client_id = singer.get(),
+            connection_id = id.0,
+            command_id,
+            revision = self.state.revision().get(),
+            ?outcome,
+            "command evaluated"
+        );
+        if self
+            .connections
+            .get(&id)
+            .is_some_and(|connection| connection.outbound.try_send(message).is_err())
+        {
+            self.disconnect(id);
+        }
+    }
+
+    fn cached(
+        &self,
+        singer: ClientId,
+        role: WireRole,
+        request: &ReceiptRequest,
+    ) -> Option<Outcome> {
+        self.receipts
+            .get(&singer)?
+            .iter()
+            .find(|receipt| receipt.request.command_id == request.command_id)
+            .map(|receipt| {
+                if role != WireRole::Host
+                    && (request.command.requires_host() || receipt.request.command.requires_host())
+                {
+                    Outcome::Rejected(WireRejection::Forbidden)
+                } else if receipt.request == *request {
+                    receipt.outcome
+                } else {
+                    Outcome::Rejected(WireRejection::Conflict)
+                }
+            })
+    }
+
+    fn evaluate(&mut self, singer: ClientId, role: WireRole, request: &ReceiptRequest) -> Outcome {
+        if role != WireRole::Host && request.command.requires_host() {
+            return Outcome::Rejected(WireRejection::Forbidden);
+        }
+        if request
+            .expected_revision
+            .is_some_and(|expected| expected != self.state.revision().get())
+        {
+            return Outcome::Rejected(WireRejection::Stale);
+        }
+        let command = match Command::try_from(request.command.clone()) {
+            Ok(command) => command,
+            Err(reason) => return Outcome::Rejected(reason),
+        };
+        let adding = matches!(command, Command::AddToQueue(_));
+        let rescanning = matches!(command, Command::RescanLibrary);
+        let entry_id = self.last_entry.checked_add(1).map(EntryId::new);
+        let applied = apply(
+            &self.state,
+            command,
+            &Ctx {
+                client: singer,
+                role: role.into(),
+                entry_id,
+            },
+        );
+        match applied {
+            Ok(applied) => {
+                if rescanning && let Err(reason) = self.library.request() {
+                    return Outcome::Rejected(reason);
+                }
+                if let Some(entry) = entry_id.filter(|_| adding) {
+                    self.last_entry = entry.get();
+                }
+                let revision = applied.state.revision().get();
+                self.publish(applied);
+                Outcome::Accepted(revision)
+            }
+            Err(reason) => Outcome::Rejected(reason.into()),
+        }
+    }
+
+    fn publish(&mut self, applied: Applied) {
+        if applied.events.is_empty() {
+            return;
+        }
+        self.state = applied.state;
+        if let Some(player) = &self.player {
+            let desired = Desired::from(&self.state);
+            player.send_if_modified(|previous| {
+                if *previous == desired {
+                    return false;
+                }
+                *previous = desired;
+                true
+            });
+        }
+        let revision = self.state.revision().get();
+        let frame = ServerMessage::Event {
+            protocol_version: VERSION,
+            revision,
+            events: applied.events.iter().map(WireEvent::from).collect(),
+        };
+        self.connections.retain(|id, connection| {
+            if connection.outbound.try_send(frame.clone()).is_ok() {
+                return true;
+            }
+            connection.cancelled.cancel();
+            debug!(
+                client_id = connection.singer.get(),
+                connection_id = id.0,
+                revision,
+                "outbound connection dropped"
+            );
+            false
+        });
+    }
+
+    pub(crate) fn diagnostics(&self) -> Diagnostics {
+        self.recent.snapshot(&self.state)
+    }
+
+    fn player_observed(&mut self, observation: PlaybackObservation) {
+        match apply_player_event(&self.state, observation) {
+            Ok(applied) => self.publish(applied),
+            Err(reason) => {
+                warn!(%reason, revision = self.state.revision().get(), "player observation rejected");
+            }
+        }
+    }
+}
+
+fn issue_os_token(_id: u64) -> Result<SessionToken, ErrorCode> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|error| {
+        warn!(%error, "session token generation failed");
+        ErrorCode::Unavailable
+    })?;
+    Ok(SessionToken::new(bytes))
+}
+
+pub(crate) async fn run(
+    mut receiver: mpsc::Receiver<Message>,
+    shutdown: CancellationToken,
+    catalog: BTreeSet<SongId>,
+) {
+    mailbox::drive(&mut receiver, &shutdown, Session::new(catalog)).await;
+}
+
+pub(crate) async fn run_with_library(
+    mut receiver: mpsc::Receiver<Message>,
+    shutdown: CancellationToken,
+    requests: mpsc::Sender<()>,
+    player: watch::Sender<Desired>,
+    volume: Volume,
+) {
+    let state = State::new_with_volume(BTreeSet::new(), BTreeMap::new(), volume);
+    let mut session = Session::from_state(state);
+    session.library.configure(requests);
+    session.player = Some(player);
+    mailbox::drive(&mut receiver, &shutdown, session).await;
+}

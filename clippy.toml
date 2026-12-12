@@ -1,0 +1,23 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+cognitive-complexity-threshold = 15
+too-many-lines-threshold = 60
+too-many-arguments-threshold = 5
+type-complexity-threshold = 150
+max-fn-params-bools = 1
+
+disallowed-methods = [
+  { path = "std::process::exit", reason = "return errors to main instead" },
+  { path = "std::thread::sleep", reason = "use the injected clock or async timers" },
+  { path = "std::time::SystemTime::now", reason = "inject a Clock; one approved real impl only" },
+  { path = "std::time::Instant::now", reason = "inject a Clock; one approved real impl only" },
+  { path = "std::env::var", reason = "config is loaded once in the server composition root" },
+]
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "nondeterministic iteration order; use BTreeMap or IndexMap" },
+  { path = "std::collections::HashSet", reason = "nondeterministic iteration order; use BTreeSet or IndexSet" },
+]

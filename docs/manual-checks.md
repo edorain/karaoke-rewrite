@@ -1,0 +1,55 @@
+# Phase 1 manual checks
+
+## Linux player smoke test
+
+Run from the project directory on an x86-64 Linux host with mpv and FFmpeg available. The test generates a short MP4 and uses null outputs while it checks replacement loading, EOF, and subprocess cleanup.
+
+```bash
+cargo test --locked -p karaoke-server real_mpv_plays_checked_mp4_to_headless_eof -- --ignored
+```
+
+For a TV check, attach the display, open the desktop session, and start the server.
+
+```bash
+KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server
+```
+
+The default executable is `mpv`. Set `KARAOKE_MPV_BIN` to override it, `KARAOKE_MPV_SCREEN` to choose a fullscreen output by name, or `KARAOKE_VOLUME` to set a startup percentage from 0 to 100. Set `KARAOKE_MPV_HEADLESS=true` to use null outputs. The same keys work in the configuration file.
+
+Open `http://127.0.0.1:8787/` in a browser. Once the status reads Live, enter a singer name, search the library and add a song. The host page at `http://127.0.0.1:8788/` adds rescan and pending queue controls.
+
+- Verify that the video opens fullscreen on the expected display and audio goes to the TV.
+- Add a second song and check Up next and the pending queue. Try Pause, Resume, Restart, Skip and Volume. Check the page in a second tab while playback changes, and reload it to check that the singer name is retained.
+- While a song is loading, end its mpv process using the desktop process viewer. Check that the server logs the affected generation and advances exactly once.
+- Let the last song finish. Check that the session becomes idle. Stop the server and check that its mpv process exits.
+
+## Offline TV and two phones
+
+Keep the local Wi-Fi running and disconnect its internet uplink. Connect both phones to that Wi-Fi and disable cellular data. Start the host with a local folder containing at least three MP4 videos. Substitute the host's LAN address below.
+
+```bash
+KARAOKE_GUEST_BIND="192.168.1.20:8787" \
+KARAOKE_LIBRARY_ROOT="/path/to/songs" \
+cargo run --locked --offline -p karaoke-server
+```
+
+On the host, open `http://127.0.0.1:8788/tv` on the TV and put the browser in fullscreen with F11. Open `http://127.0.0.1:8788/` in another tab or window for host controls. Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output.
+
+1. Confirm the idle screen shows the host's LAN URL and a scannable QR. Join from both phones, give them distinct singer names, and search for local songs.
+2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.
+3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
+4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen.
+
+## Automated release checks
+
+`just check` includes the two-guest scenario. It needs local loopback sockets. Run the slower checks with the tools listed in [DEPENDENCIES.md](DEPENDENCIES.md).
+
+```bash
+just check-slow
+cargo nextest run --workspace --all-features --run-ignored only
+cargo deny --manifest-path fuzz/Cargo.toml check
+cargo +nightly fuzz run protocol fuzz/corpus/protocol fuzz/seeds/protocol -- -seed=1 -max_total_time=60
+cargo +nightly fuzz run filename fuzz/corpus/filename fuzz/seeds/filename -- -seed=2 -max_total_time=60
+```
+
+Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directories before the fuzz runs. The separate fuzz workspace keeps the sanitizer toolchain and libFuzzer out of the application dependency graph.

@@ -1,0 +1,275 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    fs,
+    io::{self, Read},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{PermissionsExt, symlink},
+    },
+};
+
+use camino::Utf8PathBuf;
+use karaoke_core::{
+    ClientId, Command, Ctx, DisplayName, EntryId, Event, PlaybackFailure, PlaybackObservation,
+    Role, SongId, State, apply, apply_player_event, replace_catalog,
+};
+
+use crate::{Catalog, FileMediaStore, MediaStore, ScanWarningReason};
+
+fn fixture() -> (tempfile::TempDir, FileMediaStore) {
+    let directory = tempfile::tempdir().expect("create isolated library");
+    let path = Utf8PathBuf::try_from(directory.path().to_path_buf()).expect("UTF-8 temporary root");
+    (directory, FileMediaStore::new(path))
+}
+
+#[test]
+fn mixed_mp4_extensions_and_unicode_titles_survive_scan_and_search() {
+    let (root, store) = fixture();
+    for folder in ["A", "B"] {
+        fs::create_dir(root.path().join(folder)).expect("create nested directory");
+    }
+    let original = "Cafe\u{301} 夜の歌 🎤";
+    for path in [
+        format!("{original}.MP4"),
+        "A/Straße.Mp4".to_owned(),
+        "B/STRASSE.mp4".to_owned(),
+        "ignore.mkv".to_owned(),
+    ] {
+        fs::write(root.path().join(path), b"fixture").expect("write media fixture");
+    }
+
+    let report = store.scan().expect("scan readable root");
+    assert!(report.warnings.is_empty(), "these paths are readable");
+    let catalog = Catalog::new(report.songs);
+    assert_eq!(
+        catalog.search("").count(),
+        3,
+        "only MP4 files are cataloged"
+    );
+    let song = catalog
+        .search("CAFÉ 夜")
+        .next()
+        .expect("normalized substring match");
+    assert_eq!(
+        song.title, original,
+        "display preserves combining marks and emoji"
+    );
+    assert_eq!(
+        song.id.as_str(),
+        format!("{original}.MP4"),
+        "ID preserves filename spelling and extension"
+    );
+    assert_eq!(catalog.search("🎤").count(), 1, "emoji remain searchable");
+    let ties: Vec<_> = catalog
+        .search("STRASSE")
+        .map(|song| song.id.as_str())
+        .collect();
+    assert_eq!(
+        ties,
+        ["A/Straße.Mp4", "B/STRASSE.mp4"],
+        "full Unicode case folding ties, with exact path as tiebreaker"
+    );
+}
+
+#[test]
+fn non_utf8_paths_symlink_loops_and_outside_files_are_skipped() {
+    let (root, store) = fixture();
+    let outside = tempfile::tempdir().expect("create sibling directory");
+    let external = outside.path().join("secret.mp4");
+    fs::write(&external, b"outside").expect("write outside fixture");
+    fs::write(
+        root.path().join(OsStr::from_bytes(b"broken-\xff.mp4")),
+        b"invalid path",
+    )
+    .expect("write non-UTF-8 file");
+    symlink(root.path(), root.path().join("loop")).expect("create symlink loop");
+    symlink(&external, root.path().join("escape.mp4")).expect("create external alias");
+
+    let report = store
+        .scan()
+        .expect("invalid entries do not fail the root scan");
+    assert!(
+        report.songs.is_empty(),
+        "none of the unsafe paths is cataloged"
+    );
+    let reasons: Vec<_> = report
+        .warnings
+        .iter()
+        .map(|warning| warning.reason)
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ScanWarningReason::NonUtf8,
+            ScanWarningReason::Symlink,
+            ScanWarningReason::Symlink
+        ],
+        "all skipped paths are reported in order"
+    );
+    assert!(
+        SongId::new("../secret.mp4".to_owned()).is_none(),
+        "traversal has no valid SongId"
+    );
+
+    let escaped = SongId::new("escape.mp4".to_owned()).expect("lexical ID is valid");
+    assert!(
+        store.open_song(&escaped).is_err(),
+        "opening an existing symlink is forbidden"
+    );
+}
+
+#[test]
+fn opening_a_catalog_entry_rechecks_its_ancestors_and_file() {
+    let (root, store) = fixture();
+    let outside = tempfile::tempdir().expect("create sibling directory");
+    let folder = root.path().join("Album");
+    fs::create_dir(&folder).expect("create album");
+    fs::write(folder.join("original.mp4"), b"inside").expect("write valid fixture");
+    fs::write(outside.path().join("original.mp4"), b"outside").expect("write replacement");
+    let report = store.scan().expect("scan original directory");
+    let song = report
+        .songs
+        .first()
+        .expect("catalog includes original media");
+    let mut contents = String::new();
+    store
+        .open_song(&song.id)
+        .expect("valid path should open")
+        .read_to_string(&mut contents)
+        .expect("read fixture payload");
+    assert_eq!(contents, "inside", "open returns the contained file");
+
+    fs::remove_dir_all(&folder).expect("remove original folder");
+    symlink(outside.path(), &folder).expect("replace folder with outside symlink");
+    assert!(
+        store.open_song(&song.id).is_err(),
+        "open rechecks the replaced ancestor"
+    );
+}
+
+#[test]
+fn root_failure_is_distinct_from_an_unreadable_file() {
+    let (root, store) = fixture();
+    let denied = root.path().join("unreadable.mp4");
+    fs::write(&denied, b"fixture").expect("write denied file");
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o000)).expect("make unreadable");
+    let report = store
+        .scan()
+        .expect("one unreadable file never invalidates the root");
+    if fs::File::open(&denied).is_err() {
+        assert!(report.songs.is_empty(), "unreadable media is omitted");
+        assert_eq!(
+            report.warnings.first().map(|warning| warning.reason),
+            Some(ScanWarningReason::Unreadable(
+                io::ErrorKind::PermissionDenied
+            )),
+            "read permission failure is reported"
+        );
+    }
+    fs::remove_file(&denied).expect("fixture owner can remove it");
+    fs::remove_dir(root.path()).expect("remove the configured root");
+    assert_eq!(
+        store
+            .scan()
+            .expect_err("missing root fails the scan")
+            .kind(),
+        io::ErrorKind::NotFound,
+        "root errors are distinguishable from warnings"
+    );
+}
+
+fn publish_scan(store: &FileMediaStore, state: &State) -> State {
+    let titles = store
+        .scan()
+        .expect("scan fixture library")
+        .songs
+        .into_iter()
+        .map(|song| (song.id, song.title))
+        .collect();
+    replace_catalog(state, titles)
+        .expect("publish fixture catalog")
+        .state
+}
+
+fn queue_fixture(root: &tempfile::TempDir, store: &FileMediaStore) -> State {
+    let singer = ClientId::new(1);
+    let initial = State::new(
+        BTreeSet::new(),
+        BTreeMap::from([(singer, DisplayName::new("Singer".to_owned()))]),
+    );
+    let sources = [(1, "first"), (2, "removed"), (3, "last")];
+    for (_, name) in sources {
+        fs::write(root.path().join(format!("{name}.mp4")), b"fixture").expect("write media");
+    }
+    let mut state = publish_scan(store, &initial);
+    for (entry, name) in sources {
+        let song = SongId::new(format!("{name}.mp4")).expect("valid ID");
+        let context = Ctx {
+            client: singer,
+            role: Role::Guest,
+            entry_id: Some(EntryId::new(entry)),
+        };
+        state = apply(&state, Command::AddToQueue(song), &context)
+            .expect("enqueue")
+            .state;
+    }
+    state
+}
+
+#[test]
+fn a_removed_queued_source_can_report_an_error_and_advance() {
+    let (root, store) = fixture();
+    let mut state = queue_fixture(&root, &store);
+    let first = state
+        .current()
+        .expect("first request is selected")
+        .play_token;
+    state = apply_player_event(&state, PlaybackObservation::Loaded(first))
+        .expect("playing first request")
+        .state;
+    fs::remove_file(root.path().join("removed.mp4")).expect("remove the queued file");
+    state = publish_scan(&store, &state);
+    let loading = apply_player_event(&state, PlaybackObservation::Ended(first))
+        .expect("advance to queued source")
+        .state;
+    let missing = loading.current().expect("missing source keeps its turn");
+    assert_eq!(
+        missing.entry.title, "removed",
+        "queued metadata survives the rescan"
+    );
+    assert_eq!(
+        store
+            .open_song(&missing.entry.song)
+            .expect_err("removed file cannot open")
+            .kind(),
+        io::ErrorKind::NotFound,
+        "opening revalidates the source"
+    );
+    let recovered = apply_player_event(
+        &loading,
+        PlaybackObservation::Error {
+            token: missing.play_token,
+            reason: PlaybackFailure::SourceUnavailable,
+        },
+    )
+    .expect("source error is applied");
+    assert!(
+        matches!(
+            recovered.events.first(),
+            Some(Event::PlaybackFailed {
+                reason: PlaybackFailure::SourceUnavailable,
+                ..
+            })
+        ),
+        "the missing file is surfaced"
+    );
+    assert_eq!(
+        recovered
+            .state
+            .current()
+            .map(|current| current.entry.title.as_str()),
+        Some("last"),
+        "the next file is selected"
+    );
+}

@@ -1,0 +1,167 @@
+//! Composition root for the home karaoke system.
+
+pub mod actor;
+pub mod config;
+pub mod library_worker;
+pub mod player_worker;
+pub mod web;
+
+#[cfg(test)]
+mod actor_tests;
+#[cfg(test)]
+#[path = "../tests/phase1/scenario.rs"]
+mod phase1;
+#[cfg(test)]
+mod player_worker_tests;
+#[cfg(test)]
+mod smoke_tests;
+
+use std::{collections::BTreeSet, io, net::SocketAddr, time::Duration};
+
+use karaoke_library::FileMediaStore;
+use karaoke_protocol::WireRole;
+use thiserror::Error;
+use tokio::{
+    net::TcpListener,
+    sync::{mpsc, watch},
+    task::JoinSet,
+    time::timeout,
+};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+use crate::{config::Config, web::Listener};
+
+#[derive(Debug, Error)]
+enum RunError {
+    #[error("invalid server configuration")]
+    Config(#[from] config::ConfigError),
+    #[error("cannot bind {address}")]
+    Listen {
+        address: SocketAddr,
+        source: io::Error,
+    },
+    #[error("listener or shutdown signal failed")]
+    Io(#[from] io::Error),
+    #[error("cannot encode the configured guest join URL as a QR code")]
+    JoinQr(#[from] qrcode::types::QrError),
+    #[error("server worker failed")]
+    Worker(#[from] tokio::task::JoinError),
+    #[error("workers did not shut down in time")]
+    ShutdownTimeout,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), RunError> {
+    tracing_subscriber::fmt().with_writer(io::stderr).init();
+    run(Config::load()?).await
+}
+
+async fn bind(address: SocketAddr) -> Result<TcpListener, RunError> {
+    TcpListener::bind(address)
+        .await
+        .map_err(|source| RunError::Listen { address, source })
+}
+
+async fn run(config: Config) -> Result<(), RunError> {
+    let tv_routes = web::tv_routes(&config.guest.origin)?;
+    let guest = bind(config.guest.bind).await?;
+    let host = bind(config.host.bind).await?;
+    let shutdown = CancellationToken::new();
+    let connections = TaskTracker::new();
+    let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
+    let mut workers = JoinSet::new();
+    start_actor(&mut workers, &shutdown, tx.clone(), rx, &config);
+
+    for (listener, endpoint, role) in [
+        (guest, config.guest, WireRole::Guest),
+        (host, config.host, WireRole::Host),
+    ] {
+        let address = listener.local_addr()?;
+        tracing::info!(%address, ?role, "listener started");
+        let web = web::router(Listener {
+            endpoint,
+            role,
+            actor: tx.clone(),
+            shutdown: shutdown.clone(),
+            connections: connections.clone(),
+            debug_state: config.debug_state,
+        });
+        let web = match role {
+            WireRole::Host => web.merge(tv_routes.clone()),
+            WireRole::Guest => web,
+        };
+        let stop = shutdown.clone();
+        workers.spawn(async move {
+            axum::serve(
+                listener,
+                web.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(stop.cancelled_owned())
+            .await
+        });
+    }
+    let outcome = tokio::select! {
+        signal = tokio::signal::ctrl_c() => signal.map_err(RunError::Io),
+        worker = workers.join_next() => worker.map_or(Ok(()), worker_result),
+    };
+    shutdown.cancel();
+    let drained = timeout(Duration::from_secs(5), drain(&mut workers, &connections)).await;
+    outcome?;
+    drained.map_err(|_elapsed| RunError::ShutdownTimeout)?
+}
+
+fn start_actor(
+    workers: &mut JoinSet<io::Result<()>>,
+    shutdown: &CancellationToken,
+    tx: mpsc::Sender<actor::Message>,
+    rx: mpsc::Receiver<actor::Message>,
+    config: &Config,
+) {
+    let actor_shutdown = shutdown.clone();
+    if let Some(root) = config.library_root.as_deref() {
+        let (requests, scans) = mpsc::channel(1);
+        let (playback, desired) = watch::channel(player_worker::Desired::default());
+        let scan_shutdown = shutdown.clone();
+        let store = FileMediaStore::new(root.into());
+        // Both workers independently open paths relative to this configured root.
+        let scan_store = store.clone();
+        let scan_tx = tx.clone();
+        workers.spawn_blocking(move || {
+            library_worker::run(&scan_store, scans, &scan_tx, &scan_shutdown);
+            Ok(())
+        });
+        let options = config.mpv.clone();
+        let volume = config.volume;
+        let player_shutdown = shutdown.clone();
+        workers.spawn_blocking(move || {
+            player_worker::run(&store, options, desired, &tx, &player_shutdown)
+        });
+        workers.spawn(async move {
+            actor::run_with_library(rx, actor_shutdown, requests, playback, volume).await;
+            Ok(())
+        });
+    } else {
+        workers.spawn(async move {
+            actor::run(rx, actor_shutdown, BTreeSet::new()).await;
+            Ok(())
+        });
+    }
+}
+
+fn worker_result(result: Result<io::Result<()>, tokio::task::JoinError>) -> Result<(), RunError> {
+    result??;
+    Ok(())
+}
+
+async fn drain(
+    workers: &mut JoinSet<io::Result<()>>,
+    connections: &TaskTracker,
+) -> Result<(), RunError> {
+    let mut result = Ok(());
+    while let Some(worker) = workers.join_next().await {
+        result = result.and_then(|()| worker_result(worker));
+    }
+    connections.close();
+    connections.wait().await;
+    result
+}

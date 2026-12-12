@@ -1,0 +1,66 @@
+# Phase 1 behavior contract
+
+Verification notes identify exercised behavior. KEEP identifies a feature described by the legacy README. CHANGE identifies a deliberate change to the design described in the project brief. NEW identifies a rewrite contract. Legacy behavior has not been exercised. D1–D12 govern policy.
+
+## Session and library
+
+- **S01 KEEP** Cold-start on Linux with a directly attached TV and a local MP4 library. The host serves all phone assets and generates the QR locally. Idle shows the LAN join URL and QR. Between songs show the incoming title and singer while loading. An empty queue shows an invitation to add a song.
+- **S02 CHANGE** Issue an opaque 128-bit random identity token and an editable default name. Names may coincide. Use a different connection ID per tab. Reconnecting with the same token restores identity for this server session. Display the singer's current name on their entries. A host restart starts a fresh session.
+- **S03 KEEP** Scan the configured root at startup and on host rescan. Publish one catalog replacement on successful completion. Preserve the previous catalog on root failure. Skip unreadable files, symlinks and non-UTF-8 paths with scan warnings. Accept .mp4 case-insensitively. Preserve title spelling. Match substrings using case folding and NFC on both operands. Order ties by exact relative path. Revalidate root containment when opening a song. Retain queued metadata across rescans and advance with a visible error if the file later fails to open.
+- **S04 NEW** Apply the permissions below on the server before any mutation. Only the dedicated loopback endpoint may grant Host. Authenticate the connection and check Origin and Host on upgrade. Internal scan and player messages are unavailable on the client wire.
+
+The host listener serves the TV display at `/tv`. Its idle view advertises the configured guest origin with a locally generated QR, or shows setup guidance if the guest origin is loopback. The display uses the public WebSocket state for the incoming title and singer. VERIFIED in route and response tests for local assets and join URL selection. The attached-TV check is recorded separately.
+
+VERIFIED in filesystem and server tests for S03. The blocking worker publishes startup and on-demand scan reports through the actor. A failed root scan retains the previous catalog. Browse uses `GET /library` with optional `q` and `offset` query parameters, returning up to 100 entries with a continuation offset and recent scan warnings. The title is the filename stem with its original Unicode spelling. Linux checks containment and symlink resolution when a source is opened. A filesystem-to-core test exercises a removed queue entry and the next load. The real player handoff remains UNVERIFIED.
+
+| Intent | Host | Guest |
+|---|---|---|
+| Add own request, rename self, remove own pending entry | Allow | Allow |
+| Skip, pause, resume, restart, volume | Allow | Allow |
+| Reorder, remove any pending entry, rescan | Allow | Deny |
+| Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
+
+## Queue and playback
+
+- **Q01 CHANGE** Append each intentional request with a fresh EntryId and the authenticated singer. Allow duplicate singer/song pairs. If idle, promote the head immediately. Render the current entry, next pending entry and full ordered pending list from the same revision.
+- **Q02 NEW** Move a pending ID after another pending ID or to the front. Reject a missing ID, self-anchor, current-entry edit or unauthorized removal. A move to the existing position succeeds without a revision bump. Remove and move preserve the relative order of all unaffected entries. Clear drops only pending entries and preserves current playback and token.
+
+VERIFIED in core and in-process server tests. Q01 and Q02 cover request attribution, duplicate entries, idle promotion, ownership, reorder, pending-only clear and revision behavior. Actor tests cover session join, authenticated rename, and host downgrade. Live browser and WebSocket deployment remain UNVERIFIED.
+
+- **P01 NEW** The following table covers all playback inputs. Permission and argument checks precede it. “Advance” consumes the pending head and loads it with a new token, or goes Idle. “Reload” loads the same entry from zero with a fresh token and starts playing when ready. Rejection leaves state and revision unchanged. Ignore means no broadcast or engine action.
+
+| Input | Idle | Loading | Playing | Paused |
+|---|---|---|---|---|
+| Add valid song | Load it | Append | Append | Append |
+| Skip | Reject | Advance | Advance | Advance |
+| Restart | Reject | Reload | Reload | Reload |
+| Pause | Reject | Reject | Pause → Paused | No change |
+| Resume | Reject | Reject | No change | Resume → Playing |
+| Set volume (integer 0–100) | Store for next load | Set | Set | Set |
+| Loaded, current token | Ignore | Play → Playing | Ignore | Ignore |
+| Ended, current token | Ignore | Advance | Advance | Advance |
+| Error, current token | Ignore | Report and advance | Report and advance | Report and advance |
+| Position, current token | Ignore | Ignore | Update if changed | Update if changed |
+| Any callback, stale token | Ignore | Ignore | Ignore | Ignore |
+| Pending queue edit, rename or catalog update | Stay Idle | Stay Loading | Stay Playing | Stay Paused |
+
+- **P02 NEW** Only Loading, Playing and Paused carry a current entry. Issue one load generation per promotion or restart. Invalidate the old generation before invoking replacement I/O. Map engine errors and unexpected process exit to Error for the affected generation. Preserve order if two consecutive files fail. Never have the adapter independently select the next song.
+- **P03 KEEP** Guests and host see the same pause state and volume. An equal volume assignment is a no-op. An out-of-range value is rejected. Position events carry elapsed media time, and snapshots include the last accepted position.
+
+VERIFIED in core, fake-player and server worker tests. Tests cover both roles, all four playback states, FIFO advancement, generations, stale observations, engine startup errors and shared position and volume updates. A server with a configured library starts at mpv's 100 percent default or the explicit `KARAOKE_VOLUME` value. A worker opens media through the library and passes the checked descriptor to mpv. The headless smoke test exercised real mpv IPC and end-of-file cleanup. Attached-TV playback is checked separately.
+
+## Wire and recovery
+
+- **W01 NEW** All frames carry protocol_version=1. Hello is the first application frame. A tokenless Hello creates an identity. Welcome returns client_id, role and the newly issued token only to that connection. Persist it at the browser origin. An unrecognized token returns an invalid-session error and closes the connection. Clear that saved token and join afresh. Never include tokens in snapshots, broadcasts or logs.
+- **W02 NEW** Join is one actor turn. Enqueue Welcome and a snapshot at revision R, register the connection for subsequent revisions, then process the next mailbox item. Use the same FIFO for initial and live frames. A state-changing command emits one Event frame containing an ordered batch of all public changes at R+1. Apply the entire batch before rendering. Ignore older or equal revisions. On a gap, reconnect and replace local state with a snapshot. Reconnect always snapshots, including when last_revision equals R.
+- **W03 NEW** Each command receives a private Accepted(command_id, revision) or Rejected(command_id, reason). Successful no-ops acknowledge the current revision. Broadcast the batch before the private acknowledgement. Cache the last 256 evaluated outcomes per client within the session, shared across its tabs. Check current authority before disclosing cached outcomes. A retry of identical content returns its cached result without a second mutation. Reusing the ID with different content is a conflict. Check expected_revision after deduplication. Outside the window, resync and require a fresh user intent for uncertain outcomes.
+- **W04 NEW** Start with 64 KiB inbound frames, 20 commands per second per connection with a burst of 40, 256 inbound mailbox slots and 64 outbound frames per connection. Reject unknown fields, invalid ranges and invalid versions. Close malformed connections that cannot supply a command ID. On inbound saturation return Busy before admission, without caching the rejection. Internal producers await capacity with cancellation. Drop slow outbound connections and let them resnapshot. Ping/Pong changes no session state.
+- **W05 NEW** Keep diagnostics local to the host. Trace command outcome and correlation IDs. Expose the current public snapshot and last 128 diagnostic events only in development. Cancel and join workers during shutdown. Bound player termination and reap the subprocess. A failed player operation must surface to the requester or session even if no pending song remains.
+
+The development server uses snake-case JSON message tags in `type` and 32 hexadecimal characters for bearer tokens. New singers receive a `Singer N` display name. Renames must contain visible text, with at most 80 characters and no control characters. One session accepts up to 1,024 singer identities and 256 live connections. These limits bound retained identities and per-connection queues.
+
+VERIFIED in-process and over loopback WebSockets. The actor orders Welcome, Snapshot, revision batches and private receipts. The two-guest offline scenario exercises same-token tabs, distinct singer ownership, reconnect state, host reorder and skip, and playback advancement. In-process tests cover cached receipts and host-to-guest authority changes, backpressure, rate limits and redacted diagnostics. Local JavaScript tests cover atomic batch application, reconnect with a saved token and fallback to a new identity after an invalid token. Browser behavior across physical devices is checked separately.
+
+## Scope boundary
+
+Phase 2 introduces downloads, library management and confirmed clearing. Phase 3 adds pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback, voice input, vocal separation and restart persistence. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.

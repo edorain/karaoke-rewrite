@@ -1,0 +1,220 @@
+use karaoke_core::{Command, DisplayName, EntryId, SongId, Volume};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use thiserror::Error;
+
+use crate::{MAX_INBOUND_BYTES, ProtocolVersion, SessionToken, WireRejection};
+
+/// A versioned client-to-server application message.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ClientMessage {
+    /// Joins or resumes a server session.
+    Hello {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Previously issued token, if reconnecting.
+        token: Option<SessionToken>,
+        /// Last revision applied by this client, if known.
+        last_revision: Option<u64>,
+    },
+    /// Submits one intent for the authenticated connection.
+    Command {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Client-generated ID within this session.
+        command_id: u64,
+        /// Optional revision on which the command depends.
+        expected_revision: Option<u64>,
+        /// The requested operation.
+        command: Intent,
+    },
+    /// Checks the application connection.
+    Ping {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+    },
+}
+
+/// Client-visible operations. Worker observations use a separate server path.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Intent {
+    /// Enqueue one request for the connected singer.
+    AddToQueue {
+        /// The public song ID.
+        song_id: String,
+    },
+    /// Remove a request owned by the connected singer.
+    RemoveOwnEntry {
+        /// Pending request ID.
+        entry: u64,
+    },
+    /// Remove any pending request with host authority.
+    RemoveAnyEntry {
+        /// Pending request ID.
+        entry: u64,
+    },
+    /// Move a pending request after another or to the front.
+    Reorder {
+        /// Pending request to move.
+        entry: u64,
+        /// Anchor request, or null for the front.
+        after: Option<u64>,
+    },
+    /// Clear pending requests with host authority.
+    ClearQueue,
+    /// Requests a rescan with host authority.
+    RescanLibrary,
+    /// Change the connected singer's display name.
+    RenameSelf {
+        /// New display name.
+        name: String,
+    },
+    /// Advance past the current song.
+    Skip,
+    /// Reload the current song.
+    Restart,
+    /// Pause playback.
+    Pause,
+    /// Resume playback.
+    Resume,
+    /// Set the playback volume.
+    SetVolume {
+        /// Whole percentage from zero to 100.
+        percent: u8,
+    },
+}
+
+impl Intent {
+    /// Whether this operation is restricted to the local host.
+    #[must_use]
+    pub const fn requires_host(&self) -> bool {
+        match self {
+            Self::RemoveAnyEntry { .. }
+            | Self::Reorder { .. }
+            | Self::ClearQueue
+            | Self::RescanLibrary => true,
+            Self::AddToQueue { .. }
+            | Self::RemoveOwnEntry { .. }
+            | Self::RenameSelf { .. }
+            | Self::Skip
+            | Self::Restart
+            | Self::Pause
+            | Self::Resume
+            | Self::SetVolume { .. } => false,
+        }
+    }
+
+    const fn is_unit(&self) -> bool {
+        match self {
+            Self::ClearQueue
+            | Self::RescanLibrary
+            | Self::Skip
+            | Self::Restart
+            | Self::Pause
+            | Self::Resume => true,
+            Self::AddToQueue { .. }
+            | Self::RemoveOwnEntry { .. }
+            | Self::RemoveAnyEntry { .. }
+            | Self::Reorder { .. }
+            | Self::RenameSelf { .. }
+            | Self::SetVolume { .. } => false,
+        }
+    }
+}
+
+impl TryFrom<Intent> for Command {
+    type Error = WireRejection;
+
+    fn try_from(intent: Intent) -> Result<Self, Self::Error> {
+        let invalid = WireRejection::InvalidCommand;
+        Ok(match intent {
+            Intent::AddToQueue { song_id } => {
+                Self::AddToQueue(SongId::new(song_id).ok_or(invalid)?)
+            }
+            Intent::RemoveOwnEntry { entry } => Self::RemoveOwnEntry(EntryId::new(entry)),
+            Intent::RemoveAnyEntry { entry } => Self::RemoveAnyEntry(EntryId::new(entry)),
+            Intent::Reorder { entry, after } => Self::Reorder {
+                entry: EntryId::new(entry),
+                after: after.map(EntryId::new),
+            },
+            Intent::ClearQueue => Self::ClearQueue,
+            Intent::RescanLibrary => Self::RescanLibrary,
+            Intent::RenameSelf { name } => {
+                if name.trim().is_empty()
+                    || name.chars().take(81).count() > 80
+                    || name.chars().any(char::is_control)
+                {
+                    return Err(invalid);
+                }
+                Self::RenameSelf(DisplayName::new(name))
+            }
+            Intent::Skip => Self::Skip,
+            Intent::Restart => Self::Restart,
+            Intent::Pause => Self::Pause,
+            Intent::Resume => Self::Resume,
+            Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
+        })
+    }
+}
+
+/// A rejected client frame. Its text and token are intentionally excluded.
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+pub enum DecodeError {
+    /// The frame exceeds the inbound limit.
+    #[error("message exceeds the inbound limit")]
+    Oversized,
+    /// JSON or the message shape was invalid.
+    #[error("invalid client message")]
+    Invalid {
+        /// A command ID recovered from a well-formed JSON object, if available.
+        command_id: Option<u64>,
+    },
+}
+
+/// Decodes and validates a client frame.
+///
+/// # Errors
+///
+/// Returns a typed error for oversized, malformed, or unsupported frames.
+pub fn decode_client(text: &str) -> Result<ClientMessage, DecodeError> {
+    if text.len() > MAX_INBOUND_BYTES {
+        return Err(DecodeError::Oversized);
+    }
+    if let Ok(decoded) = serde_json::from_str::<ClientMessage>(text) {
+        // Serde's internally tagged unit variants do not reject extra fields.
+        if let ClientMessage::Command {
+            command_id,
+            command,
+            ..
+        } = &decoded
+            && command.is_unit()
+            && !serde_json::from_str::<Value>(text).is_ok_and(|value| {
+                value
+                    .get("command")
+                    .and_then(Value::as_object)
+                    .is_some_and(|fields| fields.len() == 1)
+            })
+        {
+            return Err(DecodeError::Invalid {
+                command_id: Some(*command_id),
+            });
+        }
+        return Ok(decoded);
+    }
+    let command_id = serde_json::from_str::<Value>(text)
+        .ok()
+        .filter(|value| value.get("type").and_then(Value::as_str) == Some("command"))
+        .and_then(|value| value.get("command_id").and_then(Value::as_u64));
+    Err(DecodeError::Invalid { command_id })
+}
+
+/// Encodes a client application frame.
+///
+/// # Errors
+///
+/// Returns a serialization error if JSON encoding fails.
+pub fn encode_client(message: &ClientMessage) -> serde_json::Result<String> {
+    serde_json::to_string(message)
+}

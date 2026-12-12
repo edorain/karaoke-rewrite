@@ -1,0 +1,130 @@
+use std::time::Duration;
+
+use crate::queue::{Applied, CurrentEntry, Event, QueueEntry, Rejection, State};
+use crate::{PlayToken, Playback, PlaybackObservation, Volume};
+
+use super::commit;
+
+/// Applies a trusted worker observation through the same revision and event
+/// path as singer commands. Idle and stale generations produce no change.
+///
+/// # Errors
+///
+/// Returns a rejection when no revision can be allocated for a change.
+pub fn apply_player_event(
+    state: &State,
+    observation: PlaybackObservation,
+) -> Result<Applied, Rejection> {
+    let mut next = state.clone();
+    if state.current().map(|current| current.play_token) != Some(observation.token()) {
+        return commit(next, Vec::new());
+    }
+    let events = match observation {
+        PlaybackObservation::Loaded(_) => start(&mut next),
+        PlaybackObservation::Ended(_) => vec![advance(&mut next)?],
+        PlaybackObservation::Error { token, reason } => {
+            vec![Event::PlaybackFailed { token, reason }, advance(&mut next)?]
+        }
+        PlaybackObservation::Position { token, elapsed } => {
+            update_position(&mut next, token, elapsed)
+        }
+    };
+    commit(next, events)
+}
+
+pub(super) fn load(state: &mut State, entry: QueueEntry) -> Result<Event, Rejection> {
+    // One revision can request at most one load, including when restarting an entry.
+    let current = CurrentEntry {
+        entry,
+        play_token: PlayToken::new(state.revision.next()?.get()),
+    };
+    state.playback = Playback::Loading(current.clone());
+    Ok(Event::PlaybackLoading(current))
+}
+
+fn advance(state: &mut State) -> Result<Event, Rejection> {
+    if state.pending.is_empty() {
+        state.playback = Playback::Idle;
+        return Ok(Event::PlaybackIdle);
+    }
+    let entry = state.pending.remove(0);
+    load(state, entry)
+}
+
+pub(super) fn skip(state: &mut State) -> Result<Vec<Event>, Rejection> {
+    if state.current().is_none() {
+        return Err(Rejection::InvalidPlaybackState);
+    }
+    Ok(vec![advance(state)?])
+}
+
+pub(super) fn restart(state: &mut State) -> Result<Vec<Event>, Rejection> {
+    let current = state.current().ok_or(Rejection::InvalidPlaybackState)?;
+    let entry = current.entry.clone();
+    Ok(vec![load(state, entry)?])
+}
+
+pub(super) fn pause(state: &mut State) -> Result<Vec<Event>, Rejection> {
+    match &state.playback {
+        Playback::Idle | Playback::Loading(_) => Err(Rejection::InvalidPlaybackState),
+        Playback::Paused { .. } => Ok(Vec::new()),
+        Playback::Playing { current, position } => {
+            let token = current.play_token;
+            state.playback = Playback::Paused {
+                current: current.clone(),
+                position: *position,
+            };
+            Ok(vec![Event::PlaybackPaused(token)])
+        }
+    }
+}
+
+pub(super) fn resume(state: &mut State) -> Result<Vec<Event>, Rejection> {
+    match &state.playback {
+        Playback::Idle | Playback::Loading(_) => Err(Rejection::InvalidPlaybackState),
+        Playback::Playing { .. } => Ok(Vec::new()),
+        Playback::Paused { current, position } => {
+            let token = current.play_token;
+            state.playback = Playback::Playing {
+                current: current.clone(),
+                position: *position,
+            };
+            Ok(vec![Event::PlaybackResumed(token)])
+        }
+    }
+}
+
+pub(super) fn set_volume(state: &mut State, volume: Volume) -> Vec<Event> {
+    if state.volume == Some(volume) {
+        return Vec::new();
+    }
+    state.volume = Some(volume);
+    vec![Event::VolumeChanged(volume)]
+}
+
+fn start(state: &mut State) -> Vec<Event> {
+    match &state.playback {
+        Playback::Loading(current) => {
+            let token = current.play_token;
+            state.playback = Playback::Playing {
+                current: current.clone(),
+                position: Duration::ZERO,
+            };
+            vec![Event::PlaybackStarted(token)]
+        }
+        Playback::Idle | Playback::Playing { .. } | Playback::Paused { .. } => Vec::new(),
+    }
+}
+
+fn update_position(state: &mut State, token: PlayToken, elapsed: Duration) -> Vec<Event> {
+    match &mut state.playback {
+        Playback::Playing { position, .. } | Playback::Paused { position, .. } => {
+            if elapsed == *position {
+                return Vec::new();
+            }
+            *position = elapsed;
+            vec![Event::PlaybackPosition { token, elapsed }]
+        }
+        Playback::Idle | Playback::Loading(_) => Vec::new(),
+    }
+}

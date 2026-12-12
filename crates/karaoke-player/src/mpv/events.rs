@@ -1,0 +1,97 @@
+use std::{io, time::Duration};
+
+use karaoke_core::PlayToken;
+use serde_json::Value;
+
+use crate::PlayerEvent;
+
+#[derive(Debug)]
+pub(super) struct IpcEvents {
+    token: PlayToken,
+    entry_id: Option<u64>,
+    ready: bool,
+    terminal: bool,
+}
+
+impl IpcEvents {
+    pub(super) const fn new(token: PlayToken) -> Self {
+        Self {
+            token,
+            entry_id: None,
+            ready: false,
+            terminal: false,
+        }
+    }
+
+    pub(super) const fn ready(&self) -> bool {
+        self.ready || self.terminal
+    }
+
+    pub(super) fn decode(&mut self, line: &[u8]) -> io::Result<Option<PlayerEvent>> {
+        let value: Value = serde_json::from_slice(line).map_err(io::Error::other)?;
+        if self.terminal {
+            return Ok(None);
+        }
+        let event = value.get("event").and_then(Value::as_str);
+        let observed = match event {
+            Some("start-file") if self.entry_id.is_none() => {
+                self.entry_id = entry_id(&value);
+                None
+            }
+            Some("file-loaded") if self.entry_id.is_some() && !self.ready => {
+                self.ready = true;
+                Some(PlayerEvent::Loaded(self.token))
+            }
+            Some("end-file") if self.entry_id.is_some() && self.entry_id == entry_id(&value) => {
+                self.terminal = true;
+                if value.get("reason").and_then(Value::as_str) == Some("eof") {
+                    Some(PlayerEvent::Ended(self.token))
+                } else {
+                    Some(self.failed())
+                }
+            }
+            Some("property-change") if self.ready => self.position(&value),
+            Some("shutdown") => {
+                self.terminal = true;
+                Some(PlayerEvent::Error {
+                    token: self.token,
+                    kind: io::ErrorKind::BrokenPipe,
+                })
+            }
+            None if value.get("request_id").and_then(Value::as_u64).is_some()
+                && value
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .is_some_and(|error| error != "success") =>
+            {
+                self.terminal = true;
+                Some(self.failed())
+            }
+            _ => None,
+        };
+        Ok(observed)
+    }
+
+    fn position(&self, value: &Value) -> Option<PlayerEvent> {
+        if value.get("name").and_then(Value::as_str) != Some("playback-time") {
+            return None;
+        }
+        let seconds = value.get("data").and_then(Value::as_f64)?;
+        let elapsed = Duration::try_from_secs_f64(seconds).ok()?;
+        Some(PlayerEvent::Position {
+            token: self.token,
+            elapsed,
+        })
+    }
+
+    const fn failed(&self) -> PlayerEvent {
+        PlayerEvent::Error {
+            token: self.token,
+            kind: io::ErrorKind::InvalidData,
+        }
+    }
+}
+
+fn entry_id(value: &Value) -> Option<u64> {
+    value.get("playlist_entry_id").and_then(Value::as_u64)
+}

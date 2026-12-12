@@ -1,0 +1,252 @@
+import { createSessionClient } from "./session.mjs";
+
+const pick = id => document.getElementById(id);
+const connection = pick("connection");
+const currentTitle = pick("current-title");
+const currentSinger = pick("current-singer");
+const nextTitle = pick("next-title");
+const nextSinger = pick("next-singer");
+const position = pick("position");
+const pause = pick("pause");
+const restart = pick("restart");
+const skip = pick("skip");
+const volume = pick("volume");
+const volumeValue = pick("volume-value");
+const rescan = pick("rescan");
+const nameForm = pick("name-form");
+const nameField = pick("singer-name");
+const saveName = pick("save-name");
+const notice = pick("notice");
+const queueRows = pick("queue");
+const queueCount = pick("queue-count");
+const queueEmpty = pick("queue-empty");
+const search = pick("search");
+const songs = pick("songs");
+const libraryStatus = pick("library-status");
+const more = pick("load-more");
+
+let live = false;
+let view = null;
+let member = null;
+let nextOffset = null;
+let searchTimer = null;
+let browseRequest = null;
+let committedName = "";
+
+function write(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+}
+
+function showNotice(message) {
+    write(notice, message);
+    notice.hidden = !message;
+}
+
+function dispatch(intent) {
+    if (session.command(intent)) showNotice("");
+}
+
+function singerName(id) {
+    return view?.singers.find(singer => singer.client_id === id)?.name ?? "";
+}
+
+function formatPosition(milliseconds) {
+    if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
+    const seconds = Math.floor(milliseconds / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function syncControls() {
+    const phase = view?.playback.type;
+    pause.disabled = !live || (phase !== "playing" && phase !== "paused");
+    restart.disabled = !live || !phase || phase === "idle";
+    skip.disabled = restart.disabled;
+    volume.disabled = !live;
+    nameField.disabled = !live;
+    saveName.disabled = !live;
+    rescan.hidden = member?.role !== "host";
+    rescan.disabled = !live;
+    search.disabled = !live;
+    more.disabled = !live || browseRequest !== null;
+    if (!live) {
+        for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
+    }
+}
+
+function render(model, identity) {
+    const previous = view;
+    const previousMember = member;
+    view = model.state;
+    member = identity;
+    const current = view.playback.entry;
+    const next = view.pending[0];
+    write(currentTitle, current?.title ?? "Pick a song to get started");
+    write(currentSinger, current ? singerName(current.singer_id) : "");
+    write(nextTitle, next?.title ?? "No songs waiting");
+    write(nextSinger, next ? singerName(next.singer_id) : "");
+    write(position, view.playback.type === "loading" ? "Loading" : formatPosition(view.playback.position_ms));
+    write(pause, view.playback.type === "paused" ? "Resume" : "Pause");
+
+    if (previous?.volume !== view.volume) {
+        if (view.volume !== null) volume.value = String(view.volume);
+        write(volumeValue, view.volume === null ? "—" : `${view.volume}%`);
+    }
+
+    const name = singerName(identity.clientId);
+    if (name !== committedName || previousMember?.clientId !== identity.clientId) {
+        committedName = name;
+        nameField.value = name;
+    }
+
+    if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember !== member) {
+        renderQueue();
+    }
+    syncControls();
+}
+
+function button(label, intent, description = "", extraClass = "") {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.className = extraClass;
+    element.textContent = label;
+    element.disabled = !live;
+    if (description) element.setAttribute("aria-label", description);
+    element.addEventListener("click", () => dispatch(intent));
+    return element;
+}
+
+function row(title, subtitle, actions) {
+    const item = document.createElement("li");
+    item.className = "row";
+    const text = document.createElement("span");
+    text.className = "row-text";
+    text.textContent = title;
+    if (subtitle) {
+        const details = document.createElement("small");
+        details.textContent = subtitle;
+        text.append(details);
+    }
+    const controls = document.createElement("span");
+    controls.className = "row-actions";
+    controls.append(...actions);
+    item.append(text, controls);
+    return item;
+}
+
+function renderQueue() {
+    const pending = view.pending;
+    const isHost = member.role === "host";
+    const entries = pending.map((entry, index) => {
+        const actions = [];
+        if (isHost && index > 0) {
+            actions.push(button("Up", {
+                type: "reorder", entry: entry.entry_id, after: pending[index - 2]?.entry_id ?? null,
+            }, `Move ${entry.title} up`));
+        }
+        if (isHost && index + 1 < pending.length) {
+            actions.push(button("Down", {
+                type: "reorder", entry: entry.entry_id, after: pending[index + 1].entry_id,
+            }, `Move ${entry.title} down`));
+        }
+        if (isHost || entry.singer_id === member.clientId) {
+            actions.push(button("Remove", {
+                type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
+            }, `Remove ${entry.title}`));
+        }
+        return row(entry.title, singerName(entry.singer_id), actions);
+    });
+    queueRows.replaceChildren(...entries);
+    write(queueCount, pending.length ? `(${pending.length})` : "");
+    write(queueEmpty, "No pending songs");
+    queueEmpty.hidden = pending.length > 0;
+}
+
+function renderLibrary(page, offset) {
+    const entries = page.songs.map(song => row(song.title, "", [
+        button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
+    ]));
+    if (offset === 0) songs.replaceChildren(...entries);
+    else songs.append(...entries);
+    nextOffset = page.next_offset;
+    more.hidden = nextOffset === null;
+    if (page.status === "failed") write(libraryStatus, "The latest scan failed. Previous results are still available.");
+    else if (page.status === "starting") write(libraryStatus, "Scanning the library…");
+    else if (page.status === "not_configured") write(libraryStatus, "The host has yet to set a song folder.");
+    else if (page.warning_count) write(libraryStatus, `${page.warning_count} paths skipped during the scan.`);
+    else write(libraryStatus, songs.children.length ? "" : "No songs found.");
+}
+
+async function browse(offset = 0) {
+    if (!live) return;
+    browseRequest?.abort();
+    const request = new AbortController();
+    browseRequest = request;
+    if (offset === 0) {
+        nextOffset = null;
+        more.hidden = true;
+        songs.replaceChildren();
+        write(libraryStatus, "Loading songs…");
+    }
+    more.disabled = true;
+    const params = new URLSearchParams({ q: search.value, offset: String(offset) });
+
+    try {
+        const response = await fetch(`/library?${params}`, { signal: request.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Search failed");
+        const page = await response.json();
+        if (browseRequest === request) renderLibrary(page, offset);
+    } catch {
+        if (!request.signal.aborted) write(libraryStatus, "Search unavailable. Try again.");
+    } finally {
+        if (browseRequest === request) {
+            browseRequest = null;
+            more.disabled = !live;
+        }
+    }
+}
+
+const session = createSessionClient({
+    onState: render,
+    onStatus(status) {
+        live = status === "Live";
+        connection.dataset.live = String(live);
+        write(connection, status);
+        if (!live) browseRequest?.abort();
+        syncControls();
+    },
+    onNotice: showNotice,
+    onCatalog: () => browse(),
+});
+
+search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    browseRequest?.abort();
+    songs.replaceChildren();
+    more.hidden = true;
+    write(libraryStatus, "Searching…");
+    searchTimer = setTimeout(() => browse(), 180);
+});
+
+more.addEventListener("click", () => {
+    if (nextOffset !== null) browse(nextOffset);
+});
+
+nameForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const name = nameField.value;
+    if (!name.trim() || [...name].length > 80) {
+        showNotice("Enter a name of 1–80 characters.");
+        return;
+    }
+    dispatch({ type: "rename_self", name });
+});
+
+pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
+restart.addEventListener("click", () => dispatch({ type: "restart" }));
+skip.addEventListener("click", () => dispatch({ type: "skip" }));
+rescan.addEventListener("click", () => dispatch({ type: "rescan_library" }));
+volume.addEventListener("input", () => write(volumeValue, `${volume.value}%`));
+volume.addEventListener("change", () => dispatch({ type: "set_volume", percent: Number(volume.value) }));
+window.addEventListener("online", () => session.resync());
+
+session.start();

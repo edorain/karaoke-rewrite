@@ -1,0 +1,359 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
+
+use thiserror::Error;
+
+use crate::{PlayToken, Playback, PlaybackFailure, SongId, Volume};
+
+mod transition;
+pub use transition::{apply, apply_player_event, register_singer, replace_catalog};
+
+/// A server-assigned singer identity within the current session.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ClientId(u64);
+
+impl ClientId {
+    /// Wraps a singer ID allocated by the server.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the numeric identity.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// A monotonic identifier for one intentionally queued request.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct EntryId(u64);
+
+impl EntryId {
+    /// Wraps an allocated entry ID or an ID supplied as a command target.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the numeric identity.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// The number of committed state changes since the session started.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Revision(u64);
+
+impl Revision {
+    /// Returns the numeric revision.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+
+    const fn next(self) -> Result<Self, Rejection> {
+        match self.0.checked_add(1) {
+            Some(revision) => Ok(Self(revision)),
+            None => Err(Rejection::RevisionExhausted),
+        }
+    }
+}
+
+/// Text supplied by the server boundary for display as a singer's name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DisplayName(String);
+
+impl DisplayName {
+    /// Wraps a name after the caller has validated its input bounds.
+    #[must_use]
+    pub const fn new(value: String) -> Self {
+        Self(value)
+    }
+
+    /// Returns the name as shown to singers.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Authority granted to the connection by the server.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    /// The connection may edit all pending entries.
+    Host,
+    /// The connection may add requests and remove its own pending entries.
+    Guest,
+}
+
+/// Trusted inputs supplied by the server for one command.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Ctx {
+    /// The authenticated singer.
+    pub client: ClientId,
+    /// The authority of this connection.
+    pub role: Role,
+    /// Fresh allocated entry ID when applying an add command.
+    pub entry_id: Option<EntryId>,
+}
+
+/// A session request, attributed to one authenticated singer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueueEntry {
+    /// The stable identity of this request.
+    pub id: EntryId,
+    /// The requested song.
+    pub song: SongId,
+    /// The catalog title at the time this request was queued.
+    pub title: String,
+    /// The singer whose current display name is shown for the request.
+    pub singer: ClientId,
+}
+
+/// The current request and the generation of its player load.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CurrentEntry {
+    /// The request selected for playback.
+    pub entry: QueueEntry,
+    /// The generation that belongs to this load.
+    pub play_token: PlayToken,
+}
+
+/// A singer intent for the queue, playback, or their own display name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Command {
+    /// Adds an intentional request for the authenticated singer.
+    AddToQueue(SongId),
+    /// Removes a pending request owned by the authenticated singer.
+    RemoveOwnEntry(EntryId),
+    /// Removes any pending request with host authority.
+    RemoveAnyEntry(EntryId),
+    /// Moves one pending request after another or to the front.
+    Reorder {
+        /// The request to move.
+        entry: EntryId,
+        /// The pending anchor, or `None` to move to the front.
+        after: Option<EntryId>,
+    },
+    /// Clears the pending queue with host authority.
+    ClearQueue,
+    /// Changes the authenticated singer's display name.
+    RenameSelf(DisplayName),
+    /// Requests a catalog rescan with host authority.
+    RescanLibrary,
+    /// Advances past the current song.
+    Skip,
+    /// Reloads the current request from the start.
+    Restart,
+    /// Pauses playing media.
+    Pause,
+    /// Resumes paused media.
+    Resume,
+    /// Sets the shared volume to a validated percentage.
+    SetVolume(Volume),
+}
+
+/// An observable change within one accepted revision.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Event {
+    /// An intentional request was added to the queue.
+    EntryAdded(QueueEntry),
+    /// The queue head was selected and a player load was requested.
+    PlaybackLoading(CurrentEntry),
+    /// The loaded player generation is ready and playback should start.
+    PlaybackStarted(PlayToken),
+    /// The playing generation should be paused.
+    PlaybackPaused(PlayToken),
+    /// The paused generation should resume playback.
+    PlaybackResumed(PlayToken),
+    /// Playback no longer has a current request.
+    PlaybackIdle,
+    /// The media position of the current generation changed.
+    PlaybackPosition {
+        /// Generation that reported the position.
+        token: PlayToken,
+        /// Last accepted elapsed media time.
+        elapsed: Duration,
+    },
+    /// The shared volume setting changed.
+    VolumeChanged(Volume),
+    /// The current generation failed before playback advanced.
+    PlaybackFailed {
+        /// Generation that failed.
+        token: PlayToken,
+        /// Category of the reported failure.
+        reason: PlaybackFailure,
+    },
+    /// A pending request was removed.
+    EntryRemoved(EntryId),
+    /// A pending request was moved to a new position.
+    EntryReordered {
+        /// The moved request.
+        entry: EntryId,
+        /// The pending anchor, or `None` for the front.
+        after: Option<EntryId>,
+    },
+    /// All pending requests were removed.
+    PendingCleared,
+    /// A successful scan replaced the catalog.
+    CatalogReplaced,
+    /// A new singer was registered for this session.
+    SingerJoined {
+        /// New public singer identity.
+        singer: ClientId,
+        /// The initial display name assigned by the server.
+        name: DisplayName,
+    },
+    /// A singer's display name changed.
+    SingerRenamed {
+        /// The authenticated singer.
+        singer: ClientId,
+        /// Their new display name.
+        name: DisplayName,
+    },
+}
+
+/// A command could not be accepted.
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+pub enum Rejection {
+    /// The connection's role or the request's ownership forbids the command.
+    #[error("this action is forbidden")]
+    Forbidden,
+    /// The trusted sender is absent from this session.
+    #[error("the singer is not registered in this session")]
+    UnknownClient,
+    /// The server tried to register an existing singer ID.
+    #[error("the singer is already registered in this session")]
+    ClientAlreadyRegistered,
+    /// The requested song is absent from the current catalog.
+    #[error("the song is not in the library catalog")]
+    UnknownSong,
+    /// The target or anchor is absent from the pending queue.
+    #[error("the entry is not in the pending queue")]
+    EntryNotPending,
+    /// Reordering named the moving entry as its own anchor.
+    #[error("the entry cannot be its own reorder anchor")]
+    SelfAnchor,
+    /// The server did not supply a fresh monotonic entry ID.
+    #[error("the new request needs a fresh entry ID")]
+    InvalidEntryId,
+    /// The requested transport control is invalid in the current phase.
+    #[error("the playback control is not available in the current state")]
+    InvalidPlaybackState,
+    /// No revision can be allocated for a state change.
+    #[error("the session has run out of revisions")]
+    RevisionExhausted,
+}
+
+/// Authoritative state for the current karaoke session.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct State {
+    revision: Revision,
+    catalog: Arc<BTreeMap<SongId, String>>,
+    catalog_revision: Option<Revision>,
+    names: BTreeMap<ClientId, DisplayName>,
+    last_entry_id: Option<EntryId>,
+    playback: Playback,
+    volume: Option<Volume>,
+    pending: Vec<QueueEntry>,
+}
+
+impl State {
+    /// Starts an empty queue with caller-supplied catalog and singer names.
+    #[must_use]
+    pub fn new(catalog: BTreeSet<SongId>, names: BTreeMap<ClientId, DisplayName>) -> Self {
+        let catalog = catalog
+            .into_iter()
+            .map(|id| {
+                let title = id.as_str().to_owned();
+                (id, title)
+            })
+            .collect();
+        Self {
+            revision: Revision::default(),
+            catalog: Arc::new(catalog),
+            catalog_revision: None,
+            names,
+            last_entry_id: None,
+            playback: Playback::Idle,
+            volume: None,
+            pending: Vec::new(),
+        }
+    }
+
+    /// Starts a session with a configured player volume.
+    #[must_use]
+    pub fn new_with_volume(
+        catalog: BTreeSet<SongId>,
+        names: BTreeMap<ClientId, DisplayName>,
+        volume: Volume,
+    ) -> Self {
+        Self {
+            volume: Some(volume),
+            ..Self::new(catalog, names)
+        }
+    }
+
+    /// Returns the committed revision of the session.
+    #[must_use]
+    pub const fn revision(&self) -> Revision {
+        self.revision
+    }
+
+    /// Returns the revision of the last successful catalog replacement.
+    #[must_use]
+    pub const fn catalog_revision(&self) -> Option<Revision> {
+        self.catalog_revision
+    }
+
+    /// Returns the request selected for playback, if any.
+    #[must_use]
+    pub const fn current(&self) -> Option<&CurrentEntry> {
+        self.playback.current()
+    }
+
+    /// Returns the shared playback phase.
+    #[must_use]
+    pub const fn playback(&self) -> &Playback {
+        &self.playback
+    }
+
+    /// Returns the shared volume override if one has been set.
+    #[must_use]
+    pub const fn volume(&self) -> Option<Volume> {
+        self.volume
+    }
+
+    /// Returns pending requests in playback order.
+    #[must_use]
+    pub const fn pending(&self) -> &[QueueEntry] {
+        self.pending.as_slice()
+    }
+
+    /// Resolves the singer's current name for past and future requests.
+    #[must_use]
+    pub fn display_name(&self, singer: ClientId) -> Option<&DisplayName> {
+        self.names.get(&singer)
+    }
+
+    /// Returns singer identities and their display names in identity order.
+    pub fn singers(&self) -> impl Iterator<Item = (ClientId, &DisplayName)> {
+        self.names.iter().map(|(&id, name)| (id, name))
+    }
+}
+
+/// The outcome of an accepted command.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Applied {
+    /// The resulting state, with one revision increment for a change.
+    pub state: State,
+    /// Ordered public events for the new revision, empty for no-ops.
+    pub events: Vec<Event>,
+}

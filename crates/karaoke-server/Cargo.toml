@@ -1,0 +1,30 @@
+[package]
+name = "karaoke-server"
+description = "Local HTTP and WebSocket server for the home karaoke system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio", "tracing", "ws"] }
+getrandom = "0.3.4"
+qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+thiserror = "=2.0.18"
+tokio = { version = "1.54.2", features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
+karaoke-core = { path = "../karaoke-core", version = "0.0.0" }
+karaoke-library = { path = "../karaoke-library", version = "0.0.0" }
+karaoke-player = { path = "../karaoke-player", version = "0.0.0" }
+karaoke-protocol = { path = "../karaoke-protocol", version = "0.0.0" }
+
+[dev-dependencies]
+futures-util = { version = "=0.3.33", default-features = false, features = ["sink", "std"] }
+karaoke-testkit = { path = "../karaoke-testkit", version = "0.0.0" }
+tempfile = "3.27.0"
+tokio-tungstenite = "0.29.0"
+
+[lints]
+workspace = true

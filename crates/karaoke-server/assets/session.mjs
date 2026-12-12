@@ -1,0 +1,298 @@
+export const TOKEN_KEY = "karaoke.session-token.v1";
+
+function isRevision(value) {
+    return Number.isSafeInteger(value) && value >= 0;
+}
+
+export function installSnapshot(frame) {
+    const state = frame.state;
+    if (!isRevision(frame.revision) || !state?.playback || !Array.isArray(state.pending)
+        || !Array.isArray(state.singers)) {
+        return null;
+    }
+    return { revision: frame.revision, state };
+}
+
+function moveEntry(pending, id, after) {
+    const entry = pending.find(item => item.entry_id === id);
+    if (!entry || id === after) return null;
+
+    const next = pending.filter(item => item.entry_id !== id);
+    const anchor = after === null ? -1 : next.findIndex(item => item.entry_id === after);
+    if (after !== null && anchor === -1) return null;
+    next.splice(anchor + 1, 0, entry);
+    return next;
+}
+
+function applyEvent(state, event) {
+    const playback = state.playback;
+    switch (event.type) {
+        case "entry_added":
+            if (playback.entry?.entry_id === event.entry.entry_id
+                || state.pending.some(entry => entry.entry_id === event.entry.entry_id)) return null;
+            return { ...state, pending: [...state.pending, event.entry] };
+        case "entry_removed":
+            if (!state.pending.some(entry => entry.entry_id === event.entry_id)) return null;
+            return { ...state, pending: state.pending.filter(entry => entry.entry_id !== event.entry_id) };
+        case "entry_reordered": {
+            const pending = moveEntry(state.pending, event.entry_id, event.after);
+            return pending ? { ...state, pending } : null;
+        }
+        case "pending_cleared":
+            return { ...state, pending: [] };
+        case "playback_loading":
+            if (playback.entry?.entry_id !== event.entry.entry_id
+                && !state.pending.some(entry => entry.entry_id === event.entry.entry_id)) return null;
+            return {
+                ...state,
+                playback: { type: "loading", entry: event.entry },
+                pending: state.pending.filter(entry => entry.entry_id !== event.entry.entry_id),
+            };
+        case "playback_started":
+            if (playback.type !== "loading") return null;
+            return { ...state, playback: { ...playback, type: "playing", position_ms: 0 } };
+        case "playback_paused":
+            if (playback.type !== "playing") return null;
+            return { ...state, playback: { ...playback, type: "paused" } };
+        case "playback_resumed":
+            if (playback.type !== "paused") return null;
+            return { ...state, playback: { ...playback, type: "playing" } };
+        case "playback_idle":
+            return { ...state, playback: { type: "idle" } };
+        case "playback_position":
+            if (playback.type !== "paused" && playback.type !== "playing") return null;
+            return { ...state, playback: { ...playback, position_ms: event.position_ms } };
+        case "volume_changed":
+            return { ...state, volume: event.volume };
+        case "singer_changed":
+            return {
+                ...state,
+                singers: [...state.singers.filter(singer => singer.client_id !== event.singer.client_id), event.singer],
+            };
+        case "catalog_replaced":
+        case "playback_failed":
+            return state;
+        default:
+            return null;
+    }
+}
+
+export function applyRevision(model, frame) {
+    if (!model || !isRevision(frame.revision)) return { status: "resync" };
+    if (frame.revision <= model.revision) return { status: "ignored" };
+    if (frame.revision !== model.revision + 1 || !Array.isArray(frame.events)) return { status: "resync" };
+
+    let state = model.state;
+    let catalogChanged = false;
+    let failure = null;
+    for (const event of frame.events) {
+        state = applyEvent(state, event);
+        if (!state) return { status: "resync" };
+        if (event.type === "catalog_replaced") catalogChanged = true;
+        if (event.type === "playback_failed") failure = event.reason;
+    }
+    return { status: "applied", model: { state, revision: frame.revision }, catalogChanged, failure };
+}
+
+const rejectionText = {
+    forbidden: "This connection cannot do that.",
+    stale: "The session changed. Try again after it reconnects.",
+    conflict: "The request ID was already used. Try again.",
+    busy: "The server is busy. Try again shortly.",
+    invalid_command: "The request was invalid.",
+    unknown_song: "That song is no longer in the library.",
+    entry_not_pending: "That request is no longer in the queue.",
+    self_anchor: "That request cannot move to its own position.",
+    invalid_playback_state: "That control is unavailable right now.",
+    library_unavailable: "The library is unavailable.",
+    internal: "The server could not complete the request.",
+};
+
+const failureText = {
+    source_unavailable: "A song file could not be opened.",
+    engine_exited: "The player exited unexpectedly.",
+    engine_operation: "A playback operation failed.",
+};
+
+function browserSocket() {
+    const scheme = globalThis.location.protocol === "https:" ? "wss:" : "ws:";
+    return new WebSocket(`${scheme}//${globalThis.location.host}/ws`);
+}
+
+function randomCommandId() {
+    const words = crypto.getRandomValues(new Uint32Array(2));
+    // JSON numbers can represent all 53 bits exactly. Random IDs keep tabs independent.
+    return (words[0] & 0x1fffff) * 0x100000000 + words[1];
+}
+
+export function createSessionClient({
+    makeSocket = browserSocket,
+    schedule = setTimeout,
+    storage,
+    onState = () => {},
+    onStatus = () => {},
+    onNotice = () => {},
+    onCatalog = () => {},
+} = {}) {
+    let socket = null;
+    let ready = false;
+    let started = false;
+    let reconnectScheduled = false;
+    let model = null;
+    let identity = null;
+    let rememberedToken = null;
+    let retryDelay = 500;
+    const pending = new Set();
+
+    function savedToken() {
+        try {
+            return (storage ?? globalThis.localStorage).getItem(TOKEN_KEY);
+        } catch {
+            return rememberedToken;
+        }
+    }
+
+    function saveToken(token) {
+        rememberedToken = token;
+        try {
+            const store = storage ?? globalThis.localStorage;
+            if (token === null) store.removeItem(TOKEN_KEY);
+            else store.setItem(TOKEN_KEY, token);
+        } catch {
+            // The current tab can still reconnect when browser storage is unavailable.
+        }
+    }
+
+    function send(connection, frame) {
+        connection.send(JSON.stringify({ protocol_version: 1, ...frame }));
+    }
+
+    function reconnect() {
+        if (!started || reconnectScheduled) return;
+        ready = false;
+        identity = null;
+        reconnectScheduled = true;
+        onStatus("Reconnecting");
+        if (pending.size) {
+            onNotice("Connection interrupted. Check the queue after reconnecting before trying again.");
+            pending.clear();
+        }
+        schedule(() => {
+            reconnectScheduled = false;
+            connect();
+        }, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 5000);
+    }
+
+    function receive(connection, submittedToken, data) {
+        let frame;
+        try {
+            frame = JSON.parse(data);
+            if (frame?.protocol_version !== 1) throw new Error("Unsupported protocol version");
+            switch (frame.type) {
+                case "welcome":
+                    if (identity || !isRevision(frame.client_id) || !["host", "guest"].includes(frame.role)) {
+                        throw new Error("Invalid welcome");
+                    }
+                    identity = { clientId: frame.client_id, role: frame.role };
+                    if (frame.token) saveToken(frame.token);
+                    break;
+                case "snapshot":
+                    if (!identity) throw new Error("Snapshot before welcome");
+                    model = installSnapshot(frame);
+                    if (!model) throw new Error("Invalid snapshot");
+                    ready = true;
+                    retryDelay = 500;
+                    onStatus("Live");
+                    onState(model, identity);
+                    onCatalog();
+                    break;
+                case "event": {
+                    if (!ready) throw new Error("Event before snapshot");
+                    const update = applyRevision(model, frame);
+                    if (update.status === "resync") throw new Error("Revision gap");
+                    if (update.status === "ignored") break;
+                    model = update.model;
+                    onState(model, identity);
+                    if (update.catalogChanged) onCatalog();
+                    if (update.failure) onNotice(failureText[update.failure] ?? "Playback failed.");
+                    break;
+                }
+                case "accepted":
+                    pending.delete(frame.command_id);
+                    if (model && frame.revision > model.revision) throw new Error("Receipt before revision");
+                    break;
+                case "rejected":
+                    pending.delete(frame.command_id);
+                    onNotice(rejectionText[frame.reason] ?? "The request was rejected.");
+                    if (frame.reason === "stale") connection.close();
+                    break;
+                case "pong":
+                    break;
+                case "error":
+                    if (frame.code === "invalid_session" && savedToken() === submittedToken) saveToken(null);
+                    connection.close();
+                    break;
+                default:
+                    throw new Error("Unknown server message");
+            }
+        } catch {
+            connection.close();
+        }
+    }
+
+    function connect() {
+        let connection;
+        try {
+            connection = makeSocket();
+        } catch {
+            reconnect();
+            return;
+        }
+        socket = connection;
+        const submittedToken = savedToken();
+        connection.addEventListener("open", () => {
+            if (socket !== connection) return;
+            try {
+                send(connection, { type: "hello", token: submittedToken, last_revision: model?.revision ?? null });
+            } catch {
+                connection.close();
+            }
+        });
+        connection.addEventListener("message", ({ data }) => {
+            if (socket === connection) receive(connection, submittedToken, data);
+        });
+        connection.addEventListener("close", () => {
+            if (socket === connection) reconnect();
+        });
+    }
+
+    return {
+        start() {
+            if (started) return;
+            started = true;
+            onStatus("Connecting");
+            connect();
+        },
+        resync() {
+            if (ready) socket.close();
+        },
+        command(intent, expectedRevision = null) {
+            if (!ready || !socket) return false;
+            if (pending.size >= 40) {
+                onNotice("Requests are still in progress. Try again shortly.");
+                return false;
+            }
+            let commandId = randomCommandId();
+            while (pending.has(commandId)) commandId = randomCommandId();
+            pending.add(commandId);
+            try {
+                send(socket, { type: "command", command_id: commandId, expected_revision: expectedRevision, command: intent });
+                return true;
+            } catch {
+                socket.close();
+                return false;
+            }
+        },
+    };
+}

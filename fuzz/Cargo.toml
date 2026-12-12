@@ -1,0 +1,31 @@
+[package]
+name = "karaoke-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+karaoke-core = { path = "../crates/karaoke-core", version = "0.0.0" }
+karaoke-library = { path = "../crates/karaoke-library", version = "0.0.0" }
+karaoke-protocol = { path = "../crates/karaoke-protocol", version = "0.0.0" }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "protocol"
+path = "targets/protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "filename"
+path = "targets/filename.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

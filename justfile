@@ -1,0 +1,30 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+# Inner loop: fast feedback
+check-fast:
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo nextest run --workspace --all-features
+
+# Definition of done
+check:
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo nextest run --workspace --all-features
+    cargo test --workspace --doc
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+    cargo deny check
+    cargo machete
+    @echo "CHECK PASSED"
+
+# Before closing a phase (slow)
+check-slow: check
+    cargo llvm-cov nextest -p karaoke-core --fail-under-lines 90
+    cargo mutants -p karaoke-core
+    @echo "Run fuzz smoke: cargo fuzz run <target> -- -max_total_time=60"
+
+fmt:
+    cargo fmt --all

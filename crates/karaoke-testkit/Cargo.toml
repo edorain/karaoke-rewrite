@@ -1,0 +1,15 @@
+[package]
+name = "karaoke-testkit"
+description = "Deterministic test fixtures for the home karaoke system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+karaoke-core = { path = "../karaoke-core", version = "0.0.0" }
+karaoke-library = { path = "../karaoke-library", version = "0.0.0" }
+karaoke-player = { path = "../karaoke-player", version = "0.0.0" }
+
+[lints]
+workspace = true

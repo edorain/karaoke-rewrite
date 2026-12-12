@@ -1,0 +1,119 @@
+use std::io;
+
+use karaoke_core::{Revision, replace_catalog};
+use karaoke_library::{Catalog, ScanWarningReason};
+use karaoke_protocol::{
+    LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
+    WireRejection,
+};
+use tokio::sync::mpsc;
+use tracing::warn;
+
+use crate::library_worker::Scanned;
+
+use super::Session;
+
+#[cfg(test)]
+mod tests;
+
+const PAGE_SIZE: usize = 100;
+const WARNING_PREVIEW: usize = 20;
+
+#[derive(Default)]
+pub(super) struct Library {
+    requests: Option<mpsc::Sender<()>>,
+    catalog: Catalog,
+    status: LibraryStatus,
+    warnings: Vec<LibraryWarning>,
+    warning_count: usize,
+}
+
+impl Library {
+    pub(super) fn configure(&mut self, requests: mpsc::Sender<()>) {
+        self.requests = Some(requests);
+        self.status = LibraryStatus::Starting;
+    }
+
+    pub(super) fn request(&self) -> Result<(), WireRejection> {
+        self.requests
+            .as_ref()
+            .ok_or(WireRejection::LibraryUnavailable)?
+            .try_send(())
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(()) => WireRejection::Busy,
+                mpsc::error::TrySendError::Closed(()) => WireRejection::LibraryUnavailable,
+            })
+    }
+
+    fn install(&mut self, scan: Scanned) {
+        self.status = LibraryStatus::Ready;
+        self.catalog = scan.catalog;
+        self.warning_count = scan.warnings.len();
+        self.warnings = scan
+            .warnings
+            .into_iter()
+            .take(WARNING_PREVIEW)
+            .map(|warning| LibraryWarning {
+                path: warning.path.to_string_lossy().into_owned(),
+                reason: match warning.reason {
+                    ScanWarningReason::Unreadable(_) => LibraryWarningReason::Unreadable,
+                    ScanWarningReason::NonUtf8 => LibraryWarningReason::NonUtf8,
+                    ScanWarningReason::Symlink => LibraryWarningReason::Symlink,
+                },
+            })
+            .collect();
+    }
+}
+
+impl Session {
+    pub(super) fn library_scanned(&mut self, scan: io::Result<Scanned>) {
+        let Ok(scan) = scan else {
+            self.library.status = LibraryStatus::Failed;
+            return;
+        };
+        let titles = scan
+            .catalog
+            .search("")
+            .map(|song| (song.id.clone(), song.title.clone()))
+            .collect();
+        match replace_catalog(&self.state, titles) {
+            Ok(applied) => {
+                self.library.install(scan);
+                self.publish(applied);
+            }
+            Err(reason) => {
+                self.library.status = LibraryStatus::Failed;
+                warn!(%reason, revision = self.state.revision().get(), "library publication rejected");
+            }
+        }
+    }
+
+    pub(super) fn library_page(&self, query: &LibraryQuery) -> LibraryPage {
+        let offset = query.offset.unwrap_or(0);
+        let mut songs: Vec<_> = self
+            .library
+            .catalog
+            .search(query.q.as_deref().unwrap_or(""))
+            .skip(offset)
+            .take(PAGE_SIZE.saturating_add(1))
+            .map(|song| LibrarySong {
+                song_id: song.id.as_str().to_owned(),
+                title: song.title.clone(),
+            })
+            .collect();
+        let next_offset = if songs.len() > PAGE_SIZE {
+            songs.truncate(PAGE_SIZE);
+            offset.checked_add(PAGE_SIZE)
+        } else {
+            None
+        };
+        LibraryPage {
+            catalog_revision: self.state.catalog_revision().map(Revision::get),
+            status: self.library.status,
+            songs,
+            next_offset,
+            warning_count: self.library.warning_count,
+            warnings: self.library.warnings.clone(),
+        }
+    }
+}

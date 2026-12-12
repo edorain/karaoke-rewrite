@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Karaoke TV</title>
+    <script type="module" src="/assets/tv.mjs"></script>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #141321; color: #faf7ff; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; }
+        main { padding: 2rem; max-width: 85vw; overflow-wrap: anywhere; }
+        h1 { font-size: clamp(2rem, 6vw, 6rem); margin: .25em 0; line-height: 1.1; }
+        p { font-size: clamp(1rem, 3vw, 2.5rem); margin: .35em 0; }
+        img { width: min(18rem, 48vh, 70vw); height: auto; margin: .75rem 0; border-radius: .35rem; }
+        #connection { color: #d4b7ff; }
+    </style>
+</head>
+<body>
+    <main>
+        <p id="connection" role="status">Connecting</p>
+        <section id="join">
+            <h1>Add a song to get started</h1>
+            {{join}}
+        </section>
+        <section id="track" hidden aria-live="polite">
+            <p id="phase"></p>
+            <h1 id="title"></h1>
+            <p id="singer"></p>
+        </section>
+    </main>
+</body>
+</html>

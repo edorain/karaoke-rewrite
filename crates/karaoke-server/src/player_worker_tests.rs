@@ -1,0 +1,179 @@
+use std::{fs, time::Duration};
+
+use karaoke_core::{EntryId, PlaybackFailure, PlaybackObservation, SongId};
+use karaoke_library::FileMediaStore;
+use karaoke_player::{MpvOptions, MpvOutput};
+use tokio::{
+    sync::{mpsc, watch},
+    task::JoinSet,
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    actor::Message,
+    player_worker::{Desired, Mode, Selection, run},
+};
+
+#[tokio::test]
+async fn missing_source_and_unavailable_engine_report_their_generations() {
+    use karaoke_core::PlayToken;
+
+    let root = tempfile::tempdir().expect("isolated library");
+    fs::write(root.path().join("present.mp4"), b"fixture").expect("fixture media");
+    let store = FileMediaStore::new(root.path().to_str().expect("UTF-8 root").into());
+    let options = MpvOptions {
+        executable: root.path().join("no-mpv-executable"),
+        output: MpvOutput::Headless,
+        fullscreen_screen: None,
+    };
+    let (desired, watch) = watch::channel(Desired::default());
+    let (actor, mut mailbox) = mpsc::channel(4);
+    let stop = CancellationToken::new();
+    let worker_stop = stop.clone();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || run(&store, options, watch, &actor, &worker_stop));
+    for (generation, song, reason) in [
+        (1, "missing.mp4", PlaybackFailure::SourceUnavailable),
+        (2, "present.mp4", PlaybackFailure::EngineOperation),
+    ] {
+        let token = PlayToken::new(generation);
+        desired.send_replace(Desired {
+            track: Some(Selection {
+                entry: EntryId::new(generation),
+                song: SongId::new(song.to_owned()).expect("relative ID"),
+                token,
+                mode: Mode::Loading,
+            }),
+            volume: None,
+        });
+        let message = timeout(Duration::from_secs(2), mailbox.recv())
+            .await
+            .expect("worker reports promptly")
+            .expect("actor receives observation");
+        let Message::PlayerObserved(actual) = message else {
+            panic!("expected worker playback observation");
+        };
+        assert_eq!(
+            actual,
+            PlaybackObservation::Error { token, reason },
+            "failure retains its load generation"
+        );
+    }
+    stop.cancel();
+    drop(desired);
+    timeout(Duration::from_secs(3), tasks.join_next())
+        .await
+        .expect("worker shuts down")
+        .expect("worker was spawned")
+        .expect("worker did not panic")
+        .expect("worker cleanup succeeds");
+}
+
+fn make_video(root: &std::path::Path) {
+    let output = std::process::Command::new("ffmpeg")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=160x90:r=10",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(root.join("sample.mp4"))
+        .output()
+        .expect("FFmpeg generates the smoke fixture");
+    assert!(
+        output.status.success(),
+        "FFmpeg failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn next_engine_event(player: &mut karaoke_player::MpvPlayer) -> karaoke_player::PlayerEvent {
+    let start = tokio::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(8) {
+        if let Some(event) = player
+            .poll_event(Duration::from_millis(100))
+            .expect("mpv IPC responds")
+        {
+            return event;
+        }
+    }
+    panic!("mpv produced no observation");
+}
+
+fn exercise_real_mpv(runtime: tokio::runtime::Handle) {
+    use karaoke_core::{PlayToken, Volume};
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+
+    let root = tempfile::tempdir().expect("isolated fixture root");
+    make_video(root.path());
+    let store = FileMediaStore::new(root.path().to_str().expect("UTF-8 fixture root").into());
+    let song = SongId::new("sample.mp4".to_owned()).expect("valid fixture path");
+    let mut player = MpvPlayer::new(
+        runtime,
+        MpvOptions {
+            output: MpvOutput::Headless,
+            ..MpvOptions::default()
+        },
+    );
+    let first = PlayToken::new(1);
+    let replacement = PlayToken::new(2);
+    player
+        .set_volume(Volume::new(60).expect("valid volume"))
+        .expect("idle volume");
+    player
+        .load_file(store.open_song(&song).expect("checked file"), first)
+        .expect("mpv starts");
+    assert_eq!(
+        next_engine_event(&mut player),
+        PlayerEvent::Loaded(first),
+        "first generation loads"
+    );
+
+    player
+        .load_file(
+            store.open_song(&song).expect("reopen checked file"),
+            replacement,
+        )
+        .expect("mpv replaces first process");
+    assert_eq!(
+        next_engine_event(&mut player),
+        PlayerEvent::Loaded(replacement),
+        "replacement has its own load"
+    );
+    player.play().expect("start playback");
+    let end = loop {
+        let event = next_engine_event(&mut player);
+        if matches!(event, PlayerEvent::Ended(_) | PlayerEvent::Error { .. }) {
+            break event;
+        }
+    };
+    assert_eq!(
+        end,
+        PlayerEvent::Ended(replacement),
+        "the replacement reaches EOF on its own generation"
+    );
+    player.stop().expect("process is reaped");
+}
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_plays_checked_mp4_to_headless_eof() {
+    let runtime = tokio::runtime::Handle::current();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || exercise_real_mpv(runtime));
+    timeout(Duration::from_secs(25), tasks.join_next())
+        .await
+        .expect("headless playback and cleanup are bounded")
+        .expect("mpv test task was spawned")
+        .expect("mpv test task succeeds");
+}
