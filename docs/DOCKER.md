@@ -1,0 +1,40 @@
+# Run karaoke with Docker Compose
+
+This deployment targets x86-64 Linux with rootful Docker Engine and Compose, a Wayland desktop session, and a PulseAudio-compatible sound socket such as PipeWire's. Run it on the computer connected to the TV. Build or load the image before taking the machine offline.
+
+## Set up the host once
+
+From the repository, copy the example and edit `.env` with the library path, host LAN IPv4 address, and desktop session details.
+
+```bash
+cp deploy/docker/example.env .env
+ip -br -4 addr
+id -u
+id -g
+printenv XDG_RUNTIME_DIR WAYLAND_DISPLAY
+```
+
+Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The deployment mounts that Wayland socket, `$KARAOKE_RUNTIME_DIR/pulse/native`, and the song directory as read-only bind mounts. It uses mpv's software Wayland output and PulseAudio output.
+
+If the native karaoke server is running, stop it before using the default ports. `KARAOKE_GUEST_PORT` and `KARAOKE_HOST_PORT` can select alternate ports. The internal relay uses host loopback port `18787`.
+
+## Build once, run offline
+
+```bash
+docker compose build karaoke
+docker compose up --no-build
+```
+
+If your Docker installation requires administrator access, run these commands as `sudo docker compose …`. The `.env` file still supplies the desktop user's UID and GID to the containers. The build needs internet to retrieve the base images, Debian packages and locked Cargo dependencies. Once `karaoke:local` exists, Compose uses the local image. To move the built image between hosts, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
+
+Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. The QR advertises the configured LAN address and guest port. With the default ports and the example LAN address, check the running deployment from the host with:
+
+```bash
+sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
+```
+
+Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the browser step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
+
+## Network layout
+
+The karaoke process uses the host network namespace. Its admin listener binds directly to host loopback, as required by [D1](adr/0001-local-host-authority.md). Its guest listener is also loopback-only. A guest-only relay carries connections from Docker's published LAN port to that guest listener over a private Unix socket shared between the two relay services. The phone API assigns Guest authority on that route. The Compose file publishes only the guest port, on the configured LAN address. The relays use separate containers so each service can manage one foreground process.

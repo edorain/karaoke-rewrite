@@ -1,6 +1,6 @@
 # Status
 
-- Phase 1, slice 8 in the [walking-skeleton plan](PHASE-1-PLAN.md). The phone, local host controls and TV display are implemented. The automated release gates passed. Phase closure is pending the physical TV and two-phone checklist.
+- Phase 1, slice 8 in the [walking-skeleton plan](PHASE-1-PLAN.md). The automated release gates passed. The optional [Docker Compose deployment](DOCKER.md) is ready for the rootful Docker and physical TV acceptance check.
 - VERIFIED. The workspace includes the protocol crate and server binary. All members inherit the [MIT license](../LICENSE) and use Rust 1.100.1. The approved dependencies and their version alignment are recorded in [DEPENDENCIES.md](DEPENDENCIES.md).
 - VERIFIED. Core queue transitions check trusted connection authority and singer ownership. They allow duplicate requests, promote the first entry to a load, keep reorder and removal keyed by entry ID, preserve the current load on clear and resolve singer names by stable client ID. The seeded property test exercises I1–I5 and I7 after each generated command.
 - VERIFIED. The core handles idle, loading, playing and paused states. Table tests exercise player and singer inputs across these phases. Seeded property tests exercise FIFO advancement, stale observations and valid playback state (I6, I10, I11). The fixture harness drives the core with real fake-player callbacks in the delayed-end scenario.
@@ -15,6 +15,8 @@
 - VERIFIED. The [GitHub Actions workflow](../.github/workflows/check.yml) previously passed local YAML and shell syntax checks and invokes the standard gate.
 - The user reported a successful host scan and working audio and video with real library files. The agent verified headless mpv playback and cleanup. Playback on an attached TV remains UNVERIFIED in the agent session.
 - UNVERIFIED. The physical offline checklist, including QR join on both phones, fullscreen placement and audio routing on the attached TV, is awaiting the human's results. Hosted CI remains open. See [manual checks](manual-checks.md) and ADR 0005.
+- VERIFIED. Compose resolves the guest port on the configured LAN IPv4 address and defines no published port for the host controls. A loopback smoke test using both real socat relays preserved the separate Guest and Host WebSocket roles. The image built with rootless Podman and played a real MP4 from a read-only bind mount to EOF in headless mode.
+- UNVERIFIED. Rootful Docker Compose startup, guest access through Docker's published port with UFW active, and physical TV output and sound remain open. The Docker daemon socket is inaccessible to the current user and requires administrator access on this host.
 
 ## Development launch
 

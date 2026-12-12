@@ -1,0 +1,86 @@
+x-runtime: &runtime
+  image: karaoke:local
+  pull_policy: never
+  user: "${KARAOKE_UID:?Set KARAOKE_UID}:${KARAOKE_GID:?Set KARAOKE_GID}"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  karaoke:
+    <<: *runtime
+    build: .
+    network_mode: host
+    stop_signal: SIGINT
+    tmpfs: [/tmp]
+    environment:
+      KARAOKE_GUEST_BIND: 127.0.0.1:18787
+      KARAOKE_GUEST_ORIGIN: "http://${KARAOKE_LAN_IP:?Set KARAOKE_LAN_IP}:${KARAOKE_GUEST_PORT:-8787}"
+      KARAOKE_HOST_BIND: "127.0.0.1:${KARAOKE_HOST_PORT:-8788}"
+      KARAOKE_LIBRARY_ROOT: /songs
+      KARAOKE_MPV_BIN: /usr/local/bin/karaoke-tv-player
+      KARAOKE_MPV_SCREEN:
+      WAYLAND_DISPLAY: /run/karaoke-session/wayland
+      PULSE_SERVER: unix:/run/karaoke-session/pulse
+      HOME: /tmp
+    volumes:
+      - type: bind
+        source: "${KARAOKE_LIBRARY_ROOT:?Set KARAOKE_LIBRARY_ROOT}"
+        target: /songs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${KARAOKE_RUNTIME_DIR:?Set KARAOKE_RUNTIME_DIR}/${KARAOKE_WAYLAND_DISPLAY:?Set KARAOKE_WAYLAND_DISPLAY}"
+        target: /run/karaoke-session/wayland
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${KARAOKE_RUNTIME_DIR:?Set KARAOKE_RUNTIME_DIR}/pulse/native"
+        target: /run/karaoke-session/pulse
+        read_only: true
+        bind:
+          create_host_path: false
+
+  guest-socket:
+    <<: *runtime
+    network_mode: host
+    entrypoint: [socat]
+    command:
+      - UNIX-LISTEN:/relay/guest.sock,fork,mode=0600,unlink-early,max-children=256
+      - TCP4:127.0.0.1:18787
+    volumes:
+      - guest-relay:/relay
+    healthcheck:
+      test: [CMD, /usr/bin/test, -S, /relay/guest.sock]
+      interval: 1s
+      timeout: 1s
+      retries: 10
+    depends_on: [karaoke]
+
+  guest-publish:
+    <<: *runtime
+    entrypoint: [socat]
+    command:
+      - TCP4-LISTEN:8787,reuseaddr,fork,max-children=256
+      - UNIX-CONNECT:/relay/guest.sock
+    ports:
+      - target: 8787
+        published: "${KARAOKE_GUEST_PORT:-8787}"
+        host_ip: "${KARAOKE_LAN_IP:?Set KARAOKE_LAN_IP}"
+        protocol: tcp
+    volumes:
+      - guest-relay:/relay
+    depends_on:
+      guest-socket:
+        condition: service_healthy
+
+volumes:
+  guest-relay:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=${KARAOKE_UID:?Set KARAOKE_UID},gid=${KARAOKE_GID:?Set KARAOKE_GID},mode=0700"
