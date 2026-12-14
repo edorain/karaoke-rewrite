@@ -9,7 +9,7 @@ use karaoke_core::{
     Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlaybackObservation, SongId, State,
     Volume, apply, apply_player_event, register_singer,
 };
-use karaoke_jobs::{DownloadWork, JobId};
+use karaoke_jobs::JobId;
 use karaoke_protocol::{
     DiagnosticOutcome, DiagnosticRecord, Diagnostics, ErrorCode, Intent, LibraryPage, LibraryQuery,
     PublicState, ServerMessage, SessionToken, VERSION, WireEvent, WireRejection, WireRole,
@@ -18,7 +18,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use crate::{library_worker::Scanned, player_worker::Desired};
+use crate::{download_worker::DownloadTask, library_worker::Scanned, player_worker::Desired};
 
 mod downloads;
 mod library;
@@ -480,7 +480,7 @@ pub(crate) async fn run_with_library(
 }
 
 pub(crate) struct DownloadChannels {
-    pub(crate) work: mpsc::Sender<DownloadWork>,
+    pub(crate) work: mpsc::Sender<DownloadTask>,
     pub(crate) scan_generation: watch::Sender<u64>,
 }
 

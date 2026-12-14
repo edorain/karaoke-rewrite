@@ -60,6 +60,16 @@
                     <p id="library-status" class="secondary" role="status">Waiting for the library</p>
                     <ul id="songs" class="rows" aria-label="Search results"></ul>
                     <button id="load-more" type="button" hidden disabled>Load more</button>
+                    <fieldset id="download-settings" class="download-settings" hidden>
+                        <legend>YouTube download options</legend>
+                        <label for="download-quality">Video quality</label>
+                        <select id="download-quality">
+                            <option value="best">Best available</option>
+                            <option value="up_to_720p">Up to 720p</option>
+                            <option value="up_to_360p">Up to 360p</option>
+                        </select>
+                        <label class="caption-choice"><input id="download-captions" type="checkbox"> Include creator captions when available</label>
+                    </fieldset>
                     <form id="youtube-search-form" class="name-form" hidden>
                         <label for="youtube-query">Search YouTube</label>
                         <input id="youtube-query" type="search" placeholder="Enter a song or artist" maxlength="256" required>

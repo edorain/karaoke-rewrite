@@ -9,7 +9,7 @@ use std::{
 
 use karaoke_core::SongId;
 
-use crate::{JobId, JobStatus, VideoId};
+use crate::{DownloadOptions, DownloadQuality, JobId, JobStatus, VideoId};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tempfile::{Builder, TempPath};
 use tokio::{
@@ -76,28 +76,10 @@ impl YtDlp {
             .prefix(".karaoke-download-")
             .tempdir_in(&self.root)
             .map_err(|error| transfer.failed(&error))?;
-        let payload = dir.path().join("payload");
+        let payload = dir.path().join("payload.mp4");
         let title = dir.path().join("title");
         let url = transfer.work.video.watch_url();
-        let mut command = Command::new(&self.binary);
-        command
-            .args([
-                "--ignore-config",
-                "--no-playlist",
-                "--js-runtimes",
-                "node",
-                "--no-part",
-                "--no-mtime",
-                "--max-filesize",
-                "512M",
-                "--format",
-                "best[ext=mp4]",
-                "--output",
-            ])
-            .arg(&payload)
-            .args(["--print-to-file", "after_move:title"])
-            .arg(&title)
-            .args(["--no-simulate", "--", &url]);
+        let mut command = self.command(&payload, &title, &url, transfer.options);
         transfer.process(&mut command)?;
         let metadata = fs::symlink_metadata(&payload).map_err(|error| transfer.failed(&error))?;
         if !metadata.is_file() || metadata.len() > (512 << 20_u32) {
@@ -109,13 +91,56 @@ impl YtDlp {
         }
         transfer.validate(&payload, dir.path())?;
         transfer.check_stop()?;
-        let filename = file_name(&title, transfer.work.video.as_str());
+        let filename = file_name(&title, transfer.work.video.as_str(), transfer.options);
         let id = SongId::new(filename.clone()).ok_or(JobStatus::Failed)?;
         let payload = TempPath::try_from_path(payload).map_err(|error| transfer.failed(&error))?;
         payload
             .persist_noclobber(self.root.join(filename))
             .map_err(|error| transfer.failed(&error.error))?;
         Ok(id)
+    }
+
+    fn command(
+        &self,
+        payload: &Path,
+        title: &Path,
+        url: &str,
+        options: DownloadOptions,
+    ) -> Command {
+        let format = match options.quality {
+            DownloadQuality::Best => "best[ext=mp4]",
+            DownloadQuality::UpTo360p => "best[ext=mp4][height<=360]",
+            DownloadQuality::UpTo720p => "best[ext=mp4][height<=720]",
+        };
+        let mut command = Command::new(&self.binary);
+        command.args([
+            "--ignore-config",
+            "--no-playlist",
+            "--js-runtimes",
+            "node",
+            "--no-part",
+            "--no-mtime",
+            "--max-filesize",
+            "512M",
+            "--format",
+            format,
+        ]);
+        if options.captions {
+            command.args([
+                "--embed-subs",
+                "--sub-langs",
+                "all,-live_chat",
+                "--sub-format",
+                "vtt/srt/best",
+            ]);
+        }
+        command
+            .arg("--output")
+            .arg(payload)
+            .args(["--print-to-file", "after_move:title"])
+            .arg(title)
+            .args(["--no-simulate", "--", url]);
+        command
     }
 }
 
@@ -125,7 +150,7 @@ impl Downloader for YtDlp {
     }
 }
 
-fn file_name(title_file: &Path, video_id: &str) -> String {
+fn file_name(title_file: &Path, video_id: &str, options: DownloadOptions) -> String {
     let mut title = String::new();
     let result = File::open(title_file).and_then(|file| file.take(1024).read_to_string(&mut title));
     if let Err(error) = result {
@@ -145,7 +170,13 @@ fn file_name(title_file: &Path, video_id: &str) -> String {
             .unwrap_or(&sanitized)
             .trim()
     };
-    format!("{label} [{video_id}].mp4")
+    let quality = match options.quality {
+        DownloadQuality::Best => "",
+        DownloadQuality::UpTo360p => " 360p",
+        DownloadQuality::UpTo720p => " 720p",
+    };
+    let captions = if options.captions { " cc" } else { "" };
+    format!("{label} [{video_id}{quality}{captions}].mp4")
 }
 
 /// One claimed job sent to the owned download worker.
@@ -166,6 +197,7 @@ pub struct Transfer<'a> {
     shutdown: &'a CancellationToken,
     runtime: &'a Handle,
     deadline: Instant,
+    options: DownloadOptions,
 }
 
 impl<'a> Transfer<'a> {
@@ -176,11 +208,23 @@ impl<'a> Transfer<'a> {
         shutdown: &'a CancellationToken,
         runtime: &'a Handle,
     ) -> Option<Self> {
+        Self::with_options(work, shutdown, runtime, DownloadOptions::default())
+    }
+
+    /// Captures the deadline and settings for the claimed copy.
+    #[must_use]
+    pub fn with_options(
+        work: &'a DownloadWork,
+        shutdown: &'a CancellationToken,
+        runtime: &'a Handle,
+        options: DownloadOptions,
+    ) -> Option<Self> {
         Some(Self {
             work,
             shutdown,
             runtime,
             deadline: Instant::now().checked_add(LIMIT)?,
+            options,
         })
     }
 
@@ -239,7 +283,7 @@ impl<'a> Transfer<'a> {
     fn run_command(&self, command: &mut Command) -> Result<(), JobStatus> {
         self.check_stop()?;
         self.runtime.block_on(async {
-            let mut child = command.stdin(Stdio::null()).stderr(Stdio::null())
+            let mut child = command.process_group(0).stdin(Stdio::null()).stderr(Stdio::null())
                 .kill_on_drop(true).spawn().map_err(|error| self.failed(&error))?;
             // The child is explicitly reaped on cancellation or timeout.
             let reason = tokio::select! {
@@ -270,6 +314,8 @@ impl<'a> Transfer<'a> {
     }
 }
 
+#[cfg(test)]
+mod options_tests;
 #[cfg(test)]
 mod tests;
 

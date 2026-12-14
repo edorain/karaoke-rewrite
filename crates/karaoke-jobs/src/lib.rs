@@ -69,6 +69,36 @@ impl VideoId {
     }
 }
 
+/// The resolution limit for a single audio-and-video MP4.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DownloadQuality {
+    /// The best available combined MP4.
+    #[default]
+    Best,
+    /// The best available combined MP4 up to 360 pixels high.
+    UpTo360p,
+    /// The best available combined MP4 up to 720 pixels high.
+    UpTo720p,
+}
+
+/// Settings that distinguish copies of one video.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DownloadOptions {
+    /// Requested quality ceiling.
+    pub quality: DownloadQuality,
+    /// Whether to include available creator captions.
+    pub captions: bool,
+}
+
+/// The video and settings for one shared download.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DownloadRequest {
+    /// The validated video ID.
+    pub video: VideoId,
+    /// Settings for this copy of the video.
+    pub options: DownloadOptions,
+}
+
 /// A unique download job within the current session.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct JobId(u64);
@@ -141,7 +171,7 @@ pub enum DownloadError {
 pub struct Jobs {
     last_id: u64,
     running: Option<JobId>,
-    active: BTreeMap<JobId, VideoId>,
+    active: BTreeMap<JobId, DownloadRequest>,
     latest: BTreeMap<ClientId, RequestStatus>,
 }
 
@@ -153,8 +183,8 @@ impl Jobs {
     }
 
     /// Iterates active jobs in their original request order.
-    pub fn active(&self) -> impl Iterator<Item = (JobId, &VideoId)> {
-        self.active.iter().map(|(&id, video)| (id, video))
+    pub fn active(&self) -> impl Iterator<Item = (JobId, &DownloadRequest)> {
+        self.active.iter().map(|(&id, request)| (id, request))
     }
 
     /// Returns whether a result can be applied to the running job.
@@ -168,10 +198,28 @@ impl Jobs {
     /// # Errors
     /// Rejects a different active request for this client, a full queue or exhausted IDs.
     pub fn request(&mut self, client: ClientId, video: VideoId) -> Result<JobId, DownloadError> {
+        self.request_with_options(
+            client,
+            DownloadRequest {
+                video,
+                options: DownloadOptions::default(),
+            },
+        )
+    }
+
+    /// Admits a request, sharing a job only when its video and settings match.
+    ///
+    /// # Errors
+    /// Rejects a different active request for this client, a full queue or exhausted IDs.
+    pub fn request_with_options(
+        &mut self,
+        client: ClientId,
+        request: DownloadRequest,
+    ) -> Result<JobId, DownloadError> {
         let existing = self
             .active
             .iter()
-            .find_map(|(&id, current)| (*current == video).then_some(id));
+            .find_map(|(&id, current)| (*current == request).then_some(id));
         if let Some(current) = self.latest(client).filter(|item| item.status.is_active()) {
             return (existing == Some(current.id))
                 .then_some(current.id)
@@ -189,7 +237,7 @@ impl Jobs {
                 .ok_or(DownloadError::IdsExhausted)?;
             let id = JobId::new(next);
             self.last_id = next;
-            self.active.insert(id, video);
+            self.active.insert(id, request);
             id
         };
         let status = if self.running == Some(id) {
@@ -203,14 +251,20 @@ impl Jobs {
 
     /// Claims the oldest pending job when there is no running job.
     pub fn start_next(&mut self) -> Option<(JobId, VideoId)> {
+        self.start_next_with_options()
+            .map(|(id, request)| (id, request.video))
+    }
+
+    /// Claims the next pending download with its acquisition settings.
+    pub fn start_next_with_options(&mut self) -> Option<(JobId, DownloadRequest)> {
         if self.running.is_some() {
             return None;
         }
-        let (&id, video) = self.active.first_key_value()?;
-        let video = video.clone();
+        let (&id, request) = self.active.first_key_value()?;
+        let request = request.clone();
         self.running = Some(id);
         self.update(id, JobStatus::Running);
-        Some((id, video))
+        Some((id, request))
     }
 
     /// Cancels a pending job immediately or asks the caller to signal the running worker.

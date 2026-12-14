@@ -35,7 +35,7 @@ Name each test after the scenario. These must exist before the related feature i
 - Library with Unicode titles (CJK, accents, combining marks, emoji): preserved on display, findable by normalized search.
 - Library scan with unreadable files, non-UTF-8 names, symlink loops, path traversal attempts: reported, never crashes, never escapes the root.
 - (Phase 2) Download fails, times out, or is cancelled during playback: playback continues, no library entry is left behind, requester is told.
-- (Phase 2) Duplicate download requests for the same video: one job.
+- (Phase 2) Duplicate download requests for the same video and settings: one job. Different settings produce separate jobs.
 
 ## Release checks as automated tests
 Each phase release check in docs/00-PROJECT-BRIEF.md becomes a test named `release_check_phase1_*` etc. in `crates/karaoke-server/tests/`. A phase is done only when these pass in `just check`, plus the manual platform checklist is run by the human.

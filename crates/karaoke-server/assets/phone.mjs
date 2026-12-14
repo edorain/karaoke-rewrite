@@ -28,6 +28,10 @@ const youtubeForm = pick("youtube-search-form");
 const youtubeQuery = pick("youtube-query");
 const youtubeStatus = pick("youtube-status");
 const youtubeResults = pick("youtube-results");
+const downloadSettings = pick("download-settings");
+const downloadQuality = pick("download-quality");
+const downloadCaptions = pick("download-captions");
+const downloadQualityNames = { best: "Best available", up_to_720p: "Up to 720p", up_to_360p: "Up to 360p" };
 const downloadForm = pick("download-form");
 const downloadUrl = pick("download-url");
 const downloadSubmit = pick("download-submit");
@@ -62,7 +66,13 @@ function showNotice(message) {
 }
 
 function dispatch(intent) {
-    if (session.command(intent)) showNotice("");
+    const command = intent.type === "request_download" ? {
+        ...intent,
+        type: "request_download_with_options",
+        quality: downloadQuality.value,
+        captions: downloadCaptions.checked,
+    } : intent;
+    if (session.command(command)) showNotice("");
 }
 
 function singerName(id) {
@@ -290,6 +300,7 @@ const session = createSessionClient({
             youtubeForm.hidden = true;
             youtubeResults.replaceChildren();
             showYoutubeStatus("");
+            downloadSettings.hidden = true;
             downloadForm.hidden = true;
             downloadStatus.hidden = true;
             downloadJobs.hidden = true;
@@ -303,6 +314,7 @@ const session = createSessionClient({
         switch (frame.type) {
             case "downloads_available":
                 youtubeForm.hidden = false;
+                downloadSettings.hidden = false;
                 downloadForm.hidden = false;
                 break;
             case "download_status":
@@ -313,12 +325,16 @@ const session = createSessionClient({
                 syncControls();
                 break;
             case "download_queue":
-                downloadJobs.replaceChildren(...frame.jobs.map(job => row(
-                    `YouTube video ${job.video_id}`, "", [
+            case "download_queue_with_options":
+                downloadJobs.replaceChildren(...frame.jobs.map(job => {
+                    const title = `YouTube video ${job.video_id}`;
+                    const quality = downloadQualityNames[job.quality];
+                    const details = quality ? `${quality} · ${job.captions ? "Creator captions" : "Captions off"}` : "";
+                    return row(title, details, [
                         button("Cancel", { type: "cancel_download", job_id: job.job_id },
-                            `Cancel download for ${job.video_id}`),
-                    ],
-                )));
+                            `Cancel download for ${[title, details].filter(Boolean).join(", ")}`),
+                    ]);
+                }));
                 downloadJobs.hidden = frame.jobs.length === 0;
                 break;
         }

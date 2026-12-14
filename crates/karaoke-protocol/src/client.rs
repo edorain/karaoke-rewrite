@@ -36,6 +36,20 @@ pub enum ClientMessage {
     },
 }
 
+/// Resolution choices for an online download.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireDownloadQuality {
+    /// Best available combined MP4.
+    Best,
+    /// Limit video height to 360 pixels.
+    #[serde(rename = "up_to_360p")]
+    UpTo360p,
+    /// Limit video height to 720 pixels.
+    #[serde(rename = "up_to_720p")]
+    UpTo720p,
+}
+
 /// Client-visible operations. Worker observations use a separate server path.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -70,6 +84,15 @@ pub enum Intent {
     RequestDownload {
         /// The pasted `YouTube` URL.
         url: String,
+    },
+    /// Request a download with explicit copy settings.
+    RequestDownloadWithOptions {
+        /// The canonical or pasted video URL.
+        url: String,
+        /// The maximum resolution or best available.
+        quality: WireDownloadQuality,
+        /// Whether to include available creator captions.
+        captions: bool,
     },
     /// Cancel a shared download with host authority.
     CancelDownload {
@@ -107,6 +130,7 @@ impl Intent {
             | Self::RescanLibrary
             | Self::CancelDownload { .. } => true,
             Self::RequestDownload { .. }
+            | Self::RequestDownloadWithOptions { .. }
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
             | Self::RenameSelf { .. }
@@ -127,6 +151,7 @@ impl Intent {
             | Self::Pause
             | Self::Resume => true,
             Self::RequestDownload { .. }
+            | Self::RequestDownloadWithOptions { .. }
             | Self::CancelDownload { .. }
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
@@ -155,7 +180,9 @@ impl TryFrom<Intent> for Command {
             },
             Intent::ClearQueue => Self::ClearQueue,
             Intent::RescanLibrary => Self::RescanLibrary,
-            Intent::RequestDownload { .. } | Intent::CancelDownload { .. } => return Err(invalid),
+            Intent::RequestDownload { .. }
+            | Intent::RequestDownloadWithOptions { .. }
+            | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::RenameSelf { name } => {
                 if name.trim().is_empty()
                     || name.chars().take(81).count() > 80

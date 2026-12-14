@@ -225,6 +225,7 @@ export function createSessionClient({
                 case "downloads_available":
                 case "download_status":
                 case "download_queue":
+                case "download_queue_with_options":
                     if (!ready) throw new Error("Download update before snapshot");
                     onDownload(frame);
                     break;

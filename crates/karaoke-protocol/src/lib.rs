@@ -9,6 +9,8 @@ mod view;
 mod youtube;
 
 #[cfg(test)]
+mod download_options_tests;
+#[cfg(test)]
 mod download_tests;
 #[cfg(test)]
 mod tests;
@@ -16,15 +18,17 @@ mod tests;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub use client::{ClientMessage, DecodeError, Intent, decode_client, encode_client};
+pub use client::{
+    ClientMessage, DecodeError, Intent, WireDownloadQuality, decode_client, encode_client,
+};
 pub use diagnostics::{DiagnosticOutcome, DiagnosticRecord, Diagnostics, encode_diagnostics};
 pub use library::{
     LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
     encode_library,
 };
 pub use server::{
-    ErrorCode, ServerMessage, WireDownloadJob, WireDownloadStatus, WireRejection, WireRole,
-    decode_server, encode_server,
+    ErrorCode, ServerMessage, WireDownloadCopy, WireDownloadJob, WireDownloadStatus, WireRejection,
+    WireRole, decode_server, encode_server,
 };
 pub use token::{InvalidToken, SessionToken};
 pub use view::{EntryView, PlaybackView, PublicState, SingerView, WireEvent, WireFailure};

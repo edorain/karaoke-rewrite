@@ -1,26 +1,32 @@
 use karaoke_core::{ClientId, Role, SongId};
-use karaoke_jobs::{DownloadError, JobId, JobStatus, Jobs, RequestStatus, VideoId};
+use karaoke_jobs::{
+    DownloadError, DownloadOptions, DownloadQuality, DownloadRequest, JobId, JobStatus, Jobs,
+    RequestStatus, VideoId,
+};
 use karaoke_protocol::{
-    Intent, ServerMessage, VERSION, WireDownloadJob, WireDownloadStatus, WireRejection, WireRole,
+    Intent, ServerMessage, VERSION, WireDownloadCopy, WireDownloadJob, WireDownloadQuality,
+    WireDownloadStatus, WireRejection, WireRole,
 };
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use super::{DownloadWork, Outcome, Session};
+use super::{DownloadTask, Outcome, Session};
 
+#[cfg(test)]
+mod options_tests;
 #[cfg(test)]
 mod tests;
 
 #[derive(Default)]
 pub(super) struct Downloads {
     jobs: Jobs,
-    worker: Option<mpsc::Sender<DownloadWork>>,
+    worker: Option<mpsc::Sender<DownloadTask>>,
     running: Option<CancellationToken>,
     generation: Option<watch::Sender<u64>>,
 }
 
 impl Downloads {
-    pub(super) fn configure(&mut self, worker: mpsc::Sender<DownloadWork>) {
+    pub(super) fn configure(&mut self, worker: mpsc::Sender<DownloadTask>) {
         self.worker = Some(worker);
     }
 
@@ -33,14 +39,33 @@ impl Downloads {
     }
 
     pub(super) fn host_queue(&self) -> ServerMessage {
+        if self
+            .jobs
+            .active()
+            .any(|(_, request)| request.options != DownloadOptions::default())
+        {
+            return ServerMessage::DownloadQueueWithOptions {
+                protocol_version: VERSION,
+                jobs: self
+                    .jobs
+                    .active()
+                    .map(|(id, request)| WireDownloadCopy {
+                        job_id: id.get(),
+                        video_id: request.video.as_str().to_owned(),
+                        quality: wire_quality(request.options.quality),
+                        captions: request.options.captions,
+                    })
+                    .collect(),
+            };
+        }
         ServerMessage::DownloadQueue {
             protocol_version: VERSION,
             jobs: self
                 .jobs
                 .active()
-                .map(|(id, video)| WireDownloadJob {
+                .map(|(id, request)| WireDownloadJob {
                     job_id: id.get(),
-                    video_id: video.as_str().to_owned(),
+                    video_id: request.video.as_str().to_owned(),
                 })
                 .collect(),
         }
@@ -50,12 +75,19 @@ impl Downloads {
         self.jobs.latest(singer).map(frame)
     }
 
-    fn request(&mut self, singer: ClientId, url: &str) -> Result<JobId, WireRejection> {
+    fn request(
+        &mut self,
+        singer: ClientId,
+        url: &str,
+        options: DownloadOptions,
+    ) -> Result<JobId, WireRejection> {
         if self.worker.as_ref().is_none_or(mpsc::Sender::is_closed) {
             return Err(WireRejection::DownloadUnavailable);
         }
         let video = VideoId::from_url(url).ok_or(WireRejection::InvalidCommand)?;
-        self.jobs.request(singer, video).map_err(rejection)
+        self.jobs
+            .request_with_options(singer, DownloadRequest { video, options })
+            .map_err(rejection)
     }
 
     fn cancel(&mut self, role: Role, id: JobId) -> Result<(), WireRejection> {
@@ -75,20 +107,25 @@ impl Session {
         role: Role,
         intent: &Intent,
     ) -> Option<Outcome> {
-        match intent {
+        let outcome = match intent {
             Intent::RequestDownload { url } => {
-                let id = match self.downloads.request(singer, url) {
-                    Ok(id) => id,
-                    Err(reason) => return Some(Outcome::Rejected(reason)),
+                self.downloads
+                    .request(singer, url, DownloadOptions::default())
+            }
+            Intent::RequestDownloadWithOptions {
+                url,
+                quality,
+                captions,
+            } => {
+                let options = DownloadOptions {
+                    quality: download_quality(*quality),
+                    captions: *captions,
                 };
-                self.notify_download(id);
+                self.downloads.request(singer, url, options)
             }
             Intent::CancelDownload { job_id } => {
                 let id = JobId::new(*job_id);
-                if let Err(reason) = self.downloads.cancel(role, id) {
-                    return Some(Outcome::Rejected(reason));
-                }
-                self.notify_download(id);
+                self.downloads.cancel(role, id).map(|()| id)
             }
             Intent::AddToQueue { .. }
             | Intent::RemoveOwnEntry { .. }
@@ -102,6 +139,10 @@ impl Session {
             | Intent::Pause
             | Intent::Resume
             | Intent::SetVolume { .. } => return None,
+        };
+        match outcome {
+            Ok(id) => self.notify_download(id),
+            Err(reason) => return Some(Outcome::Rejected(reason)),
         }
         self.dispatch_download();
         self.notify_download_host();
@@ -162,11 +203,11 @@ impl Session {
     }
 
     fn dispatch_download(&mut self) {
-        while let Some((id, video)) = self.downloads.jobs.start_next() {
+        while let Some((id, request)) = self.downloads.jobs.start_next_with_options() {
             let cancel = CancellationToken::new();
-            let work = DownloadWork {
+            let work = DownloadTask {
                 id,
-                video,
+                request,
                 cancel: cancel.clone(),
             };
             if self
@@ -228,5 +269,21 @@ const fn frame(request: RequestStatus) -> ServerMessage {
             JobStatus::Failed => WireDownloadStatus::Failed,
             JobStatus::TimedOut => WireDownloadStatus::TimedOut,
         },
+    }
+}
+
+const fn wire_quality(quality: DownloadQuality) -> WireDownloadQuality {
+    match quality {
+        DownloadQuality::Best => WireDownloadQuality::Best,
+        DownloadQuality::UpTo360p => WireDownloadQuality::UpTo360p,
+        DownloadQuality::UpTo720p => WireDownloadQuality::UpTo720p,
+    }
+}
+
+const fn download_quality(quality: WireDownloadQuality) -> DownloadQuality {
+    match quality {
+        WireDownloadQuality::Best => DownloadQuality::Best,
+        WireDownloadQuality::UpTo360p => DownloadQuality::UpTo360p,
+        WireDownloadQuality::UpTo720p => DownloadQuality::UpTo720p,
     }
 }

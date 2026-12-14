@@ -2,7 +2,7 @@ use karaoke_core::{Rejection, Role};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{ProtocolVersion, PublicState, SessionToken, WireEvent};
+use crate::{ProtocolVersion, PublicState, SessionToken, WireDownloadQuality, WireEvent};
 
 /// Authority assigned to this connection by the server.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -114,6 +114,20 @@ pub struct WireDownloadJob {
     pub video_id: String,
 }
 
+/// An active download and the settings identifying its copy.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireDownloadCopy {
+    /// Shared job ID.
+    pub job_id: u64,
+    /// `YouTube` video ID.
+    pub video_id: String,
+    /// Requested quality ceiling.
+    pub quality: WireDownloadQuality,
+    /// Whether the job will include available creator captions.
+    pub captions: bool,
+}
+
 /// A versioned server-to-client application message.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -176,6 +190,13 @@ pub enum ServerMessage {
         protocol_version: ProtocolVersion,
         /// Active jobs in admission order.
         jobs: Vec<WireDownloadJob>,
+    },
+    /// Active jobs with copy settings, visible to the local host for cancellation.
+    DownloadQueueWithOptions {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Active jobs in admission order.
+        jobs: Vec<WireDownloadCopy>,
     },
     /// Private state of the recipient's latest download request.
     DownloadStatus {
