@@ -2,6 +2,7 @@
 
 pub mod actor;
 pub mod config;
+pub mod download_worker;
 pub mod library_worker;
 pub mod player_worker;
 pub mod web;
@@ -18,6 +19,7 @@ mod smoke_tests;
 
 use std::{collections::BTreeSet, io, net::SocketAddr, time::Duration};
 
+use karaoke_jobs::YtDlp;
 use karaoke_library::FileMediaStore;
 use karaoke_protocol::WireRole;
 use thiserror::Error;
@@ -70,7 +72,19 @@ async fn run(config: Config) -> Result<(), RunError> {
     let connections = TaskTracker::new();
     let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
     let mut workers = JoinSet::new();
-    start_actor(&mut workers, &shutdown, tx.clone(), rx, &config);
+    let downloader =
+        if let Some((root, binary)) = config.library_root.as_ref().zip(config.yt_dlp.as_ref()) {
+            YtDlp::check(root.into(), binary.clone()).await
+        } else {
+            None
+        };
+    start_actor(
+        &mut workers,
+        &shutdown,
+        (tx.clone(), rx),
+        &config,
+        downloader,
+    );
 
     for (listener, endpoint, role) in [
         (guest, config.guest, WireRole::Guest),
@@ -113,10 +127,11 @@ async fn run(config: Config) -> Result<(), RunError> {
 fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
-    tx: mpsc::Sender<actor::Message>,
-    rx: mpsc::Receiver<actor::Message>,
+    mailbox: (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
     config: &Config,
+    downloader: Option<YtDlp>,
 ) {
+    let (tx, rx) = mailbox;
     let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
         let (requests, scans) = mpsc::channel(1);
@@ -126,8 +141,23 @@ fn start_actor(
         // Both workers independently open paths relative to this configured root.
         let scan_store = store.clone();
         let scan_tx = tx.clone();
+        let (generation, seen) = watch::channel(0);
+        let download = downloader.map(|downloader| {
+            let (jobs, work) = mpsc::channel(1);
+            let download_tx = tx.clone();
+            let stop = shutdown.clone();
+            let runtime = tokio::runtime::Handle::current();
+            workers.spawn_blocking(move || {
+                download_worker::run(&downloader, work, &download_tx, &stop, &runtime);
+                Ok(())
+            });
+            actor::DownloadChannels {
+                work: jobs,
+                scan_generation: generation,
+            }
+        });
         workers.spawn_blocking(move || {
-            library_worker::run(&scan_store, scans, &scan_tx, &scan_shutdown);
+            library_worker::run_versioned(&scan_store, scans, &scan_tx, &scan_shutdown, &seen);
             Ok(())
         });
         let options = config.mpv.clone();
@@ -137,7 +167,17 @@ fn start_actor(
             player_worker::run(&store, options, desired, &tx, &player_shutdown)
         });
         workers.spawn(async move {
-            actor::run_with_library(rx, actor_shutdown, requests, playback, volume).await;
+            actor::run_with_workers(
+                rx,
+                actor_shutdown,
+                actor::LibraryWorkers {
+                    requests,
+                    player: playback,
+                    volume,
+                    download,
+                },
+            )
+            .await;
             Ok(())
         });
     } else {

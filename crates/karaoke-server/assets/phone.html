@@ -60,6 +60,13 @@
                     <p id="library-status" class="secondary" role="status">Waiting for the library</p>
                     <ul id="songs" class="rows" aria-label="Search results"></ul>
                     <button id="load-more" type="button" hidden disabled>Load more</button>
+                    <form id="download-form" class="name-form" hidden>
+                        <label for="download-url">YouTube link</label>
+                        <input id="download-url" type="url" placeholder="Paste a video link" maxlength="2048" required>
+                        <button id="download-submit" type="submit">Download</button>
+                    </form>
+                    <p id="download-status" class="secondary" role="status" hidden></p>
+                    <ul id="download-jobs" class="rows" aria-label="Active downloads" hidden></ul>
                 </section>
                 <section class="panel" aria-labelledby="queue-heading">
                     <h2 id="queue-heading">Queue <span id="queue-count" class="secondary"></span></h2>

@@ -26,6 +26,7 @@ pub(crate) struct Config {
     pub(crate) library_root: Option<String>,
     pub(crate) mpv: MpvOptions,
     pub(crate) volume: Volume,
+    pub(crate) yt_dlp: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -54,6 +55,8 @@ pub(crate) enum ConfigError {
     MpvHeadless,
     #[error("KARAOKE_MPV_SCREEN must be a nonempty display name")]
     MpvScreen,
+    #[error("KARAOKE_YT_DLP_BIN must be a nonempty executable name or path")]
+    DownloadExecutable,
     #[error("KARAOKE_VOLUME must be a whole percentage from zero to 100")]
     Volume,
 }
@@ -70,6 +73,7 @@ struct Raw {
     mpv_headless: Option<String>,
     mpv_screen: Option<String>,
     volume: Option<String>,
+    yt_dlp: Option<String>,
 }
 
 impl Config {
@@ -117,6 +121,7 @@ impl Raw {
             "KARAOKE_MPV_BIN" => Some(&mut self.mpv_executable),
             "KARAOKE_MPV_HEADLESS" => Some(&mut self.mpv_headless),
             "KARAOKE_MPV_SCREEN" => Some(&mut self.mpv_screen),
+            "KARAOKE_YT_DLP_BIN" => Some(&mut self.yt_dlp),
             "KARAOKE_VOLUME" => Some(&mut self.volume),
             _ => None,
         }
@@ -134,6 +139,7 @@ impl Raw {
             "KARAOKE_MPV_HEADLESS",
             "KARAOKE_MPV_SCREEN",
             "KARAOKE_VOLUME",
+            "KARAOKE_YT_DLP_BIN",
         ] {
             if let (Some(value), Some(slot)) = (env::var_os(key), self.slot(key)) {
                 *slot = Some(
@@ -191,11 +197,15 @@ impl Raw {
                 .ok_or(ConfigError::Volume)?,
             None => Volume::MAX,
         };
+        if self.yt_dlp.as_ref().is_some_and(String::is_empty) {
+            return Err(ConfigError::DownloadExecutable);
+        }
         Ok(Config {
             guest,
             host,
             debug_state,
             library_root: self.library_root,
+            yt_dlp: self.yt_dlp,
             mpv: mpv_options(
                 self.mpv_executable,
                 self.mpv_headless.as_deref(),

@@ -31,6 +31,7 @@ Each phase ends with its release check passing as automated scenario tests.
 
 ### Phase 2 (MVP 2): find and add songs during the session
 - YouTube search and pasted URLs, background downloads with per-requester outcome, quality and subtitle options, library management (sort, filter, pagination, rename/delete handling companion files), drag-and-drop reorder, clear with confirmation.
+- Guests and the host can request downloads. The host can cancel a download for the session.
 - Downloader is an external tool behind an interface. Failures never disrupt playback and never leave a broken library entry.
 
 ### Phase 3: improve singing and compatibility

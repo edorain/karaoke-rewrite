@@ -64,3 +64,13 @@ VERIFIED in-process and over loopback WebSockets. The actor orders Welcome, Snap
 ## Scope boundary
 
 Phase 2 introduces downloads, library management and confirmed clearing. Phase 3 adds pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback, voice input, vocal separation and restart persistence. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.
+
+## Phase 2 first slice: pasted URL downloads
+
+D12 and D13 govern this slice. See [status](STATUS.md) for verification.
+
+- **DWL01** Guests and the host can submit a pasted HTTPS URL for a single YouTube video. The server validates the URL, extracts the video ID and passes a server-built URL for that ID to the downloader. Reject playlists and unsupported URLs before starting a job.
+- **DWL02** Run one download at a time in request order. Admit up to eight distinct pending or running jobs in total and one pending or running request per client identity across all its tabs. Requests for the same video ID share one job. An eligible requester can join an existing job even when all eight slots are occupied. Report when capacity is full. Time out a download after ten minutes of running time.
+- **DWL03** Only the host can cancel a pending or running job. Cancellation applies to all requesters. Report status and the final outcome privately to each requester across their tabs, and restore it on reconnect with the same session token. Keep each client's latest request and outcome for the session.
+- **DWL04** Use a single MP4 stream with audio and video, limited to 512 MiB. Stage it outside the searchable catalog, verify the media and install it atomically without overwriting existing songs. Make it searchable on success and use the existing add-to-queue action for playback. Failure, timeout and cancellation clean up staged files and leave existing playback and library entries intact.
+- **Acceptance** First use a fake downloader while an existing song plays. Verify both roles can request, guest cancellation is rejected, duplicate requests share one job, and requesters receive the outcome. Exercise queue bounds, success, failure, timeout and host cancellation. Verify the pinned yt-dlp artifact and a real acquisition before enabling the adapter in a release. YouTube search and quality and subtitle options follow in later slices.

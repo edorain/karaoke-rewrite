@@ -48,6 +48,12 @@ pub enum WireRejection {
     InvalidPlaybackState,
     /// A local library scan cannot be scheduled.
     LibraryUnavailable,
+    /// The download adapter is unavailable.
+    DownloadUnavailable,
+    /// This client already has a different outstanding download request.
+    DownloadClientBusy,
+    /// The download job does not exist or has already ended.
+    DownloadNotActive,
     /// The server could not complete the operation.
     Internal,
 }
@@ -78,6 +84,34 @@ pub enum ErrorCode {
     InvalidMessage,
     /// The server could not establish the session.
     Unavailable,
+}
+
+/// Private download progress independent of the public playback revision.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireDownloadStatus {
+    /// Waiting for the download worker.
+    Pending,
+    /// Download or installation is in progress.
+    Running,
+    /// The track is available in the catalog.
+    Succeeded,
+    /// The download failed.
+    Failed,
+    /// The host cancelled the job.
+    Cancelled,
+    /// The worker reached its deadline.
+    TimedOut,
+}
+
+/// One active download visible to the local host.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireDownloadJob {
+    /// Shared job ID.
+    pub job_id: u64,
+    /// `YouTube` video ID.
+    pub video_id: String,
 }
 
 /// A versioned server-to-client application message.
@@ -130,6 +164,27 @@ pub enum ServerMessage {
         command_id: u64,
         /// Public rejection reason.
         reason: WireRejection,
+    },
+    /// Advertises that the download worker is enabled.
+    DownloadsAvailable {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+    },
+    /// Active jobs visible to the local host for cancellation.
+    DownloadQueue {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Active jobs in admission order.
+        jobs: Vec<WireDownloadJob>,
+    },
+    /// Private state of the recipient's latest download request.
+    DownloadStatus {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Shared job ID.
+        job_id: u64,
+        /// State of the job.
+        status: WireDownloadStatus,
     },
     /// Reply to an application ping.
     Pong {

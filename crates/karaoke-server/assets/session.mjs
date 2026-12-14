@@ -104,6 +104,9 @@ const rejectionText = {
     entry_not_pending: "That request is no longer in the queue.",
     self_anchor: "That request cannot move to its own position.",
     invalid_playback_state: "That control is unavailable right now.",
+    download_unavailable: "Downloads are unavailable.",
+    download_client_busy: "Wait for your current download to finish.",
+    download_not_active: "That download has already ended.",
     library_unavailable: "The library is unavailable.",
     internal: "The server could not complete the request.",
 };
@@ -133,6 +136,7 @@ export function createSessionClient({
     onStatus = () => {},
     onNotice = () => {},
     onCatalog = () => {},
+    onDownload = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -218,6 +222,12 @@ export function createSessionClient({
                     if (update.failure) onNotice(failureText[update.failure] ?? "Playback failed.");
                     break;
                 }
+                case "downloads_available":
+                case "download_status":
+                case "download_queue":
+                    if (!ready) throw new Error("Download update before snapshot");
+                    onDownload(frame);
+                    break;
                 case "accepted":
                     pending.delete(frame.command_id);
                     if (model && frame.revision > model.revision) throw new Error("Receipt before revision");

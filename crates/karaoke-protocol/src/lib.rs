@@ -8,6 +8,8 @@ mod token;
 mod view;
 
 #[cfg(test)]
+mod download_tests;
+#[cfg(test)]
 mod tests;
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +21,10 @@ pub use library::{
     LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
     encode_library,
 };
-pub use server::{ErrorCode, ServerMessage, WireRejection, WireRole, decode_server, encode_server};
+pub use server::{
+    ErrorCode, ServerMessage, WireDownloadJob, WireDownloadStatus, WireRejection, WireRole,
+    decode_server, encode_server,
+};
 pub use token::{InvalidToken, SessionToken};
 pub use view::{EntryView, PlaybackView, PublicState, SingerView, WireEvent, WireFailure};
 

@@ -1,7 +1,7 @@
 use std::io;
 
-use karaoke_core::{Revision, replace_catalog};
-use karaoke_library::{Catalog, ScanWarningReason};
+use karaoke_core::{Revision, SongId, replace_catalog};
+use karaoke_library::{Catalog, ScanWarningReason, Song};
 use karaoke_protocol::{
     LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
     WireRejection,
@@ -84,6 +84,36 @@ impl Session {
             Err(reason) => {
                 self.library.status = LibraryStatus::Failed;
                 warn!(%reason, revision = self.state.revision().get(), "library publication rejected");
+            }
+        }
+    }
+
+    pub(super) fn publish_download_song(&mut self, id: SongId) -> bool {
+        let Some(title) = id.as_str().strip_suffix(".mp4").map(str::to_owned) else {
+            return false;
+        };
+        let mut songs: Vec<_> = self
+            .library
+            .catalog
+            .search("")
+            .filter(|song| song.id != id)
+            .cloned()
+            .collect();
+        songs.push(Song { id, title });
+        let titles = songs
+            .iter()
+            .map(|song| (song.id.clone(), song.title.clone()))
+            .collect();
+        match replace_catalog(&self.state, titles) {
+            Ok(applied) => {
+                self.library.catalog = Catalog::new(songs);
+                self.library.status = LibraryStatus::Ready;
+                self.publish(applied);
+                true
+            }
+            Err(reason) => {
+                warn!(%reason, "download catalog publication rejected");
+                false
             }
         }
     }

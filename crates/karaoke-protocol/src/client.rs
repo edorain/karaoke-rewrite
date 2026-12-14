@@ -66,6 +66,16 @@ pub enum Intent {
     ClearQueue,
     /// Requests a rescan with host authority.
     RescanLibrary,
+    /// Request a background download of a single video.
+    RequestDownload {
+        /// The pasted `YouTube` URL.
+        url: String,
+    },
+    /// Cancel a shared download with host authority.
+    CancelDownload {
+        /// The shared download job ID.
+        job_id: u64,
+    },
     /// Change the connected singer's display name.
     RenameSelf {
         /// New display name.
@@ -94,8 +104,10 @@ impl Intent {
             Self::RemoveAnyEntry { .. }
             | Self::Reorder { .. }
             | Self::ClearQueue
-            | Self::RescanLibrary => true,
-            Self::AddToQueue { .. }
+            | Self::RescanLibrary
+            | Self::CancelDownload { .. } => true,
+            Self::RequestDownload { .. }
+            | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
             | Self::RenameSelf { .. }
             | Self::Skip
@@ -114,7 +126,9 @@ impl Intent {
             | Self::Restart
             | Self::Pause
             | Self::Resume => true,
-            Self::AddToQueue { .. }
+            Self::RequestDownload { .. }
+            | Self::CancelDownload { .. }
+            | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
             | Self::RemoveAnyEntry { .. }
             | Self::Reorder { .. }
@@ -141,6 +155,7 @@ impl TryFrom<Intent> for Command {
             },
             Intent::ClearQueue => Self::ClearQueue,
             Intent::RescanLibrary => Self::RescanLibrary,
+            Intent::RequestDownload { .. } | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::RenameSelf { name } => {
                 if name.trim().is_empty()
                     || name.chars().take(81).count() > 80

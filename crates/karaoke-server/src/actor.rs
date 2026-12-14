@@ -9,6 +9,7 @@ use karaoke_core::{
     Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlaybackObservation, SongId, State,
     Volume, apply, apply_player_event, register_singer,
 };
+use karaoke_jobs::{DownloadWork, JobId};
 use karaoke_protocol::{
     DiagnosticOutcome, DiagnosticRecord, Diagnostics, ErrorCode, Intent, LibraryPage, LibraryQuery,
     PublicState, ServerMessage, SessionToken, VERSION, WireEvent, WireRejection, WireRole,
@@ -19,11 +20,13 @@ use tracing::{debug, warn};
 
 use crate::{library_worker::Scanned, player_worker::Desired};
 
+mod downloads;
 mod library;
 mod mailbox;
 #[cfg(test)]
 mod player_tests;
 mod recent;
+use downloads::Downloads;
 use library::Library;
 use recent::Recent;
 
@@ -57,8 +60,11 @@ pub(crate) enum Message {
     },
     Disconnect(ConnectionId),
     Inspect(oneshot::Sender<Diagnostics>),
+    #[cfg(test)]
     LibraryScanned(io::Result<Scanned>),
+    LibraryScannedAt(u64, io::Result<Scanned>),
     PlayerObserved(PlaybackObservation),
+    DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     BrowseLibrary {
         query: LibraryQuery,
         reply: oneshot::Sender<LibraryPage>,
@@ -91,6 +97,7 @@ pub(crate) struct Session {
     connections: BTreeMap<ConnectionId, Connection>,
     recent: Recent,
     library: Library,
+    downloads: Downloads,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -111,6 +118,7 @@ impl Session {
             connections: BTreeMap::new(),
             recent: Recent::default(),
             library: Library::default(),
+            downloads: Downloads::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -177,6 +185,7 @@ impl Session {
             state: PublicState::from(&self.state),
         });
         drop(initial);
+        self.send_download_state(&outbound, role, singer)?;
         self.connections.insert(
             id,
             Connection {
@@ -194,6 +203,28 @@ impl Session {
             "connection joined"
         );
         Some(id)
+    }
+
+    fn send_download_state(
+        &self,
+        outbound: &mpsc::Sender<ServerMessage>,
+        role: WireRole,
+        singer: ClientId,
+    ) -> Option<()> {
+        if self.downloads.enabled() {
+            outbound
+                .try_send(ServerMessage::DownloadsAvailable {
+                    protocol_version: VERSION,
+                })
+                .ok()?;
+            if role == WireRole::Host {
+                outbound.try_send(self.downloads.host_queue()).ok()?;
+            }
+        }
+        if let Some(status) = self.downloads.latest(singer) {
+            outbound.try_send(status).ok()?;
+        }
+        Some(())
     }
 
     fn create_singer(&mut self) -> Result<(ClientId, SessionToken), ErrorCode> {
@@ -325,6 +356,9 @@ impl Session {
         {
             return Outcome::Rejected(WireRejection::Stale);
         }
+        if let Some(outcome) = self.download_command(singer, role.into(), &request.command) {
+            return outcome;
+        }
         let command = match Command::try_from(request.command.clone()) {
             Ok(command) => command,
             Err(reason) => return Outcome::Rejected(reason),
@@ -424,16 +458,51 @@ pub(crate) async fn run(
     mailbox::drive(&mut receiver, &shutdown, Session::new(catalog)).await;
 }
 
+#[cfg(test)]
 pub(crate) async fn run_with_library(
-    mut receiver: mpsc::Receiver<Message>,
+    receiver: mpsc::Receiver<Message>,
     shutdown: CancellationToken,
     requests: mpsc::Sender<()>,
     player: watch::Sender<Desired>,
     volume: Volume,
 ) {
-    let state = State::new_with_volume(BTreeSet::new(), BTreeMap::new(), volume);
+    run_with_workers(
+        receiver,
+        shutdown,
+        LibraryWorkers {
+            requests,
+            player,
+            volume,
+            download: None,
+        },
+    )
+    .await;
+}
+
+pub(crate) struct DownloadChannels {
+    pub(crate) work: mpsc::Sender<DownloadWork>,
+    pub(crate) scan_generation: watch::Sender<u64>,
+}
+
+pub(crate) struct LibraryWorkers {
+    pub(crate) requests: mpsc::Sender<()>,
+    pub(crate) player: watch::Sender<Desired>,
+    pub(crate) volume: Volume,
+    pub(crate) download: Option<DownloadChannels>,
+}
+
+pub(crate) async fn run_with_workers(
+    mut receiver: mpsc::Receiver<Message>,
+    shutdown: CancellationToken,
+    workers: LibraryWorkers,
+) {
+    let state = State::new_with_volume(BTreeSet::new(), BTreeMap::new(), workers.volume);
     let mut session = Session::from_state(state);
-    session.library.configure(requests);
-    session.player = Some(player);
+    session.library.configure(workers.requests);
+    session.player = Some(workers.player);
+    if let Some(download) = workers.download {
+        session.downloads.configure(download.work);
+        session.downloads.enable_scans(download.scan_generation);
+    }
     mailbox::drive(&mut receiver, &shutdown, session).await;
 }

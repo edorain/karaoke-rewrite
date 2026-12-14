@@ -12,6 +12,8 @@ An unpinned executable can change behavior independently of the server. Embeddin
 
 ## Verification
 
-UNVERIFIED acceptance check. Verify the artifact and run acquisition fixtures before shipping a pin. A missing tool or version mismatch disables downloads while local playback remains available.
+Release packaging remains UNVERIFIED. The native server checks the version at startup before accepting jobs. A missing tool or version mismatch disables downloads while local playback remains available.
 
-VERIFIED locally: yt-dlp reported 2026.12.06. Downloads were not exercised. [Release record](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06)
+VERIFIED on 2026-12-14. A guest WebSocket downloaded a Creative Commons test video into the native library with the upstream 2026.12.06 executable. [Release record](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06)
+
+The upstream Unix artifact named `yt-dlp` for 2026.12.06 matched SHA-256 `72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d`. Use that artifact for native release packaging.

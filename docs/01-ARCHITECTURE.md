@@ -58,6 +58,8 @@ Every command is checked in `core` against the sender's role. The table below is
 | RenameSelf | yes | yes |
 | ClearQueue | yes | no |
 | RescanLibrary | yes | no |
+| RequestDownload (Phase 2) | yes | yes |
+| CancelDownload (Phase 2) | yes | no |
 | System/admin | yes | no |
 
 Every row has a test for each role. Adding a command without adding its row and tests fails review.

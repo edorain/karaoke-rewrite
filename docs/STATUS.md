@@ -17,6 +17,10 @@
 - VERIFIED. Compose resolves the guest port on the configured LAN IPv4 address and defines no published port for the host controls. A loopback smoke test using both real socat relays preserved the separate Guest and Host WebSocket roles. The image built with rootless Podman and played a real MP4 from a read-only bind mount to EOF in headless mode.
 - VERIFIED by the user on this host. Two browser sessions on one phone joined the Docker deployment, picked songs, and used playback controls. The local UFW configuration still enables UFW with a default inbound drop policy and has no explicit guest-port rule.
 - UNVERIFIED. Joining from a second physical phone with the internet disconnected, fullscreen placement and audio on the attached TV, and the return to the QR screen after playback. Hosted CI remains open. See [manual checks](manual-checks.md) and ADR 0005.
+- Phase 1 release verification remains open in parallel with Phase 2 development. Record the physical walkthrough and hosted CI evidence.
+- Phase 2 first slice implements [pasted URL downloads](SPEC.md#phase-2-first-slice-pasted-url-downloads) for guests and hosts on the native server, behind `KARAOKE_YT_DLP_BIN`. Tests exercise shared jobs, queue bounds, permissions, timeout transitions, private outcomes, reconnect, catalog publication and playback isolation.
+- VERIFIED on 2026-12-14. The upstream yt-dlp artifact matched the published SHA-256. A live guest WebSocket acquired a Creative Commons video, found one validated MP4 in the library with no staging residue, queued it, and started playback in headless mpv. `just check` passed with 77 tests passed and three skipped. Six JavaScript session tests passed separately.
+- UNVERIFIED. Native browser and attached-TV walkthroughs, yt-dlp release packaging, Docker downloads, and an online timeout lasting the full ten minutes. Next Phase 2 slice is YouTube search.
 
 ## Development launch
 

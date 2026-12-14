@@ -41,7 +41,17 @@ pub(super) async fn drive(
                     debug!("diagnostic requester disconnected");
                 }
             }
+            #[cfg(test)]
             Some(Message::LibraryScanned(scan)) => session.library_scanned(scan),
+            Some(Message::LibraryScannedAt(generation, scan)) => {
+                if session.accepts_scan(generation) {
+                    session.library_scanned(scan);
+                }
+            }
+            Some(Message::DownloadFinished(id, result)) => match result {
+                Ok(song) => session.download_installed(id, song),
+                Err(status) => session.download_finished(id, status),
+            },
             Some(Message::PlayerObserved(observation)) => session.player_observed(observation),
             Some(Message::BrowseLibrary { query, reply }) => {
                 if reply.send(session.library_page(&query)).is_err() {

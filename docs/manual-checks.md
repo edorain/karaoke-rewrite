@@ -40,6 +40,18 @@ Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. Move t
 3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
 4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen.
 
+## Phase 2 native download check
+
+Use a writable native library, Node.js, and FFmpeg with `ffprobe` on PATH. Obtain the pinned Unix yt-dlp executable and verify its digest from [ADR 0012](adr/0012-download-tool.md). Set `KARAOKE_YT_DLP_BIN` to its executable path. The server checks its version before showing the download form.
+
+```bash
+KARAOKE_LIBRARY_ROOT="/path/to/writable/songs" \
+KARAOKE_YT_DLP_BIN="/path/to/verified/yt-dlp" \
+cargo run --locked -p karaoke-server
+```
+
+From a guest connection, paste a single YouTube video link while a local song plays. The starter format is a single MP4 containing video and audio. A successful download appears in the library and can be added to the queue. Try requesting the same link from two guest sessions, cancelling from the host screen and reconnecting a guest. The current Compose deployment mounts its library read-only. Use the native launch for this check.
+
 ## Automated release checks
 
 `just check` includes the two-guest scenario. It needs local loopback sockets. Run the slower checks with the tools listed in [DEPENDENCIES.md](DEPENDENCIES.md).

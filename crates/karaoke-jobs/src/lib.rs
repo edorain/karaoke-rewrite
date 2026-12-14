@@ -1,0 +1,238 @@
+//! Deterministic, session-scoped download admission and job transitions.
+
+use std::collections::BTreeMap;
+
+use karaoke_core::{ClientId, Role};
+
+mod downloader;
+
+pub use downloader::{DownloadWork, Downloader, Transfer, YtDlp};
+
+const MAX_JOBS: usize = 8;
+
+/// An identifier for one `YouTube` video.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VideoId(String);
+
+impl VideoId {
+    /// Extracts a single video ID from a supported HTTPS watch or share link.
+    #[must_use]
+    pub fn from_url(url: &str) -> Option<Self> {
+        let url = url.trim();
+        if url.len() > 2048 || url.bytes().any(|byte| byte.is_ascii_control()) {
+            return None;
+        }
+        let without_fragment = url.split('#').next()?;
+        let (path, query) = without_fragment
+            .split_once('?')
+            .unwrap_or((without_fragment, ""));
+        let mut video = None;
+        for field in query.split('&') {
+            let (key, value) = field.split_once('=').unwrap_or((field, ""));
+            match key {
+                "list" => return None,
+                "v" if video.replace(value).is_some() => return None,
+                _ => {}
+            }
+        }
+        let id = match path {
+            "https://youtube.com/watch"
+            | "https://www.youtube.com/watch"
+            | "https://m.youtube.com/watch" => video?,
+            _ if video.is_none() => path.strip_prefix("https://youtu.be/")?,
+            _ => return None,
+        };
+        if id.len() == 11
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Some(Self(id.to_owned()));
+        }
+        None
+    }
+
+    /// The canonical identifier, containing only ASCII URL-safe characters.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A unique download job within the current session.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct JobId(u64);
+
+impl JobId {
+    /// Identifies a job by its wire value.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the value used in wire messages and logs.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// Status of the client's latest download request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JobStatus {
+    /// Waiting behind an active download.
+    Pending,
+    /// An owned worker is handling the download.
+    Running,
+    /// A cancelled worker has finished cleaning up.
+    Cancelled,
+    /// The media was installed and published to the catalog.
+    Succeeded,
+    /// An attempt failed.
+    Failed,
+    /// The worker reached its deadline.
+    TimedOut,
+}
+
+impl JobStatus {
+    /// Returns whether the request can still consume work.
+    #[must_use]
+    pub const fn is_active(self) -> bool {
+        matches!(self, Self::Pending | Self::Running)
+    }
+}
+
+/// Latest tracked request for one client.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RequestStatus {
+    /// The shared job ID.
+    pub id: JobId,
+    /// The current state of that job.
+    pub status: JobStatus,
+}
+
+/// Reason an attempted request or cancellation was rejected.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DownloadError {
+    /// This client already has an active request.
+    ClientBusy,
+    /// All distinct job slots are occupied.
+    Full,
+    /// The caller is not the local host.
+    Forbidden,
+    /// There is no active job of that ID.
+    Missing,
+    /// No more IDs can be issued in this session.
+    IdsExhausted,
+}
+
+/// Pending and running jobs, with a bounded latest-request record per singer.
+#[derive(Debug, Default)]
+pub struct Jobs {
+    last_id: u64,
+    running: Option<JobId>,
+    active: BTreeMap<JobId, VideoId>,
+    latest: BTreeMap<ClientId, RequestStatus>,
+}
+
+impl Jobs {
+    /// Returns a client's latest request, including terminal outcomes.
+    #[must_use]
+    pub fn latest(&self, client: ClientId) -> Option<RequestStatus> {
+        self.latest.get(&client).copied()
+    }
+
+    /// Iterates active jobs in their original request order.
+    pub fn active(&self) -> impl Iterator<Item = (JobId, &VideoId)> {
+        self.active.iter().map(|(&id, video)| (id, video))
+    }
+
+    /// Returns whether a result can be applied to the running job.
+    #[must_use]
+    pub fn is_running(&self, id: JobId) -> bool {
+        self.running == Some(id)
+    }
+
+    /// Admits one request, coalescing by video ID before checking global capacity.
+    ///
+    /// # Errors
+    /// Rejects a different active request for this client, a full queue or exhausted IDs.
+    pub fn request(&mut self, client: ClientId, video: VideoId) -> Result<JobId, DownloadError> {
+        let existing = self
+            .active
+            .iter()
+            .find_map(|(&id, current)| (*current == video).then_some(id));
+        if let Some(current) = self.latest(client).filter(|item| item.status.is_active()) {
+            return (existing == Some(current.id))
+                .then_some(current.id)
+                .ok_or(DownloadError::ClientBusy);
+        }
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            if self.active.len() >= MAX_JOBS {
+                return Err(DownloadError::Full);
+            }
+            let next = self
+                .last_id
+                .checked_add(1)
+                .ok_or(DownloadError::IdsExhausted)?;
+            let id = JobId::new(next);
+            self.last_id = next;
+            self.active.insert(id, video);
+            id
+        };
+        let status = if self.running == Some(id) {
+            JobStatus::Running
+        } else {
+            JobStatus::Pending
+        };
+        self.latest.insert(client, RequestStatus { id, status });
+        Ok(id)
+    }
+
+    /// Claims the oldest pending job when there is no running job.
+    pub fn start_next(&mut self) -> Option<(JobId, VideoId)> {
+        if self.running.is_some() {
+            return None;
+        }
+        let (&id, video) = self.active.first_key_value()?;
+        let video = video.clone();
+        self.running = Some(id);
+        self.update(id, JobStatus::Running);
+        Some((id, video))
+    }
+
+    /// Cancels a pending job immediately or asks the caller to signal the running worker.
+    ///
+    /// # Errors
+    /// Rejects guests and unknown or completed jobs.
+    pub fn cancel(&mut self, role: Role, id: JobId) -> Result<bool, DownloadError> {
+        if role != Role::Host {
+            return Err(DownloadError::Forbidden);
+        }
+        if self.running == Some(id) {
+            return Ok(true);
+        }
+        self.active.remove(&id).ok_or(DownloadError::Missing)?;
+        self.update(id, JobStatus::Cancelled);
+        Ok(false)
+    }
+
+    /// Records a terminal result for the currently running job.
+    pub fn finish(&mut self, id: JobId, status: JobStatus) -> bool {
+        if self.running != Some(id) || status.is_active() {
+            return false;
+        }
+        self.running = None;
+        self.active.remove(&id);
+        self.update(id, status);
+        true
+    }
+
+    fn update(&mut self, id: JobId, status: JobStatus) {
+        for item in self.latest.values_mut().filter(|item| item.id == id) {
+            item.status = status;
+        }
+    }
+}

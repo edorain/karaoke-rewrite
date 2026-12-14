@@ -346,6 +346,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karaoke-jobs"
+version = "0.0.0"
+dependencies = [
+ "karaoke-core",
+ "rustix",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "karaoke-library"
 version = "0.0.0"
 dependencies = [
@@ -385,6 +397,7 @@ dependencies = [
  "futures-util",
  "getrandom",
  "karaoke-core",
+ "karaoke-jobs",
  "karaoke-library",
  "karaoke-player",
  "karaoke-protocol",

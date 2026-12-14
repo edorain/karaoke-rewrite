@@ -24,6 +24,19 @@ const search = pick("search");
 const songs = pick("songs");
 const libraryStatus = pick("library-status");
 const more = pick("load-more");
+const downloadForm = pick("download-form");
+const downloadUrl = pick("download-url");
+const downloadSubmit = pick("download-submit");
+const downloadStatus = pick("download-status");
+const downloadJobs = pick("download-jobs");
+const downloadMessages = {
+    pending: "Download queued.",
+    running: "Downloading…",
+    succeeded: "Download added to the song library.",
+    failed: "Download failed.",
+    cancelled: "Download cancelled by the host.",
+    timed_out: "Download timed out.",
+};
 
 let live = false;
 let view = null;
@@ -32,6 +45,7 @@ let nextOffset = null;
 let searchTimer = null;
 let browseRequest = null;
 let committedName = "";
+let downloadActive = false;
 
 function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -68,6 +82,8 @@ function syncControls() {
     rescan.disabled = !live;
     search.disabled = !live;
     more.disabled = !live || browseRequest !== null;
+    downloadUrl.disabled = !live || downloadActive;
+    downloadSubmit.disabled = downloadUrl.disabled;
     if (!live) {
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
     }
@@ -211,11 +227,40 @@ const session = createSessionClient({
         live = status === "Live";
         connection.dataset.live = String(live);
         write(connection, status);
-        if (!live) browseRequest?.abort();
+        if (!live) {
+            browseRequest?.abort();
+            downloadForm.hidden = true;
+            downloadStatus.hidden = true;
+            downloadJobs.hidden = true;
+            downloadActive = false;
+        }
         syncControls();
     },
     onNotice: showNotice,
     onCatalog: () => browse(),
+    onDownload(frame) {
+        switch (frame.type) {
+            case "downloads_available":
+                downloadForm.hidden = false;
+                break;
+            case "download_status":
+                downloadActive = frame.status === "pending" || frame.status === "running";
+                downloadStatus.hidden = false;
+                write(downloadStatus, downloadMessages[frame.status]);
+                if (frame.status === "succeeded") downloadUrl.value = "";
+                syncControls();
+                break;
+            case "download_queue":
+                downloadJobs.replaceChildren(...frame.jobs.map(job => row(
+                    `YouTube video ${job.video_id}`, "", [
+                        button("Cancel", { type: "cancel_download", job_id: job.job_id },
+                            `Cancel download for ${job.video_id}`),
+                    ],
+                )));
+                downloadJobs.hidden = frame.jobs.length === 0;
+                break;
+        }
+    },
 });
 
 search.addEventListener("input", () => {
@@ -239,6 +284,11 @@ nameForm.addEventListener("submit", event => {
         return;
     }
     dispatch({ type: "rename_self", name });
+});
+
+downloadForm.addEventListener("submit", event => {
+    event.preventDefault();
+    dispatch({ type: "request_download", url: downloadUrl.value });
 });
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
