@@ -74,3 +74,9 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWL03** Only the host can cancel a pending or running job. Cancellation applies to all requesters. Report status and the final outcome privately to each requester across their tabs, and restore it on reconnect with the same session token. Keep each client's latest request and outcome for the session.
 - **DWL04** Use a single MP4 stream with audio and video, limited to 512 MiB. Stage it outside the searchable catalog, verify the media and install it atomically without overwriting existing songs. Make it searchable on success and use the existing add-to-queue action for playback. Failure, timeout and cancellation clean up staged files and leave existing playback and library entries intact.
 - **Acceptance** First use a fake downloader while an existing song plays. Verify both roles can request, guest cancellation is rejected, duplicate requests share one job, and requesters receive the outcome. Exercise queue bounds, success, failure, timeout and host cancellation. Verify the pinned yt-dlp artifact and a real acquisition before enabling the adapter in a release. YouTube search and quality and subtitle options follow in later slices.
+
+## Phase 2 second slice: YouTube search
+
+- **YTS01** Guests and the host can explicitly search YouTube from the phone page when the pinned download tool is enabled. Send a trimmed query of 1–128 characters with no control characters. Return up to ten video results in provider order.
+- **YTS02** Search the provider through the pinned executable in metadata-only mode. Limit concurrent searches across both listeners, time out a stalled provider, and show empty, busy and unavailable states. Search leaves the library, queue and playback alone.
+- **YTS03** A result's Download button submits the same intent as a pasted link. The server validates the video URL and applies the existing admission and private-outcome rules.

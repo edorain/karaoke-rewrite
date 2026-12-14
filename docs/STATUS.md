@@ -20,7 +20,9 @@
 - Phase 1 release verification remains open in parallel with Phase 2 development. Record the physical walkthrough and hosted CI evidence.
 - Phase 2 first slice implements [pasted URL downloads](SPEC.md#phase-2-first-slice-pasted-url-downloads) for guests and hosts on the native server, behind `KARAOKE_YT_DLP_BIN`. Tests exercise shared jobs, queue bounds, permissions, timeout transitions, private outcomes, reconnect, catalog publication and playback isolation.
 - VERIFIED on 2026-12-14. The upstream yt-dlp artifact matched the published SHA-256. A live guest WebSocket acquired a Creative Commons video, found one validated MP4 in the library with no staging residue, queued it, and started playback in headless mpv. `just check` passed with 77 tests passed and three skipped. Six JavaScript session tests passed separately.
-- UNVERIFIED. Native browser and attached-TV walkthroughs, yt-dlp release packaging, Docker downloads, and an online timeout lasting the full ten minutes. Next Phase 2 slice is YouTube search.
+- Phase 2 second slice adds [YouTube search](SPEC.md#phase-2-second-slice-youtube-search) to the native server for guests and the host. Search returns up to ten results and shares a two-process limit across both listeners. Selecting a result submits the existing download command.
+- VERIFIED on 2026-12-14. Two endpoint tests cover query validation, origin checks, busy and unavailable responses, canonical URLs, Unicode titles and search isolation. In a live smoke test the host listener returned results and a guest in headless Chromium selected a Creative Commons result, downloaded one searchable MP4 and left playback idle. `just check` passed with 79 tests passed and three skipped. All six JavaScript session tests passed.
+- UNVERIFIED. Physical-phone and attached-TV walkthroughs, yt-dlp release packaging, online features in Docker, and full-duration timeout behavior. Next Phase 2 slice is download quality and subtitle options.
 
 ## Development launch
 

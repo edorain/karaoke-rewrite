@@ -24,6 +24,10 @@ const search = pick("search");
 const songs = pick("songs");
 const libraryStatus = pick("library-status");
 const more = pick("load-more");
+const youtubeForm = pick("youtube-search-form");
+const youtubeQuery = pick("youtube-query");
+const youtubeStatus = pick("youtube-status");
+const youtubeResults = pick("youtube-results");
 const downloadForm = pick("download-form");
 const downloadUrl = pick("download-url");
 const downloadSubmit = pick("download-submit");
@@ -44,6 +48,7 @@ let member = null;
 let nextOffset = null;
 let searchTimer = null;
 let browseRequest = null;
+let youtubeRequest = null;
 let committedName = "";
 let downloadActive = false;
 
@@ -84,6 +89,9 @@ function syncControls() {
     more.disabled = !live || browseRequest !== null;
     downloadUrl.disabled = !live || downloadActive;
     downloadSubmit.disabled = downloadUrl.disabled;
+    for (const action of youtubeResults.querySelectorAll("button")) {
+        action.disabled = downloadUrl.disabled;
+    }
     if (!live) {
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
     }
@@ -221,6 +229,54 @@ async function browse(offset = 0) {
     }
 }
 
+function showYoutubeStatus(message) {
+    write(youtubeStatus, message);
+    youtubeStatus.hidden = !message;
+}
+
+async function searchYoutube(event) {
+    event.preventDefault();
+    if (!live || youtubeForm.hidden) return;
+    youtubeRequest?.abort();
+    youtubeRequest = null;
+    youtubeResults.replaceChildren();
+    const q = youtubeQuery.value.trim();
+    if (!q || [...q].length > 128) {
+        showYoutubeStatus("Enter a search of 1–128 characters.");
+        return;
+    }
+    const request = new AbortController();
+    youtubeRequest = request;
+    showYoutubeStatus("Searching YouTube…");
+    try {
+        const params = new URLSearchParams({ q });
+        const response = await fetch(`/youtube/search?${params}`, {
+            method: "POST", signal: request.signal, cache: "no-store",
+        });
+        if (youtubeRequest !== request) return;
+        if (response.status === 429) {
+            showYoutubeStatus("YouTube search is busy. Try again shortly.");
+            return;
+        }
+        if (response.status === 504) {
+            showYoutubeStatus("YouTube search timed out. Try again.");
+            return;
+        }
+        if (!response.ok) throw new Error("YouTube search failed");
+        const results = await response.json();
+        if (youtubeRequest !== request) return;
+        youtubeResults.replaceChildren(...results.map(({ title, url }) => row(title, "", [
+            button("Download", { type: "request_download", url }, `Download ${title}`),
+        ])));
+        showYoutubeStatus(results.length ? "" : "No YouTube results found.");
+        syncControls();
+    } catch {
+        if (youtubeRequest === request) showYoutubeStatus("YouTube search unavailable. Try again.");
+    } finally {
+        if (youtubeRequest === request) youtubeRequest = null;
+    }
+}
+
 const session = createSessionClient({
     onState: render,
     onStatus(status) {
@@ -229,6 +285,11 @@ const session = createSessionClient({
         write(connection, status);
         if (!live) {
             browseRequest?.abort();
+            youtubeRequest?.abort();
+            youtubeRequest = null;
+            youtubeForm.hidden = true;
+            youtubeResults.replaceChildren();
+            showYoutubeStatus("");
             downloadForm.hidden = true;
             downloadStatus.hidden = true;
             downloadJobs.hidden = true;
@@ -241,6 +302,7 @@ const session = createSessionClient({
     onDownload(frame) {
         switch (frame.type) {
             case "downloads_available":
+                youtubeForm.hidden = false;
                 downloadForm.hidden = false;
                 break;
             case "download_status":
@@ -285,6 +347,8 @@ nameForm.addEventListener("submit", event => {
     }
     dispatch({ type: "rename_self", name });
 });
+
+youtubeForm.addEventListener("submit", searchYoutube);
 
 downloadForm.addEventListener("submit", event => {
     event.preventDefault();

@@ -6,6 +6,7 @@ mod library;
 mod server;
 mod token;
 mod view;
+mod youtube;
 
 #[cfg(test)]
 mod download_tests;
@@ -27,6 +28,8 @@ pub use server::{
 };
 pub use token::{InvalidToken, SessionToken};
 pub use view::{EntryView, PlaybackView, PublicState, SingerView, WireEvent, WireFailure};
+
+pub use youtube::{YouTubeQuery, YouTubeResult, encode_youtube};
 
 /// Maximum size of an inbound WebSocket message in bytes.
 pub const MAX_INBOUND_BYTES: usize = 64 * 1024;

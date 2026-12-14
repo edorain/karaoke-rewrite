@@ -78,10 +78,7 @@ impl YtDlp {
             .map_err(|error| transfer.failed(&error))?;
         let payload = dir.path().join("payload");
         let title = dir.path().join("title");
-        let url = format!(
-            "https://www.youtube.com/watch?v={}",
-            transfer.work.video.as_str()
-        );
+        let url = transfer.work.video.watch_url();
         let mut command = Command::new(&self.binary);
         command
             .args([
@@ -275,3 +272,6 @@ impl<'a> Transfer<'a> {
 
 #[cfg(test)]
 mod tests;
+
+mod search;
+pub use search::VideoMatch;

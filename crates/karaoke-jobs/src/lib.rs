@@ -6,7 +6,7 @@ use karaoke_core::{ClientId, Role};
 
 mod downloader;
 
-pub use downloader::{DownloadWork, Downloader, Transfer, YtDlp};
+pub use downloader::{DownloadWork, Downloader, Transfer, VideoMatch, YtDlp};
 
 const MAX_JOBS: usize = 8;
 
@@ -42,6 +42,10 @@ impl VideoId {
             _ if video.is_none() => path.strip_prefix("https://youtu.be/")?,
             _ => return None,
         };
+        Self::from_id(id)
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
         if id.len() == 11
             && id
                 .bytes()
@@ -50,6 +54,12 @@ impl VideoId {
             return Some(Self(id.to_owned()));
         }
         None
+    }
+
+    /// The canonical watch URL for this video.
+    #[must_use]
+    pub fn watch_url(&self) -> String {
+        format!("https://www.youtube.com/watch?v={}", self.as_str())
     }
 
     /// The canonical identifier, containing only ASCII URL-safe characters.

@@ -1,6 +1,6 @@
 //! HTTP routes and WebSocket connection handling.
 
-use std::{net::SocketAddr, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
@@ -17,7 +17,7 @@ use karaoke_protocol::{
     WireRejection, WireRole, decode_client, encode_diagnostics, encode_library, encode_server,
 };
 use tokio::{
-    sync::{mpsc, oneshot},
+    sync::{Semaphore, mpsc, oneshot},
     time::{Instant, timeout},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -34,6 +34,9 @@ mod tests;
 mod tv;
 #[cfg(test)]
 mod tv_tests;
+mod youtube;
+#[cfg(test)]
+mod youtube_tests;
 
 #[derive(Clone)]
 pub(crate) struct Listener {
@@ -71,6 +74,21 @@ pub(crate) fn router(listener: Listener) -> Router {
         router = router.route("/debug/state", get(debug_state));
     }
     router.with_state(listener)
+}
+
+pub(crate) fn router_with_youtube(
+    listener: Listener,
+    downloader: Option<&Arc<karaoke_jobs::YtDlp>>,
+    permits: &Arc<Semaphore>,
+) -> Router {
+    let Some(downloader) = downloader else {
+        return router(listener);
+    };
+    router(listener.clone()).merge(youtube::router(youtube::SearchListener {
+        listener,
+        downloader: Arc::clone(downloader),
+        permits: Arc::clone(permits),
+    }))
 }
 
 pub(crate) fn tv_routes(guest_origin: &str) -> Result<Router, qrcode::types::QrError> {

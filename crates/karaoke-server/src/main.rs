@@ -17,7 +17,7 @@ mod player_worker_tests;
 #[cfg(test)]
 mod smoke_tests;
 
-use std::{collections::BTreeSet, io, net::SocketAddr, time::Duration};
+use std::{collections::BTreeSet, io, net::SocketAddr, sync::Arc, time::Duration};
 
 use karaoke_jobs::YtDlp;
 use karaoke_library::FileMediaStore;
@@ -25,7 +25,7 @@ use karaoke_protocol::WireRole;
 use thiserror::Error;
 use tokio::{
     net::TcpListener,
-    sync::{mpsc, watch},
+    sync::{Semaphore, mpsc, watch},
     task::JoinSet,
     time::timeout,
 };
@@ -72,19 +72,15 @@ async fn run(config: Config) -> Result<(), RunError> {
     let connections = TaskTracker::new();
     let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
     let mut workers = JoinSet::new();
-    let downloader =
-        if let Some((root, binary)) = config.library_root.as_ref().zip(config.yt_dlp.as_ref()) {
-            YtDlp::check(root.into(), binary.clone()).await
-        } else {
-            None
-        };
+    let downloader = checked_downloader(&config).await;
     start_actor(
         &mut workers,
         &shutdown,
         (tx.clone(), rx),
         &config,
-        downloader,
+        downloader.clone(),
     );
+    let search_permits = Arc::new(Semaphore::new(2));
 
     for (listener, endpoint, role) in [
         (guest, config.guest, WireRole::Guest),
@@ -92,14 +88,18 @@ async fn run(config: Config) -> Result<(), RunError> {
     ] {
         let address = listener.local_addr()?;
         tracing::info!(%address, ?role, "listener started");
-        let web = web::router(Listener {
-            endpoint,
-            role,
-            actor: tx.clone(),
-            shutdown: shutdown.clone(),
-            connections: connections.clone(),
-            debug_state: config.debug_state,
-        });
+        let web = web::router_with_youtube(
+            Listener {
+                endpoint,
+                role,
+                actor: tx.clone(),
+                shutdown: shutdown.clone(),
+                connections: connections.clone(),
+                debug_state: config.debug_state,
+            },
+            downloader.as_ref(),
+            &search_permits,
+        );
         let web = match role {
             WireRole::Host => web.merge(tv_routes.clone()),
             WireRole::Guest => web,
@@ -124,12 +124,19 @@ async fn run(config: Config) -> Result<(), RunError> {
     drained.map_err(|_elapsed| RunError::ShutdownTimeout)?
 }
 
+async fn checked_downloader(config: &Config) -> Option<Arc<YtDlp>> {
+    let (root, binary) = config.library_root.as_ref().zip(config.yt_dlp.as_ref())?;
+    YtDlp::check(root.into(), binary.clone())
+        .await
+        .map(Arc::new)
+}
+
 fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     mailbox: (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
     config: &Config,
-    downloader: Option<YtDlp>,
+    downloader: Option<Arc<YtDlp>>,
 ) {
     let (tx, rx) = mailbox;
     let actor_shutdown = shutdown.clone();
@@ -148,7 +155,7 @@ fn start_actor(
             let stop = shutdown.clone();
             let runtime = tokio::runtime::Handle::current();
             workers.spawn_blocking(move || {
-                download_worker::run(&downloader, work, &download_tx, &stop, &runtime);
+                download_worker::run(downloader.as_ref(), work, &download_tx, &stop, &runtime);
                 Ok(())
             });
             actor::DownloadChannels {
