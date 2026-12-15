@@ -74,6 +74,12 @@
 - VERIFIED. The working-tree `just check` passed with 103 tests passed and three skipped.
 - UNVERIFIED. Audible vocal bleed, accompaniment artifacts, external subtitle pairing, inputs with nonzero audio offsets, and playback on the attached TV. The host-only background job remains a candidate if the audition and TV check are satisfactory. This study adds no runtime dependency or application command.
 
+### CUDA follow-up
+
+- VERIFIED on 2026-12-16. The RTX 3050 Ti Laptop GPU ran the same HTDemucs model and settings on byte-identical inputs with PyTorch 2.8.0 and CUDA 12.6. Studio pop took 20.27 s versus 125.53 s on CPU, the Mandarin ballad 20.33 s versus 135.15 s, and live jazz 20.25 s versus 132.41 s. Total times include extraction, separation and muxing. `nvidia-smi` sampled 893 MiB peak device memory in use and at least 2,899 MiB free. PyTorch reserved 770 MiB at peak. The separate headless mpv session reported zero frame drops and no non-advancing samples during any run.
+- VERIFIED. All three CUDA copies reached end of file in headless mpv. The video packets and timestamps matched the sources, and no audio lag was measured in any of the four windows per song. The embedded subtitle fixture preserved both Unicode cues and their timing. The RMS difference between the CPU and CUDA accompaniment WAVs was 40–54 dB below the CPU signal. Copies and raw measurements are in the local `target/vocal-separation-study/cuda/` directory.
+- UNVERIFIED. Audible equivalence, the attached-TV workload and GPU access from Compose. Recommend optional CUDA acceleration with CPU fallback if the host-only job is approved. `just check` passed with 103 tests passed and three skipped.
+
 ## Development launch
 
 Run `KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server`. Open `http://127.0.0.1:8787/` for the guest page, `http://127.0.0.1:8788/` for local host controls, or `http://127.0.0.1:8788/tv` on the attached TV. Both listeners also expose `/health`, `/ws` and `/library`. Omitting the library root leaves the catalog empty.
