@@ -8,6 +8,22 @@ pub struct LibraryQuery {
     pub q: Option<String>,
     /// Start index for the current query.
     pub offset: Option<usize>,
+    /// Exact library-relative parent folder. An empty string selects the root.
+    pub folder: Option<String>,
+    /// Title order before taking a page.
+    #[serde(default)]
+    pub sort: LibrarySort,
+}
+
+/// Supported ordering of library search results.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibrarySort {
+    /// Sort by normalized title from A to Z.
+    #[default]
+    TitleAsc,
+    /// Sort by normalized title from Z to A.
+    TitleDesc,
 }
 
 /// One page from the current catalog and the latest scan status.
@@ -25,6 +41,9 @@ pub struct LibraryPage {
     pub warning_count: usize,
     /// First warnings in stable path order from the last successful scan.
     pub warnings: Vec<LibraryWarning>,
+    /// Parent folders of catalogued songs. An empty string represents the root.
+    #[serde(default)]
+    pub folders: Vec<String>,
 }
 
 /// State of the library worker's most recent scan.

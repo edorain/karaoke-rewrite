@@ -22,6 +22,17 @@ pub struct Song {
     pub title: String,
 }
 
+impl Song {
+    /// Returns the exact path to the song's parent folder relative to the library root.
+    #[must_use]
+    pub fn folder(&self) -> &str {
+        self.id
+            .as_str()
+            .rsplit_once('/')
+            .map_or("", |(folder, _)| folder)
+    }
+}
+
 /// A file skipped during a successful scan.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScanWarning {

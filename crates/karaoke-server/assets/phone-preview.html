@@ -45,6 +45,19 @@
                     <span class="sr-only">Search songs by title</span>
                     <input id="search" type="search" maxlength="256" placeholder="Search by song title" disabled>
                 </label>
+                <div class="library-filters">
+                    <label for="library-sort">Sort by
+                        <select id="library-sort" disabled>
+                            <option value="title_asc">Title A–Z</option>
+                            <option value="title_desc">Title Z–A</option>
+                        </select>
+                    </label>
+                    <label for="library-folder">Folder
+                        <select id="library-folder" disabled>
+                            <option value="">All folders</option>
+                        </select>
+                    </label>
+                </div>
                 <p id="library-status" class="status" role="status">Waiting for the library</p>
                 <ul id="songs" class="rows" aria-label="Song library"></ul>
                 <button id="load-more" type="button" hidden disabled>Load more</button>

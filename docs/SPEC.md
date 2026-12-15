@@ -92,3 +92,9 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **UI01** The guest listener serves the phone layout at `/`, the TV join QR destination. `/preview` also opens the guest layout. Library, Queue, YouTube and Profile share a connection and keep Now Playing, Up Next, Pause or Resume, and Skip visible on every screen. Queue also offers Restart and Volume. Navigation preserves the current screen on reload.
 - **UI02** Render Now Playing, Up Next and the ordered queue from the same server revision. Keep queue ownership, playback availability, singer identity and reconnect behavior from S02, S04, Q01–Q02 and P01. Render elapsed time from the server. Serve all page assets locally.
 - **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Show the requester's outcome in YouTube and apply the quality and caption choices to both download entry points.
+
+## Phase 2 library browsing
+
+- **LIB01** Guests and the host can sort local songs by normalized title A–Z or Z–A. A–Z is the default. Both directions break title ties by exact relative path in ascending order and preserve the displayed title.
+- **LIB02** The folder filter lists the exact library-relative parent folders of catalogued songs. All folders is the default. A selected folder includes its direct songs only. Library root selects songs directly under the configured library root. The folder list comes from the whole catalog, independent of title search and result pagination.
+- **LIB03** Apply title search, folder selection and ordering before paging. Changing any of those controls starts at the first page. If the catalog changes while paging, replace the results from page one. If the selected folder disappears, browse all folders.

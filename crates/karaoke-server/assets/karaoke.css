@@ -96,7 +96,7 @@ h1, h2, p { margin: 0; }
     margin-top: 17px;
 }
 
-button, input { font: inherit; }
+button, input, .library-filters select { font: inherit; }
 
 button {
     min-height: 44px;
@@ -110,7 +110,7 @@ button {
 
 button:not(:disabled):hover { background: #34445d; }
 button:disabled { opacity: 0.48; cursor: default; }
-button:focus-visible, input:focus-visible, .tv-link:focus-visible {
+button:focus-visible, input:focus-visible, .library-filters select:focus-visible, .tv-link:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
 }
@@ -124,7 +124,7 @@ button:focus-visible, input:focus-visible, .tv-link:focus-visible {
 
 #pause:not(:disabled):hover, .add-song:not(:disabled):hover { background: #fff0bd; }
 
-input:not([type="range"]) {
+input:not([type="range"]), .library-filters select {
     min-height: 44px;
     width: 100%;
     min-width: 0;
@@ -202,6 +202,9 @@ input:not([type="range"]) {
     color: var(--secondary);
     font-size: 0.9rem;
 }
+.library-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; margin-top: 8px; }
+.library-filters label { display: grid; gap: 4px; min-width: 0; color: var(--secondary); font-size: .9rem; }
+.library-filters select { text-overflow: ellipsis; }
 #library-status, #queue-empty { margin-top: 8px; }
 
 .rows { list-style: none; margin: 8px 0 0; padding: 0; }

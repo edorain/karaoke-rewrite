@@ -23,6 +23,8 @@ const queueRows = pick("queue-entries") ?? pick("queue");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
 const search = pick("search");
+const librarySort = pick("library-sort");
+const libraryFolder = pick("library-folder");
 const songs = pick("songs");
 const libraryStatus = pick("library-status");
 const more = pick("load-more");
@@ -56,6 +58,7 @@ let live = false;
 let view = null;
 let member = null;
 let nextOffset = null;
+let libraryRevision = null;
 let searchTimer = null;
 let browseRequest = null;
 let youtubeRequest = null;
@@ -104,6 +107,8 @@ function syncControls() {
         rescan.disabled = !live;
     }
     search.disabled = !live;
+    librarySort.disabled = !live;
+    libraryFolder.disabled = !live;
     more.disabled = !live || browseRequest !== null;
     downloadUrl.disabled = !live || downloadActive;
     downloadSubmit.disabled = downloadUrl.disabled;
@@ -210,12 +215,22 @@ function renderQueue() {
     queueEmpty.hidden = pending.length > 0;
 }
 
+function updateFolders(folders) {
+    const selected = libraryFolder.value;
+    const options = folders.map(folder => new Option(folder || "Library root", folder || "/"));
+    libraryFolder.replaceChildren(new Option("All folders", ""), ...options);
+    if (selected && !options.some(option => option.value === selected)) return false;
+    libraryFolder.value = selected;
+    return true;
+}
+
 function renderLibrary(page, offset) {
     const entries = page.songs.map(song => row(song.title, "", [
         button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
     ]));
     if (offset === 0) songs.replaceChildren(...entries);
     else songs.append(...entries);
+    libraryRevision = page.catalog_revision;
     nextOffset = page.next_offset;
     more.hidden = nextOffset === null;
     if (page.status === "failed") write(libraryStatus, "The latest scan failed. Previous results are still available.");
@@ -226,6 +241,7 @@ function renderLibrary(page, offset) {
 }
 
 async function browse(offset = 0) {
+    clearTimeout(searchTimer);
     if (!live) return;
     browseRequest?.abort();
     const request = new AbortController();
@@ -237,13 +253,19 @@ async function browse(offset = 0) {
         write(libraryStatus, "Loading songs…");
     }
     more.disabled = true;
-    const params = new URLSearchParams({ q: search.value, offset: String(offset) });
+    const params = new URLSearchParams({ q: search.value, offset: String(offset), sort: librarySort.value });
+    if (libraryFolder.value) params.set("folder", libraryFolder.value === "/" ? "" : libraryFolder.value);
 
     try {
         const response = await fetch(`/library?${params}`, { signal: request.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Search failed");
         const page = await response.json();
-        if (browseRequest === request) renderLibrary(page, offset);
+        if (browseRequest !== request || request.signal.aborted) return;
+        if (offset === 0 ? !updateFolders(page.folders) : page.catalog_revision !== libraryRevision) {
+            void browse();
+            return;
+        }
+        renderLibrary(page, offset);
     } catch {
         if (!request.signal.aborted) write(libraryStatus, "Search unavailable. Try again.");
     } finally {
@@ -368,11 +390,15 @@ const session = createSessionClient({
 search.addEventListener("input", () => {
     clearTimeout(searchTimer);
     browseRequest?.abort();
+    nextOffset = null;
     songs.replaceChildren();
     more.hidden = true;
     write(libraryStatus, "Searching…");
     searchTimer = setTimeout(() => browse(), 180);
 });
+
+librarySort.addEventListener("change", () => browse());
+libraryFolder.addEventListener("change", () => browse());
 
 more.addEventListener("click", () => {
     if (nextOffset !== null) browse(nextOffset);

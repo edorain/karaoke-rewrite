@@ -3,8 +3,8 @@ use std::io;
 use karaoke_core::{Revision, SongId, replace_catalog};
 use karaoke_library::{Catalog, ScanWarningReason, Song};
 use karaoke_protocol::{
-    LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
-    WireRejection,
+    LibraryPage, LibraryQuery, LibrarySong, LibrarySort, LibraryStatus, LibraryWarning,
+    LibraryWarningReason, WireRejection,
 };
 use tokio::sync::mpsc;
 use tracing::warn;
@@ -120,17 +120,13 @@ impl Session {
 
     pub(super) fn library_page(&self, query: &LibraryQuery) -> LibraryPage {
         let offset = query.offset.unwrap_or(0);
-        let mut songs: Vec<_> = self
-            .library
-            .catalog
-            .search(query.q.as_deref().unwrap_or(""))
-            .skip(offset)
-            .take(PAGE_SIZE.saturating_add(1))
-            .map(|song| LibrarySong {
-                song_id: song.id.as_str().to_owned(),
-                title: song.title.clone(),
-            })
-            .collect();
+        let catalog = &self.library.catalog;
+        let text = query.q.as_deref().unwrap_or("");
+        let folder = query.folder.as_deref();
+        let mut songs = match query.sort {
+            LibrarySort::TitleAsc => page_songs(catalog.search(text), folder, offset),
+            LibrarySort::TitleDesc => page_songs(catalog.search_descending(text), folder, offset),
+        };
         let next_offset = if songs.len() > PAGE_SIZE {
             songs.truncate(PAGE_SIZE);
             offset.checked_add(PAGE_SIZE)
@@ -144,6 +140,23 @@ impl Session {
             next_offset,
             warning_count: self.library.warning_count,
             warnings: self.library.warnings.clone(),
+            folders: catalog.folders().to_vec(),
         }
     }
+}
+
+fn page_songs<'a>(
+    songs: impl Iterator<Item = &'a Song>,
+    folder: Option<&str>,
+    offset: usize,
+) -> Vec<LibrarySong> {
+    songs
+        .filter(|song| folder.is_none_or(|folder| song.folder() == folder))
+        .skip(offset)
+        .take(PAGE_SIZE.saturating_add(1))
+        .map(|song| LibrarySong {
+            song_id: song.id.as_str().to_owned(),
+            title: song.title.clone(),
+        })
+        .collect()
 }

@@ -12,6 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use karaoke_core::SongId;
 use karaoke_protocol::{
     ClientMessage, DecodeError, ErrorCode, LibraryQuery, MAX_INBOUND_BYTES, ServerMessage, VERSION,
     WireRejection, WireRole, decode_client, encode_diagnostics, encode_library, encode_server,
@@ -127,6 +128,11 @@ async fn browse_library(
         .as_ref()
         .is_some_and(|text| text.chars().take(129).count() > 128)
     {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if query.folder.as_ref().is_some_and(|folder| {
+        !folder.is_empty() && (folder.len() > 4096 || SongId::new(folder.clone()).is_none())
+    }) {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let (reply, response) = oneshot::channel();

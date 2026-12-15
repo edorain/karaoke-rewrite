@@ -23,8 +23,8 @@ pub use client::{
 };
 pub use diagnostics::{DiagnosticOutcome, DiagnosticRecord, Diagnostics, encode_diagnostics};
 pub use library::{
-    LibraryPage, LibraryQuery, LibrarySong, LibraryStatus, LibraryWarning, LibraryWarningReason,
-    encode_library,
+    LibraryPage, LibraryQuery, LibrarySong, LibrarySort, LibraryStatus, LibraryWarning,
+    LibraryWarningReason, encode_library,
 };
 pub use server::{
     ErrorCode, ServerMessage, WireDownloadCopy, WireDownloadJob, WireDownloadStatus, WireRejection,

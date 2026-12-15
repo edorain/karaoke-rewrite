@@ -57,6 +57,19 @@
                     </div>
                     <label class="search-label" for="search">Search songs</label>
                     <input id="search" type="search" maxlength="256" placeholder="Enter a song title" disabled>
+                    <div class="library-filters">
+                        <label for="library-sort">Sort by
+                            <select id="library-sort" disabled>
+                                <option value="title_asc">Title A–Z</option>
+                                <option value="title_desc">Title Z–A</option>
+                            </select>
+                        </label>
+                        <label for="library-folder">Folder
+                            <select id="library-folder" disabled>
+                                <option value="">All folders</option>
+                            </select>
+                        </label>
+                    </div>
                     <p id="library-status" class="secondary" role="status">Waiting for the library</p>
                     <ul id="songs" class="rows" aria-label="Search results"></ul>
                     <button id="load-more" type="button" hidden disabled>Load more</button>
