@@ -100,17 +100,17 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **LIB02** The folder filter lists the exact library-relative parent folders of catalogued songs. All folders is the default. A selected folder includes its direct songs only. Library root selects songs directly under the configured library root. The folder list comes from the whole catalog, independent of title search and result pagination.
 - **LIB03** Apply title search, folder selection and ordering before paging. Changing any of those controls starts at the first page. If the catalog changes while paging, replace the results from page one. If the selected folder disappears, browse all folders.
 
-## Phase 2 host controls preview
+## Phase 2 host controls
 
-- **HOSTUI01** The loopback host listener serves a desktop preview at `/admin-preview`. The current host page links to it and the preview links back to the current controls. Both link to `/tv`. The guest listener serves neither the preview page nor its stylesheet.
-- **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. The preview uses the same host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
+- **HOSTUI01** The loopback host listener serves the desktop controls at `/` and redirects `/admin-preview` to `/`. The controls link to `/tv`. The guest listener serves its own layout at `/` and returns 404 for `/admin-preview` and the host stylesheet.
+- **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. Use the host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
 
 ## Phase 2 confirmed queue clear
 
-- **Q03** Both local host pages offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.
+- **Q03** The host controls offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.
 
 ## Phase 2 library rename
 
-- **LIB04** The host can rename a catalogued MP4 from either host page. The new title is a filename stem of at most 251 UTF-8 bytes, with visible text and no separators or control characters. Preserve the folder, extension spelling and new title spelling. The new path is the new SongId under D6.
+- **LIB04** The host can rename a catalogued MP4 from the host controls. The new title is a filename stem of at most 251 UTF-8 bytes, with visible text and no separators or control characters. Preserve the folder, extension spelling and new title spelling. The new path is the new SongId under D6.
 - **LIB05** Reject edits when either the source or destination is current or pending. While the worker checks and moves the files, reject competing renames and queue additions targeting either ID as Busy. On success, the catalog publishes the new ID and retires the old one before the private command receipt. A repeat of the in-flight command ID waits for the same result.
 - **LIB06** Move same-folder, same-stem `.srt`, `.vtt`, `.ass` and `.ssa` files, including language suffixes such as `.en` and `.zh-Hant`. Preserve the subtitle suffix and extension spelling. Reject ambiguous ownership and occupied paths. Move the video after its companions and restore earlier moves on failure. Keep playback and pending requests intact.

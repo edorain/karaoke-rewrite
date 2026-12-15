@@ -10,7 +10,7 @@
     gap: 8px 12px;
 }
 
-.header-actions .classic-link, .host-navigation a {
+.host-navigation a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -18,7 +18,7 @@
     color: var(--muted);
 }
 
-.header-actions .classic-link:hover, .host-navigation a:hover { color: var(--text); }
+.host-navigation a:hover { color: var(--text); }
 .header-actions .tv-link {
     display: inline-flex;
     align-items: center;

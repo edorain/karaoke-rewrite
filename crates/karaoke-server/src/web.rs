@@ -9,7 +9,7 @@ use axum::{
         ws::{Message as Frame, WebSocket},
     },
     http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
 use karaoke_core::SongId;
@@ -52,20 +52,7 @@ pub(crate) struct Listener {
 const HELLO_LIMIT: Duration = Duration::from_secs(10);
 
 pub(crate) fn router(listener: Listener) -> Router {
-    let mut router = Router::new()
-        .route(
-            "/",
-            get(|State(listener): State<Listener>| async move {
-                match listener.role {
-                    WireRole::Host => phone::host_page(),
-                    WireRole::Guest => phone::page(),
-                }
-            }),
-        )
-        .route(
-            "/assets/karaoke.css",
-            get(|State(listener): State<Listener>| async move { phone::stylesheet(listener.role) }),
-        )
+    let router = Router::new()
         .route("/assets/phone.mjs", get(|| async { phone::script() }))
         .route(
             "/assets/session.mjs",
@@ -74,8 +61,13 @@ pub(crate) fn router(listener: Listener) -> Router {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/library", get(browse_library))
         .route("/ws", get(upgrade));
-    if listener.role == WireRole::Guest {
-        router = router
+    let router = match listener.role {
+        WireRole::Guest => router
+            .route("/", get(|| async { phone::page() }))
+            .route(
+                "/assets/karaoke.css",
+                get(|| async { phone::guest_stylesheet() }),
+            )
             .route("/preview", get(|| async { phone::page() }))
             .route(
                 "/assets/phone-preview.mjs",
@@ -84,19 +76,22 @@ pub(crate) fn router(listener: Listener) -> Router {
             .route(
                 "/assets/library-hero.webp",
                 get(|| async { phone::library_hero() }),
-            );
-    }
-    if listener.role == WireRole::Host {
-        router = router
-            .route("/admin-preview", get(|| async { phone::admin_preview() }))
-            .route(
-                "/assets/admin-preview.css",
-                get(|| async { phone::admin_stylesheet() }),
-            );
-        if listener.debug_state {
-            router = router.route("/debug/state", get(debug_state));
+            ),
+        WireRole::Host => {
+            let router = router
+                .route("/", get(|| async { phone::host_page() }))
+                .route(
+                    "/assets/host.css",
+                    get(|| async { phone::host_stylesheet() }),
+                )
+                .route("/admin-preview", get(|| async { Redirect::permanent("/") }));
+            if listener.debug_state {
+                router.route("/debug/state", get(debug_state))
+            } else {
+                router
+            }
         }
-    }
+    };
     router.with_state(listener)
 }
 
