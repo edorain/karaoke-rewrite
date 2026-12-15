@@ -14,7 +14,7 @@ id -g
 printenv XDG_RUNTIME_DIR WAYLAND_DISPLAY
 ```
 
-Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The song directory is a writable bind mount so the host can rename songs and companion subtitles. The configured UID and GID need write access to the songs' parent directories. The Wayland and PulseAudio sockets are read-only bind mounts. Playback uses mpv's software Wayland output and PulseAudio output.
+Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The song directory is a writable bind mount. The configured UID and GID need write access at the library root to install downloads and at songs' parent directories to rename songs and companion subtitles. The Wayland and PulseAudio sockets are read-only bind mounts. Playback uses mpv's software Wayland output and PulseAudio output.
 
 If the native karaoke server is running, stop it before using the default ports. `KARAOKE_GUEST_PORT` and `KARAOKE_HOST_PORT` can select alternate ports. The internal relay uses host loopback port `18787`.
 
@@ -25,7 +25,9 @@ docker compose build karaoke
 docker compose up --no-build
 ```
 
-If your Docker installation requires administrator access, run these commands as `sudo docker compose …`. The `.env` file still supplies the desktop user's UID and GID to the containers. The build needs internet to retrieve the base images, Debian packages and locked Cargo dependencies. Once `karaoke:local` exists, Compose uses the local image. To move the built image between hosts, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
+If your Docker installation requires administrator access, run these commands as `sudo docker compose …`. The `.env` file still supplies the desktop user's UID and GID to the containers. The build needs internet to retrieve the base images, Debian packages, locked Cargo dependencies and pinned yt-dlp artifact. Once `karaoke:local` exists, Compose uses the local image. To move the built image between hosts, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
+
+Compose enables YouTube search and downloads with the packaged yt-dlp, Node.js and FFmpeg. Search and downloads need internet access from the karaoke container. Startup and local playback work offline. See [Phase 2 Compose download checks](manual-checks.md#phase-2-compose-download-check).
 
 At startup, Compose prints **Guest join URL**, **TV display**, and a scannable QR in the terminal. The QR uses the LAN address and guest port from `.env`. Open the printed TV link in the host's browser for a larger QR, or type the printed guest URL on a phone. The TV link defaults to `http://127.0.0.1:8788/tv`. With detached startup, retrieve the banner with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` in `.env` to disable the terminal banner.
 

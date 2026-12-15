@@ -1,5 +1,9 @@
 # Status
 
+## Next development slice
+
+- Implement host library deletion. Reuse the rename flow's companion ownership and queue protections. Host drag-and-drop reorder remains deferred within Phase 2.
+
 - VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
 
 - Phase 1, slice 8 in the [walking-skeleton plan](PHASE-1-PLAN.md). The automated release gates passed. The user confirmed guest access through the [Docker Compose deployment](DOCKER.md). The remaining checks are the offline second-phone and attached-TV walkthrough.
@@ -48,6 +52,13 @@
 
 - VERIFIED on 2026-12-15. [Host library rename](SPEC.md#phase-2-library-rename) moves an MP4 and matching subtitles within the same folder, blocks edits to current and pending songs, and publishes the new ID to all clients. Tests cover host permissions, in-flight retries and queue races, Unicode paths, subtitle matching, collisions, symlink containment, and rollback after a later move fails. Chromium verified both host pages and guest refresh and queueing during paused playback.
 - VERIFIED. `just check` passed on the working tree with 93 tests passed and three skipped. All six JavaScript session tests passed. `docker compose config` resolves `/songs` as writable and the container root and desktop sockets as read-only. A refreshed running Compose deployment remains UNVERIFIED.
+
+## Phase 2 Compose downloader packaging
+
+- VERIFIED. The Dockerfile built under rootless Podman and checked the SHA-256 of the pinned yt-dlp Unix artifact. Compose config resolves the packaged executable for the karaoke service. The [packaging check](manual-checks.md#phase-2-compose-download-check) passed in a read-only container as a non-root user. A separate cold start with networking disabled served the TV screen, advertised downloads and played a guest-queued local MP4 to EOF in headless mpv.
+- VERIFIED. From the built image, a guest requested a public-domain NASA video with creator captions while a local song played. The local song continued. The new MP4 appeared in the catalog, contained extractable subtitle cues and started playback when queued. The library had no staging residue.
+- VERIFIED. `just check` passed on the working tree with 96 tests passed and three skipped. All six JavaScript session tests passed separately.
+- UNVERIFIED. Rebuilding and running the rootful Docker Compose stack requires interactive sudo on this host. The physical guest phone and TV walkthrough, including visible captions and TV audio online and local playback offline, remains open.
 
 ## Development launch
 

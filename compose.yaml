@@ -20,6 +20,7 @@ services:
       KARAOKE_HOST_BIND: "127.0.0.1:${KARAOKE_HOST_PORT:-8788}"
       KARAOKE_STARTUP_QR: "${KARAOKE_STARTUP_QR:-true}"
       KARAOKE_LIBRARY_ROOT: /songs
+      KARAOKE_YT_DLP_BIN: /usr/local/bin/yt-dlp
       KARAOKE_MPV_BIN: /usr/local/bin/karaoke-tv-player
       KARAOKE_MPV_SCREEN:
       WAYLAND_DISPLAY: /run/karaoke-session/wayland

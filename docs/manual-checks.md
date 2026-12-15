@@ -42,7 +42,7 @@ Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. Move t
 
 ## Phase 2 native download check
 
-Use a writable native library, Node.js, and FFmpeg with `ffprobe` on PATH. Obtain the pinned Unix yt-dlp executable and verify its digest from [ADR 0012](adr/0012-download-tool.md). Set `KARAOKE_YT_DLP_BIN` to its executable path. The server checks its version before showing the download form.
+Use a writable native library, Node.js 22 or newer, and FFmpeg with `ffprobe` on PATH. Obtain the pinned Unix yt-dlp executable and verify its digest from [ADR 0012](adr/0012-download-tool.md). Set `KARAOKE_YT_DLP_BIN` to its executable path. The server checks its version before showing the download form.
 
 ```bash
 KARAOKE_LIBRARY_ROOT="/path/to/writable/songs" \
@@ -51,6 +51,18 @@ cargo run --locked -p karaoke-server
 ```
 
 From a guest connection, paste a single YouTube video link while a local song plays. The starter format is a single MP4 containing video and audio. A successful download appears in the library and can be added to the queue. Try requesting the same link from two guest sessions, cancelling from the host screen and reconnecting a guest. Use the native launch with the configured yt-dlp adapter for this check.
+
+## Phase 2 Compose download check
+
+Rebuild and start the stack using the [Compose instructions](DOCKER.md#build-once-run-offline). Run the packaging smoke test in the karaoke container as the configured user. It verifies the yt-dlp digest and version, the Node.js runtime, and local creation, probing and headless playback of a captioned MP4.
+
+```bash
+docker compose exec -T karaoke sh -s < deploy/docker/check-downloader.sh
+```
+
+1. Start a local song on the attached TV. From a guest phone, request a YouTube video known to have creator captions, with **Include creator captions when available** selected.
+2. Check that the local song continues, the guest sees a successful download outcome and the new MP4 appears in the library. Queue the new song and check video, TV audio and visible captions.
+3. Stop the stack and disconnect the internet uplink while keeping local Wi-Fi running. Start with `docker compose up --no-build`, join from the guest phone and play a local song. Check the QR screen, video and audio.
 
 ## Phase 2 guest phone preview
 
