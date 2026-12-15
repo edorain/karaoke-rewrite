@@ -27,13 +27,23 @@ docker compose up --no-build
 
 If your Docker installation requires administrator access, run these commands as `sudo docker compose …`. The `.env` file still supplies the desktop user's UID and GID to the containers. The build needs internet to retrieve the base images, Debian packages and locked Cargo dependencies. Once `karaoke:local` exists, Compose uses the local image. To move the built image between hosts, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
 
-Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. The QR advertises the configured LAN address and guest port. With the default ports and the example LAN address, check the running deployment from the host with:
+At startup, Compose prints **Guest join URL**, **TV display**, and a scannable QR in the terminal. The QR uses the LAN address and guest port from `.env`. Open the printed TV link in the host's browser for a larger QR, or type the printed guest URL on a phone. The TV link defaults to `http://127.0.0.1:8788/tv`. With detached startup, retrieve the banner with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` in `.env` to disable the terminal banner.
+
+With the default ports and the example LAN address, check the running deployment from the host with:
 
 ```bash
 sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 ```
 
 Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the browser step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
+
+## Logs
+
+`docker compose logs --since 10m --tail 200 karaoke guest-socket guest-publish` shows recent activity from the server and both relay services. The startup banner goes to stdout and the server's `tracing` events go to stderr. Compose includes both streams. In listener events, `origin` is the browser address and `bind_address` is the socket the server opened. The guest bind address of `127.0.0.1:18787` is the internal relay target.
+
+- Use INFO for startup and shutdown, library scan totals, and download start and finish. Use WARN for recoverable problems such as a failed song or scan, and ERROR when the service cannot start or continue.
+- Keep command outcomes and connection details at DEBUG for troubleshooting. Include stable IDs and the revision where applicable so a queue incident can be traced across the actor and player. Leave tokens, raw WebSocket payloads, and download URL query strings out of logs. Review filenames and LAN addresses before sharing logs.
+- For a long-running deployment, configure Docker log rotation so logs have a bounded disk footprint. Collect the relevant time window from the server and relays when reporting a join or playback failure.
 
 ## Network layout
 

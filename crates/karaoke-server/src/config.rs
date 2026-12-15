@@ -23,6 +23,7 @@ pub(crate) struct Config {
     pub(crate) guest: Endpoint,
     pub(crate) host: Endpoint,
     pub(crate) debug_state: bool,
+    pub(crate) startup_qr: bool,
     pub(crate) library_root: Option<String>,
     pub(crate) mpv: MpvOptions,
     pub(crate) volume: Volume,
@@ -47,6 +48,8 @@ pub(crate) enum ConfigError {
     WildcardOrigin,
     #[error("KARAOKE_DEBUG_STATE must be true or false")]
     DebugFlag,
+    #[error("KARAOKE_STARTUP_QR must be true or false")]
+    StartupQr,
     #[error("KARAOKE_LIBRARY_ROOT must be a nonempty path")]
     LibraryRoot,
     #[error("KARAOKE_MPV_BIN must be a nonempty executable name or path")]
@@ -68,6 +71,7 @@ struct Raw {
     guest_origin: Option<String>,
     host_origin: Option<String>,
     debug_state: Option<String>,
+    startup_qr: Option<String>,
     library_root: Option<String>,
     mpv_executable: Option<String>,
     mpv_headless: Option<String>,
@@ -117,6 +121,7 @@ impl Raw {
             "KARAOKE_GUEST_ORIGIN" => Some(&mut self.guest_origin),
             "KARAOKE_HOST_ORIGIN" => Some(&mut self.host_origin),
             "KARAOKE_DEBUG_STATE" => Some(&mut self.debug_state),
+            "KARAOKE_STARTUP_QR" => Some(&mut self.startup_qr),
             "KARAOKE_LIBRARY_ROOT" => Some(&mut self.library_root),
             "KARAOKE_MPV_BIN" => Some(&mut self.mpv_executable),
             "KARAOKE_MPV_HEADLESS" => Some(&mut self.mpv_headless),
@@ -134,6 +139,7 @@ impl Raw {
             "KARAOKE_GUEST_ORIGIN",
             "KARAOKE_HOST_ORIGIN",
             "KARAOKE_DEBUG_STATE",
+            "KARAOKE_STARTUP_QR",
             "KARAOKE_LIBRARY_ROOT",
             "KARAOKE_MPV_BIN",
             "KARAOKE_MPV_HEADLESS",
@@ -167,24 +173,16 @@ impl Raw {
             "host address",
             "host origin",
         )?;
-        let origin: Uri = host
-            .origin
-            .parse()
-            .map_err(|_error| ConfigError::HostAuthority)?;
-        let loopback_origin = origin.host().is_some_and(|name| {
-            name == "localhost"
-                || name
-                    .trim_matches(['[', ']'])
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|address| address.is_loopback())
-        });
-        if !host.bind.ip().is_loopback() || !loopback_origin {
-            return Err(ConfigError::HostAuthority);
-        }
+        validate_host(&host)?;
         let debug_state = match self.debug_state.as_deref() {
             None | Some("false") => false,
             Some("true") => cfg!(debug_assertions),
             Some(_) => return Err(ConfigError::DebugFlag),
+        };
+        let startup_qr = match self.startup_qr.as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => return Err(ConfigError::StartupQr),
         };
         if self.library_root.as_ref().is_some_and(String::is_empty) {
             return Err(ConfigError::LibraryRoot);
@@ -204,6 +202,7 @@ impl Raw {
             guest,
             host,
             debug_state,
+            startup_qr,
             library_root: self.library_root,
             yt_dlp: self.yt_dlp,
             mpv: mpv_options(
@@ -214,6 +213,24 @@ impl Raw {
             volume,
         })
     }
+}
+
+fn validate_host(host: &Endpoint) -> Result<(), ConfigError> {
+    let origin: Uri = host
+        .origin
+        .parse()
+        .map_err(|_error| ConfigError::HostAuthority)?;
+    let loopback_origin = origin.host().is_some_and(|name| {
+        name == "localhost"
+            || name
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback())
+    });
+    if !host.bind.ip().is_loopback() || !loopback_origin {
+        return Err(ConfigError::HostAuthority);
+    }
+    Ok(())
 }
 
 fn mpv_options(
@@ -281,6 +298,25 @@ fn endpoint(
 #[cfg(test)]
 mod tests {
     use super::{ConfigError, Raw};
+
+    #[test]
+    fn startup_qr_is_opt_in_and_rejects_invalid_values() {
+        assert!(
+            !Raw::default()
+                .validate()
+                .expect("default config")
+                .startup_qr
+        );
+        let enabled = Raw::parse("KARAOKE_STARTUP_QR=true").expect("startup QR entry");
+        assert!(
+            enabled
+                .validate()
+                .expect("valid startup QR flag")
+                .startup_qr
+        );
+        let invalid = Raw::parse("KARAOKE_STARTUP_QR=yes").expect("startup QR entry");
+        assert!(matches!(invalid.validate(), Err(ConfigError::StartupQr)));
+    }
 
     #[test]
     fn mpv_config_applies_screen_volume_and_headless_mode() {

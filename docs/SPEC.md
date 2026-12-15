@@ -11,6 +11,8 @@ Verification notes identify exercised behavior. KEEP identifies a feature descri
 
 The host controls link to the TV display at `/tv`. Its idle view advertises the configured guest origin with a locally generated QR, or shows setup guidance if the guest origin is loopback. The display uses the public WebSocket state for the incoming title and singer. VERIFIED in route and response tests for host navigation, local assets and join URL selection. The attached-TV check is recorded separately.
 
+On Compose startup, the host terminal shows the same join QR, the guest URL and the local TV link. The terminal banner can be disabled with `KARAOKE_STARTUP_QR=false`. A loopback or unspecified guest origin suppresses the startup QR.
+
 VERIFIED in filesystem and server tests for S03. The blocking worker publishes startup and on-demand scan reports through the actor. A failed root scan retains the previous catalog. Browse uses `GET /library` with optional `q` and `offset` query parameters, returning up to 100 entries with a continuation offset and recent scan warnings. The title is the filename stem with its original Unicode spelling. Linux checks containment and symlink resolution when a source is opened. A filesystem-to-core test exercises a removed queue entry and the next load. The real player handoff remains UNVERIFIED.
 
 | Intent | Host | Guest |

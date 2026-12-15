@@ -110,8 +110,13 @@ pub(crate) fn router_with_youtube(
     }))
 }
 
-pub(crate) fn tv_routes(guest_origin: &str) -> Result<Router, qrcode::types::QrError> {
-    Ok(tv::router(tv::Display::new(guest_origin)?))
+pub(crate) fn tv_routes(
+    guest_origin: &str,
+    startup_host_origin: Option<&str>,
+) -> Result<(Router, Option<String>), qrcode::types::QrError> {
+    let display = tv::Display::new(guest_origin)?;
+    let banner = startup_host_origin.and_then(|origin| display.startup_banner(origin));
+    Ok((display.router(), banner))
 }
 
 async fn browse_library(

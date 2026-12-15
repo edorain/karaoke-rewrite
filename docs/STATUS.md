@@ -1,5 +1,7 @@
 # Status
 
+- VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
+
 - Phase 1, slice 8 in the [walking-skeleton plan](PHASE-1-PLAN.md). The automated release gates passed. The user confirmed guest access through the [Docker Compose deployment](DOCKER.md). The remaining checks are the offline second-phone and attached-TV walkthrough.
 - VERIFIED. The workspace includes the protocol crate and server binary. All members inherit the [MIT license](../LICENSE) and use Rust 1.100.1. The approved dependencies and their version alignment are recorded in [DEPENDENCIES.md](DEPENDENCIES.md).
 - VERIFIED. Core queue transitions check trusted connection authority and singer ownership. They allow duplicate requests, promote the first entry to a load, keep reorder and removal keyed by entry ID, preserve the current load on clear and resolve singer names by stable client ID. The seeded property test exercises I1–I5 and I7 after each generated command.

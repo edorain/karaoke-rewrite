@@ -17,7 +17,13 @@ mod player_worker_tests;
 #[cfg(test)]
 mod smoke_tests;
 
-use std::{collections::BTreeSet, io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeSet,
+    io::{self, Write as _},
+    net::SocketAddr,
+    sync::Arc,
+    time::Duration,
+};
 
 use karaoke_jobs::YtDlp;
 use karaoke_library::FileMediaStore;
@@ -65,9 +71,9 @@ async fn bind(address: SocketAddr) -> Result<TcpListener, RunError> {
 }
 
 async fn run(config: Config) -> Result<(), RunError> {
-    let tv_routes = web::tv_routes(&config.guest.origin)?;
     let guest = bind(config.guest.bind).await?;
     let host = bind(config.host.bind).await?;
+    let tv_routes = tv_routes(&config).await?;
     let shutdown = CancellationToken::new();
     let connections = TaskTracker::new();
     let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
@@ -81,13 +87,12 @@ async fn run(config: Config) -> Result<(), RunError> {
         downloader.clone(),
     );
     let search_permits = Arc::new(Semaphore::new(2));
-
     for (listener, endpoint, role) in [
         (guest, config.guest, WireRole::Guest),
         (host, config.host, WireRole::Host),
     ] {
-        let address = listener.local_addr()?;
-        tracing::info!(%address, ?role, "listener started");
+        let bind_address = listener.local_addr()?;
+        tracing::info!(%bind_address, origin = %endpoint.origin, ?role, "listener started");
         let web = web::router_with_youtube(
             Listener {
                 endpoint,
@@ -122,6 +127,29 @@ async fn run(config: Config) -> Result<(), RunError> {
     let drained = timeout(Duration::from_secs(5), drain(&mut workers, &connections)).await;
     outcome?;
     drained.map_err(|_elapsed| RunError::ShutdownTimeout)?
+}
+
+async fn tv_routes(config: &Config) -> Result<axum::Router, RunError> {
+    let startup_host_origin = config.startup_qr.then_some(config.host.origin.as_str());
+    let (routes, banner) = web::tv_routes(&config.guest.origin, startup_host_origin)?;
+    if config.startup_qr {
+        show_startup_qr(banner).await;
+    }
+    Ok(routes)
+}
+
+async fn show_startup_qr(banner: Option<String>) {
+    let Some(banner) = banner else {
+        tracing::warn!("startup QR needs a LAN guest origin");
+        return;
+    };
+    let written =
+        tokio::task::spawn_blocking(move || io::stdout().write_all(banner.as_bytes())).await;
+    match written {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::warn!(%error, "could not write startup QR"),
+        Err(error) => tracing::warn!(%error, "startup QR output task failed"),
+    }
 }
 
 async fn checked_downloader(config: &Config) -> Option<Arc<YtDlp>> {

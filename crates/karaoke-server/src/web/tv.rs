@@ -1,4 +1,4 @@
-use std::net::IpAddr;
+use std::{net::IpAddr, sync::Arc};
 
 use axum::{
     Router,
@@ -7,7 +7,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use qrcode::{QrCode, render::svg, types::QrError};
+use qrcode::{
+    QrCode,
+    render::{svg, unicode::Dense1x2},
+    types::QrError,
+};
 
 const PAGE: &str = include_str!("../../assets/tv.html");
 const SCRIPT: &str = include_str!("../../assets/tv.mjs");
@@ -15,7 +19,13 @@ const SCRIPT: &str = include_str!("../../assets/tv.mjs");
 #[derive(Clone)]
 pub(super) struct Display {
     page: String,
-    qr: Option<String>,
+    join: Option<Arc<Join>>,
+}
+
+struct Join {
+    url: String,
+    code: QrCode,
+    svg: String,
 }
 
 impl Display {
@@ -32,11 +42,12 @@ impl Display {
                     "{{join}}",
                     "<p>Set KARAOKE_GUEST_BIND to your LAN address to let phones join.</p>",
                 ),
-                qr: None,
+                join: None,
             });
         }
         let url = format!("{guest_origin}/");
-        let qr = QrCode::new(&url)?
+        let code = QrCode::new(&url)?;
+        let svg = code
             .render::<svg::Color<'_>>()
             .min_dimensions(256, 256)
             .build();
@@ -47,8 +58,43 @@ impl Display {
         let join = format!(r#"<img src="/tv/join.svg" alt="Scan to join karaoke"><p>{text}</p>"#);
         Ok(Self {
             page: PAGE.replace("{{join}}", &join),
-            qr: Some(qr),
+            join: Some(Arc::new(Join { url, code, svg })),
         })
+    }
+
+    pub(super) fn startup_banner(&self, host_origin: &str) -> Option<String> {
+        let join = self.join.as_ref()?;
+        let mut banner = format!(
+            "Guest join URL: {}\nTV display: {host_origin}/tv\n",
+            join.url
+        );
+        let qr = join.code.render::<Dense1x2>().build();
+        for line in qr.lines() {
+            // Keep the symbol dark on a light background on either terminal theme.
+            banner.push_str("\x1b[30;47m");
+            banner.push_str(line);
+            banner.push_str("\x1b[0m\n");
+        }
+        Some(banner)
+    }
+
+    pub(super) fn router(self) -> Router {
+        Router::new()
+            .route(
+                "/tv",
+                get(|State(display): State<Self>| async move { display.page() }),
+            )
+            .route(
+                "/tv/join.svg",
+                get(|State(display): State<Self>| async move { display.qr() }),
+            )
+            .route(
+                "/assets/tv.mjs",
+                get(|| async {
+                    super::phone::asset("text/javascript; charset=utf-8", SCRIPT.into())
+                }),
+            )
+            .with_state(self)
     }
 
     pub(super) fn page(&self) -> Response {
@@ -56,28 +102,11 @@ impl Display {
     }
 
     pub(super) fn qr(&self) -> Response {
-        self.qr.as_ref().map_or_else(
+        self.join.as_ref().map_or_else(
             || StatusCode::NOT_FOUND.into_response(),
-            |qr| response("image/svg+xml", qr.clone()),
+            |join| response("image/svg+xml", join.svg.clone()),
         )
     }
-}
-
-pub(super) fn router(display: Display) -> Router {
-    Router::new()
-        .route(
-            "/tv",
-            get(|State(display): State<Display>| async move { display.page() }),
-        )
-        .route(
-            "/tv/join.svg",
-            get(|State(display): State<Display>| async move { display.qr() }),
-        )
-        .route(
-            "/assets/tv.mjs",
-            get(|| async { super::phone::asset("text/javascript; charset=utf-8", SCRIPT.into()) }),
-        )
-        .with_state(display)
 }
 
 fn local_only(host: &str) -> bool {
