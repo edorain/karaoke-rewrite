@@ -28,11 +28,36 @@
     </template>
 
     <div class="shell">
-        <header class="masthead">
+        <header class="masthead guest-masthead">
             <a class="brand" href="#library">
                 <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span>
                 Karaoke
             </a>
+            <section class="playback" id="guest-playback" aria-label="Session playback" hidden>
+                <a class="playback-link" href="#queue" aria-labelledby="now-playing-label current-title open-queue-label">
+                    <span id="open-queue-label" class="sr-only">Open Queue</span>
+                    <span class="now">
+                        <span class="cover"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg></span>
+                        <span class="track" role="status">
+                            <span id="now-playing-label" class="label">Now playing</span>
+                            <strong id="current-title">Waiting for the session</strong>
+                            <span id="current-singer" class="secondary"></span>
+                        </span>
+                    </span>
+                    <span class="track" role="status">
+                        <span class="label">Up next</span>
+                        <strong id="next-title">—</strong>
+                        <span id="next-singer" class="secondary"></span>
+                    </span>
+                    <span id="position" class="position" aria-label="Playback position"></span>
+                </a>
+                <button id="pause" class="icon-button primary" type="button" aria-label="Pause" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
+                </button>
+                <button id="skip" class="icon-button" type="button" aria-label="Skip song" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="#i-skip"/></svg>
+                </button>
+            </section>
             <p id="connection" class="connection" role="status">Connecting</p>
         </header>
         <main>
@@ -139,30 +164,6 @@
 
     <footer class="dock">
         <p id="notice" class="notice" role="status" hidden></p>
-        <section class="playback" aria-label="Session playback">
-            <div class="playback-grid">
-                <div class="now">
-                    <span class="cover"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg></span>
-                    <div class="track" role="status">
-                        <span class="label">Now playing</span>
-                        <strong id="current-title">Waiting for the session</strong>
-                        <span id="current-singer" class="secondary"></span>
-                    </div>
-                </div>
-                <div class="track" role="status">
-                    <span class="label">Up next</span>
-                    <strong id="next-title">—</strong>
-                    <span id="next-singer" class="secondary"></span>
-                </div>
-                <button id="pause" class="icon-button primary" type="button" aria-label="Pause" disabled>
-                    <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
-                </button>
-                <button id="skip" class="icon-button" type="button" aria-label="Skip song" disabled>
-                    <svg class="icon" aria-hidden="true"><use href="#i-skip"/></svg>
-                </button>
-            </div>
-            <p id="position" class="position" aria-label="Playback position"></p>
-        </section>
         <nav class="bottom-nav" aria-label="Guest pages">
             <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</a>
             <a href="#queue"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>Queue</a>

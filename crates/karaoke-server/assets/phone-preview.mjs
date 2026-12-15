@@ -1,5 +1,6 @@
 const links = [...document.querySelectorAll(".bottom-nav a")];
 const dock = document.querySelector(".dock");
+const masthead = document.querySelector(".guest-masthead");
 const root = document.documentElement;
 
 function showPage(moveFocus) {
@@ -15,9 +16,12 @@ function showPage(moveFocus) {
     }
 }
 
-new ResizeObserver(() => {
+const chromeSize = new ResizeObserver(() => {
     root.style.setProperty("--dock-height", `${dock.offsetHeight}px`);
-}).observe(dock);
+    root.style.setProperty("--masthead-height", `${masthead.offsetHeight}px`);
+});
+chromeSize.observe(dock);
+chromeSize.observe(masthead);
 
 const viewport = window.visualViewport;
 function positionDock() {

@@ -2,6 +2,8 @@ import { createSessionClient } from "./session.mjs";
 
 const pick = id => document.getElementById(id);
 const connection = pick("connection");
+const guestPlayback = pick("guest-playback");
+const guestBrand = document.querySelector(".guest-masthead .brand");
 const currentTitle = pick("current-title");
 const currentSinger = pick("current-singer");
 const nextTitle = pick("next-title");
@@ -151,6 +153,10 @@ function render(model, identity) {
     write(nextTitle, next?.title ?? "No songs waiting");
     write(nextSinger, next ? singerName(next.singer_id) : "");
     write(position, view.playback.type === "loading" ? "Loading" : formatPosition(view.playback.position_ms));
+    if (guestPlayback) {
+        guestPlayback.hidden = !current;
+        guestBrand.hidden = Boolean(current);
+    }
     const paused = view.playback.type === "paused";
     const pauseLabel = paused ? "Resume" : "Pause";
     if (pauseIcon) {

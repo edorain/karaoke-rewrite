@@ -10,7 +10,8 @@
     --ink: #271747;
     --edge: max(clamp(12px, 4vw, 28px), env(safe-area-inset-left), env(safe-area-inset-right));
     --dock-bottom: calc(10px + max(env(safe-area-inset-bottom), var(--viewport-inset, 0px)));
-    --dock-clearance: calc(var(--dock-height, 160px) + var(--dock-bottom) + 24px);
+    --dock-clearance: calc(var(--dock-height, 60px) + var(--dock-bottom) + 24px);
+    scroll-padding-top: var(--masthead-height, 0px);
     scroll-padding-bottom: var(--dock-clearance);
 }
 
@@ -60,6 +61,18 @@ a { color: inherit; text-decoration: none; }
     gap: 12px;
     padding-block: max(16px, env(safe-area-inset-top)) 16px;
 }
+
+.guest-masthead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex-wrap: wrap;
+    padding-block: max(8px, env(safe-area-inset-top)) 8px;
+    background: var(--background);
+}
+
+.guest-masthead > .brand { min-height: 44px; }
+.guest-masthead > .playback:not([hidden]) + .connection[data-live="true"] { display: none; }
 
 .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 750; letter-spacing: -.035em; }
 .brand-mark, .cover, .avatar {
@@ -221,19 +234,27 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 }
 
 .playback {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
     padding: 10px 9px 9px 12px;
     border-radius: 21px;
     background: var(--raised);
     box-shadow: 0 6px 22px #0005;
 }
 
-.playback-grid {
+.playback-link {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) 44px 44px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
     align-items: center;
-    gap: 8px;
+    gap: 3px 8px;
+    min-height: 44px;
 }
 
+.playback-link:hover strong { text-decoration: underline; }
+.playback-link .position { grid-column: 1 / -1; margin: 0; }
 .now { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #skip { background: #433956; }
 #skip:hover:not(:disabled) { background: #514369; }
@@ -284,5 +305,5 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 
 @media (max-width: 520px) {
     .now .cover { display: none; }
-    .playback-grid { gap: 6px; }
+    .playback, .playback-link { column-gap: 6px; }
 }

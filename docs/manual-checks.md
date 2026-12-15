@@ -68,7 +68,7 @@ docker compose exec -T karaoke sh -s < deploy/docker/check-downloader.sh
 
 Use the offline TV and two-phone launch above. Scan the TV QR on both phones to open the guest layout. The `/preview` alias uses the same session and singer identity on each phone.
 
-- Switch among Library, Queue, YouTube and Profile while songs are queued. Confirm Now Playing, Up Next, Pause or Resume, and Skip stay reachable on each screen. Use Restart and Volume from Queue, and rename a singer from Profile while they have a pending request.
+- Confirm the Karaoke header is visible while idle and changes to the player after queuing a song. Switch among Library, Queue, YouTube and Profile and scroll the library. Confirm Now Playing, Up Next, Pause or Resume, and Skip stay reachable in the sticky header. Tap the track summary to open Queue. Use Restart and Volume from Queue, and rename a singer from Profile while they have a pending request. Confirm the Karaoke header returns when the last song ends.
 - With the phone keyboard open, use Library search and the name form on Profile. Try portrait and landscape. Check that the last row or form action can scroll clear of the player and navigation. Reload on a secondary screen, then disconnect and reconnect one phone during playback. Confirm the screen, singer name, current song and queue match expectations.
 - Check that the guest sees their own pending remove buttons, and that host reorder and the TV link still work from the loopback page. With downloads disabled, the YouTube screen reports that they are unavailable. On a host configured for native downloads, also try search and a pasted link with quality and captions selected.
 

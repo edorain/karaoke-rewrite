@@ -43,6 +43,11 @@
 - VERIFIED on 2026-12-15. The [redesigned host controls](SPEC.md#phase-2-host-controls) are the loopback default at `/`. The classic host assets were removed. `/admin-preview` redirects to `/`, and the HTTP scenario verifies that the guest listener returns 404 for the host bookmark and stylesheet. The guest root and `/preview` still serve identical HTML.
 - VERIFIED on 2026-12-15. Chromium followed a host bookmark with a Queue fragment, confirmed the TV link and host controls at `/`, and exercised queue clear and song rename with guest updates. All six JavaScript session tests passed. `just check` passed with 93 tests passed and three skipped. A Compose rebuild and the attached-TV walkthrough remain UNVERIFIED. See the [host walkthrough](manual-checks.md#phase-2-host-controls).
 
+## Sticky guest playback header
+
+- VERIFIED. The guest pages replace the Karaoke header with Now Playing while a song is active. The title area opens Queue, and Pause, Resume and Skip stay accessible while scrolling. The bottom dock carries navigation and notices. The [Chromium regression](../crates/karaoke-server/tests/phone-preview.mjs) covers idle, loading and paused states, sticky positioning at 320 pixels, Queue focus and independent transport controls. All six JavaScript session tests passed. `just check` passed with 103 tests passed and three skipped.
+- UNVERIFIED. Physical phone touch and keyboard behavior, and deployment of this update in Compose.
+
 ## Phase 2 queue management
 
 - VERIFIED on 2026-12-15. Both local host pages expose [confirmed queue clear](SPEC.md#phase-2-confirmed-queue-clear). The Chromium regression covers cancellation, a guest adding a song while confirmation is open, guest visibility, and clearing pending songs while the current track stays paused in headless mpv. All six session JavaScript tests passed. `just check` on the current working tree passed with 86 tests passed and three skipped.
