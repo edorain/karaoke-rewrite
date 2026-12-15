@@ -13,6 +13,11 @@ const GUEST_PAGE: &str = include_str!("../../assets/phone-preview.html");
 const GUEST_STYLESHEET: &str = include_str!("../../assets/phone-preview.css");
 const PREVIEW_SCRIPT: &str = include_str!("../../assets/phone-preview.mjs");
 const LIBRARY_HERO: &[u8] = include_bytes!("../../assets/library-hero.webp");
+const ADMIN_PREVIEW: &str = include_str!("../../assets/admin-preview.html");
+const ADMIN_STYLESHEET: &str = concat!(
+    include_str!("../../assets/phone-preview.css"),
+    include_str!("../../assets/admin-preview.css"),
+);
 
 pub(super) fn page() -> Response {
     asset("text/html; charset=utf-8", GUEST_PAGE.into())
@@ -21,9 +26,20 @@ pub(super) fn page() -> Response {
 pub(super) fn host_page() -> Response {
     let page = HOST_PAGE.replace(
         "<!-- host navigation -->",
-        r#"<a class="tv-link" href="/tv" target="_blank" rel="noopener">Open TV display</a>"#,
+        concat!(
+            r#"<a class="tv-link" href="/tv" target="_blank" rel="noopener">Open TV display</a>"#,
+            r#"<a class="tv-link" href="/admin-preview">Preview new controls</a>"#,
+        ),
     );
     asset("text/html; charset=utf-8", page.into())
+}
+
+pub(super) fn admin_preview() -> Response {
+    asset("text/html; charset=utf-8", ADMIN_PREVIEW.into())
+}
+
+pub(super) fn admin_stylesheet() -> Response {
+    asset("text/css; charset=utf-8", ADMIN_STYLESHEET.into())
 }
 
 pub(super) fn stylesheet(role: WireRole) -> Response {

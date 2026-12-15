@@ -86,8 +86,16 @@ pub(crate) fn router(listener: Listener) -> Router {
                 get(|| async { phone::library_hero() }),
             );
     }
-    if listener.role == WireRole::Host && listener.debug_state {
-        router = router.route("/debug/state", get(debug_state));
+    if listener.role == WireRole::Host {
+        router = router
+            .route("/admin-preview", get(|| async { phone::admin_preview() }))
+            .route(
+                "/assets/admin-preview.css",
+                get(|| async { phone::admin_stylesheet() }),
+            );
+        if listener.debug_state {
+            router = router.route("/debug/state", get(debug_state));
+        }
     }
     router.with_state(listener)
 }

@@ -67,6 +67,14 @@ cargo build --locked -p karaoke-server
 node crates/karaoke-server/tests/phone-preview.mjs
 ```
 
+## Phase 2 host controls preview
+
+On the host, open `http://127.0.0.1:8788/admin-preview` or select **Preview new controls** from the current host page. The preview uses the same host session as the current controls and links back to them.
+
+1. Select **Open TV display** and join from the TV QR on a phone. Queue several songs from the phone. Check that the host preview shows the same current song, upcoming song and pending queue.
+2. Reorder two pending entries, remove one, and try Pause, Resume, Restart, Skip and Volume. Confirm the phone reflects each change. Find a song through the Library controls and rescan after adding one local file.
+3. On a native setup with downloads enabled, request a download from the guest and cancel it from the host's active jobs. Check that the guest receives the cancellation and playback continues.
+
 ## Automated release checks
 
 `just check` includes the two-guest scenario. It needs local loopback sockets. Run the slower checks with the tools listed in [DEPENDENCIES.md](DEPENDENCIES.md).

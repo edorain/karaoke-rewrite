@@ -98,3 +98,8 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **LIB01** Guests and the host can sort local songs by normalized title A–Z or Z–A. A–Z is the default. Both directions break title ties by exact relative path in ascending order and preserve the displayed title.
 - **LIB02** The folder filter lists the exact library-relative parent folders of catalogued songs. All folders is the default. A selected folder includes its direct songs only. Library root selects songs directly under the configured library root. The folder list comes from the whole catalog, independent of title search and result pagination.
 - **LIB03** Apply title search, folder selection and ordering before paging. Changing any of those controls starts at the first page. If the catalog changes while paging, replace the results from page one. If the selected folder disappears, browse all folders.
+
+## Phase 2 host controls preview
+
+- **HOSTUI01** The loopback host listener serves a desktop preview at `/admin-preview`. The current host page links to it and the preview links back to the current controls. Both link to `/tv`. The guest listener serves neither the preview page nor its stylesheet.
+- **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. The preview uses the same host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
