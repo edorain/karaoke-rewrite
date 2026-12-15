@@ -2,7 +2,7 @@
 
 ## Next development slice
 
-- Phase 2 host library deletion is implemented. Host drag-and-drop reorder remains deferred. The next implementation slice is open.
+- Phase 2 host library deletion is implemented, and host drag-and-drop reorder remains deferred. The vocal-separation benchmark is recorded below. The next implementation slice is open pending audition and a release decision.
 
 - VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
 
@@ -65,6 +65,14 @@
 - VERIFIED. From the built image, a guest requested a public-domain NASA video with creator captions while a local song played. The local song continued. The new MP4 appeared in the catalog, contained extractable subtitle cues and started playback when queued. The library had no staging residue.
 - VERIFIED. `just check` passed on the working tree with 96 tests passed and three skipped. All six JavaScript session tests passed separately.
 - UNVERIFIED. Rebuilding and running the rootful Docker Compose stack requires interactive sudo on this host. The physical guest phone and TV walkthrough, including visible captions and TV audio online and local playback offline, remains open.
+
+## Phase 2 vocal-separation feasibility
+
+- VERIFIED on 2026-12-16. Demucs 4.0.1 with HTDemucs (`955717e8-8726e21a`), CPU PyTorch 2.8.0 and SoundFile 0.13.1 produced three instrumental MP4s outside the catalog. The i5-11400H ran one job at a time with four math threads, niceness 10 and no test-time shifts. The study decoded the primary audio to stereo WAV at 44.1 kHz, separated vocals locally, encoded the accompaniment as 192 kbps AAC, and copied the original video. The upstream Demucs repository is archived. [Demucs upstream](https://github.com/facebookresearch/demucs)
+- VERIFIED. Studio pop took 126 s for 253 s of media, the Mandarin ballad took 135 s for 268 s, and the live jazz recording took 132 s for 268 s. Times include extraction, separation and muxing. Separation used 3.85–3.87 CPU cores on average and peaked at 2.01–2.06 GiB RSS per job. The separate headless mpv session had zero reported frame drops and no non-advancing playback samples taken at 250 ms intervals during any job.
+- VERIFIED. FFmpeg decoded all three full copies, and each reached end of file in headless mpv. The video packet payloads, decode and presentation timestamps, and durations matched the originals. Four audio comparisons per song found zero lag at 8 kHz analysis resolution, and the decoded audio lengths matched. A test MP4 with two embedded Unicode lyric cues preserved the cue text, timing and subtitle packets. The three audition copies and raw measurements are in the local `target/vocal-separation-study/` directory.
+- VERIFIED. The working-tree `just check` passed with 103 tests passed and three skipped.
+- UNVERIFIED. Audible vocal bleed, accompaniment artifacts, external subtitle pairing, inputs with nonzero audio offsets, and playback on the attached TV. The host-only background job remains a candidate if the audition and TV check are satisfactory. This study adds no runtime dependency or application command.
 
 ## Development launch
 
