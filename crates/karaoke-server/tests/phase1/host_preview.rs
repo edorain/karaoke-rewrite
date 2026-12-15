@@ -9,28 +9,39 @@ use tokio::{
 use super::fixture::Fixture;
 
 #[tokio::test]
-async fn host_preview_preserves_controls_on_the_loopback_listener() {
+async fn redesigned_host_controls_are_the_loopback_default() {
     let fixture = Fixture::start().await;
-    let preview = get(fixture.host, "/admin-preview").await;
-    assert!(preview.starts_with("HTTP/1.0 200"), "{preview}");
+    let host = get(fixture.host, "/").await;
+    assert!(host.starts_with("HTTP/1.0 200"), "{host}");
     for control in [
+        r#"class="host-workspace""#,
         r#"href="/tv""#,
-        r#"href="/assets/admin-preview.css""#,
+        r#"href="/assets/host.css""#,
         r#"src="/assets/phone.mjs""#,
         r#"id="current-title""#,
         r#"id="queue""#,
         r#"id="rescan""#,
         r#"id="download-jobs""#,
     ] {
-        assert!(preview.contains(control), "missing {control}");
+        assert!(host.contains(control), "missing {control}");
     }
-    let legacy = get(fixture.host, "/").await;
-    assert!(legacy.contains(r#"href="/admin-preview""#));
-    assert!(legacy.contains(r#"href="/assets/karaoke.css""#));
-    let css = get(fixture.host, "/assets/admin-preview.css").await;
+    assert!(!host.contains("Classic controls"));
+    let bookmark = get(fixture.host, "/admin-preview").await;
+    assert!(bookmark.starts_with("HTTP/1.0 308"), "{bookmark}");
+    assert!(bookmark.contains("\r\nlocation: /\r\n"), "{bookmark}");
+    let css = get(fixture.host, "/assets/host.css").await;
     assert!(css.contains("content-type: text/css"));
+    assert!(css.contains(".host-workspace"));
+    for path in ["/assets/admin-preview.css", "/assets/karaoke.css"] {
+        let retired = get(fixture.host, path).await;
+        assert!(retired.starts_with("HTTP/1.0 404"), "{retired}");
+    }
 
-    for path in ["/admin-preview", "/assets/admin-preview.css"] {
+    for path in [
+        "/admin-preview",
+        "/assets/host.css",
+        "/assets/admin-preview.css",
+    ] {
         let guest = get(fixture.guest, path).await;
         assert!(guest.starts_with("HTTP/1.0 404"), "{guest}");
     }
