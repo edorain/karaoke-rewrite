@@ -220,12 +220,17 @@ exec mpv "$@"
     delete env.KARAOKE_CONFIG;
     const server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
     await until(async () => (await fetch(guestBind + "/health").catch(() => null))?.ok, "server becomes ready");
-    assert.equal((await fetch(guestBind + "/preview")).status, 200, "LAN listener serves the guest preview");
+    const preview = await fetch(guestBind + "/preview");
+    assert.equal(preview.status, 200, "the former preview URL still serves the guest layout");
     const artwork = await fetch(guestBind + "/assets/library-hero.webp");
     assert.equal(artwork.headers.get("content-type"), "image/webp");
     assert((await artwork.arrayBuffer()).byteLength > 0, "artwork is served locally");
     assert.equal((await fetch(hostBind + "/preview")).status, 404, "preview is guest-only");
-    assert.doesNotMatch(await (await fetch(guestBind)).text(), /class="bottom-nav"/);
+    const guest = await fetch(guestBind);
+    assert.equal(guest.status, 200);
+    const guestPage = await guest.text();
+    assert.match(guestPage, /class="bottom-nav"/, "the QR destination serves the redesigned guest page");
+    assert.equal(guestPage, await preview.text(), "the root and preview URL serve the same guest layout");
 
     const open = browser(start("chromium", [
         "--headless", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking",
@@ -233,7 +238,7 @@ exec mpv "$@"
         "--user-data-dir=" + join(workspace, "chromium"), "about:blank",
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }).child);
 
-    const [alex, maya, host] = await Promise.all([open(guestBind + "/preview"), open(guestBind + "/preview"), open(hostBind)]);
+    const [alex, maya, host] = await Promise.all([open(guestBind), open(guestBind + "/preview"), open(hostBind)]);
     for (const client of [alex, maya, host]) await client.wait("document.querySelector('#connection')?.textContent === 'Live'");
     assert.equal(await host.js("document.querySelector('.tv-link').getAttribute('href')"), "/tv");
     assert.equal(await host.js("document.querySelector('#rescan').hidden"), false);
