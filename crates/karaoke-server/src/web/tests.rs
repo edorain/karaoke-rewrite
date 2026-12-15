@@ -150,7 +150,7 @@ async fn library_handler_returns_search_results_from_the_actor() {
     let peer = ConnectInfo("127.0.0.1:44000".parse().expect("valid peer"));
     let query = Query(LibraryQuery {
         q: Some("e\u{301}TO".to_owned()),
-        offset: None,
+        ..LibraryQuery::default()
     });
     let response = super::browse_library(State(listener), peer, headers, query).await;
     assert_eq!(

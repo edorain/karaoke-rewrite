@@ -51,7 +51,7 @@ fn successful_scan_installs_search_index_and_failed_rescan_retains_it() {
     );
     let search = LibraryQuery {
         q: Some("e\u{301}TOI".to_owned()),
-        offset: None,
+        ..LibraryQuery::default()
     };
     let first = session.library_page(&search);
     assert_eq!(first.status, LibraryStatus::Ready, "the scanner is ready");

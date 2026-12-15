@@ -145,7 +145,7 @@ fn successful_download_is_reported_after_catalog_publication_and_restored_on_rec
     );
     let page = session.library_page(&karaoke_protocol::LibraryQuery {
         q: Some("download".to_owned()),
-        offset: None,
+        ..karaoke_protocol::LibraryQuery::default()
     });
     assert_eq!(page.songs.len(), 1, "download is searchable immediately");
 }
