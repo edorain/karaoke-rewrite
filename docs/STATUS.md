@@ -2,7 +2,7 @@
 
 ## Next development slice
 
-- Phase 2 host library deletion is implemented, and host drag-and-drop reorder remains deferred. The vocal-separation benchmark is recorded below. The next implementation slice is open pending audition and a release decision.
+- Phase 2 host library deletion is implemented, and host drag-and-drop reorder remains deferred. The user auditioned the three CUDA vocal-separation copies. The next implementation slice is open pending a release decision.
 
 - VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
 
@@ -78,7 +78,8 @@
 
 - VERIFIED on 2026-12-16. The RTX 3050 Ti Laptop GPU ran the same HTDemucs model and settings on byte-identical inputs with PyTorch 2.8.0 and CUDA 12.6. Studio pop took 20.27 s versus 125.53 s on CPU, the Mandarin ballad 20.33 s versus 135.15 s, and live jazz 20.25 s versus 132.41 s. Total times include extraction, separation and muxing. `nvidia-smi` sampled 893 MiB peak device memory in use and at least 2,899 MiB free. PyTorch reserved 770 MiB at peak. The separate headless mpv session reported zero frame drops and no non-advancing samples during any run.
 - VERIFIED. All three CUDA copies reached end of file in headless mpv. The video packets and timestamps matched the sources, and no audio lag was measured in any of the four windows per song. The embedded subtitle fixture preserved both Unicode cues and their timing. The RMS difference between the CPU and CUDA accompaniment WAVs was 40–54 dB below the CPU signal. Copies and raw measurements are in the local `target/vocal-separation-study/cuda/` directory.
-- UNVERIFIED. Audible equivalence, the attached-TV workload and GPU access from Compose. Recommend optional CUDA acceleration with CPU fallback if the host-only job is approved. `just check` passed with 103 tests passed and three skipped.
+- VERIFIED by the user. The user listened to all three CUDA instrumental copies and found the vocals adequately removed in each.
+- UNVERIFIED. Audible equivalence between the CPU and CUDA copies, the attached-TV workload and GPU access from Compose. Recommend optional CUDA acceleration with CPU fallback if the host-only job is approved. `just check` passed with 103 tests passed and three skipped.
 
 ## Development launch
 
