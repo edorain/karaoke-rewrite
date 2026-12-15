@@ -57,6 +57,17 @@
 .host-stack { display: grid; gap: 14px; min-width: 0; }
 .host-columns .form-card { margin: 0; min-width: 0; }
 .panel-heading { justify-content: space-between; }
+#clear-queue-dialog {
+    max-width: min(24rem, calc(100% - 2rem));
+    padding: 20px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+#clear-queue-dialog::backdrop { background: #0009; }
+.queue-panel .clear-queue-actions { display: flex; justify-content: end; flex-wrap: wrap; margin-top: 16px; }
 .host-workspace #library-status, .host-workspace #queue-empty { padding-block: 0; }
 .host-workspace #load-more { justify-self: start; margin: 0; }
 .host-workspace #songs { grid-template-columns: minmax(0, 1fr); }

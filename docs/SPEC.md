@@ -103,3 +103,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 - **HOSTUI01** The loopback host listener serves a desktop preview at `/admin-preview`. The current host page links to it and the preview links back to the current controls. Both link to `/tv`. The guest listener serves neither the preview page nor its stylesheet.
 - **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. The preview uses the same host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
+
+## Phase 2 confirmed queue clear
+
+- **Q03** Both local host pages offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.

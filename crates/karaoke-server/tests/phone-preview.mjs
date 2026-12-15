@@ -185,6 +185,44 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij1 720p\]/);
 }
 
+async function checkQueueClear(open, guest, classicHost, hostBind) {
+    const preview = await open(hostBind + "/admin-preview");
+    await preview.wait("document.querySelector('#connection')?.textContent === 'Live'");
+    const entryCount = count => `document.querySelectorAll('#queue li').length === ${count}`;
+    for (const host of [classicHost, preview]) {
+        await host.wait(`${entryCount(0)} && document.querySelector('#clear-queue')?.disabled`);
+    }
+    assert.equal(await guest.js("document.querySelector('#clear-queue')"), null);
+
+    await guest.click("#pause");
+    await guest.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Resume'");
+    await add(guest, "First");
+    await classicHost.wait(`${entryCount(1)} && !document.querySelector('#clear-queue').disabled`);
+    await classicHost.click("#clear-queue");
+    await classicHost.wait("document.querySelector('#clear-queue-dialog').open");
+    assert.equal(await classicHost.js("document.activeElement.id"), "cancel-clear-queue");
+    await classicHost.click("#cancel-clear-queue");
+    await classicHost.wait(`${entryCount(1)} && !document.querySelector('#clear-queue-dialog').open`);
+
+    await preview.wait(entryCount(1));
+    await preview.click("#clear-queue");
+    await preview.wait("document.querySelector('#clear-queue-dialog').open");
+    await add(guest, "Third");
+    await preview.wait(`${entryCount(2)} && !document.querySelector('#clear-queue-dialog').open`);
+    await preview.click("#clear-queue");
+    await preview.wait("document.querySelector('#clear-queue-dialog').open");
+    await preview.click("#confirm-clear-queue");
+    for (const host of [classicHost, preview]) {
+        await host.wait(`${entryCount(0)} && document.querySelector('#clear-queue').disabled`);
+    }
+    await page(guest, "queue");
+    await guest.wait("document.querySelectorAll('#queue-entries li').length === 0 && " +
+        "document.querySelector('#next-title').textContent === 'No songs waiting'");
+    assert.equal(await guest.js("document.querySelector('#current-title').textContent"), "Second");
+    assert.equal(await guest.js("document.querySelector('#pause').getAttribute('aria-label')"), "Resume");
+    console.log("PASS confirmed host queue clear, cancellation, queue changes during confirmation and preserved playback");
+}
+
 let sockets;
 try {
     await mkdir(library);
@@ -314,6 +352,7 @@ exec mpv "$@"
     await alex.wait("document.querySelector('#next-title').textContent === 'Second'");
     await alex.click("#skip");
     await maya.wait("document.querySelector('#current-title').textContent === 'Second' && !document.querySelector('#pause').disabled");
+    await checkQueueClear(open, maya, host, hostBind);
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

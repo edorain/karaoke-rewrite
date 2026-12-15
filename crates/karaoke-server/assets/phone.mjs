@@ -22,6 +22,8 @@ const notice = pick("notice");
 const queueRows = pick("queue-entries") ?? pick("queue");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
+const clearQueue = pick("clear-queue");
+const clearQueueDialog = pick("clear-queue-dialog");
 const search = pick("search");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
@@ -57,6 +59,7 @@ const downloadMessages = {
 let live = false;
 let view = null;
 let member = null;
+let revision = null;
 let nextOffset = null;
 let libraryRevision = null;
 let searchTimer = null;
@@ -74,14 +77,14 @@ function showNotice(message) {
     notice.hidden = !message;
 }
 
-function dispatch(intent) {
+function dispatch(intent, expectedRevision = null) {
     const command = intent.type === "request_download" ? {
         ...intent,
         type: "request_download_with_options",
         quality: downloadQuality.value,
         captions: downloadCaptions.checked,
     } : intent;
-    if (session.command(command)) showNotice("");
+    if (session.command(command, expectedRevision)) showNotice("");
 }
 
 function singerName(id) {
@@ -106,6 +109,11 @@ function syncControls() {
         rescan.hidden = member?.role !== "host";
         rescan.disabled = !live;
     }
+    if (clearQueue) {
+        clearQueue.hidden = member?.role !== "host";
+        clearQueue.disabled = clearQueue.hidden || !live || !view?.pending.length;
+        if (clearQueue.disabled && clearQueueDialog.open) clearQueueDialog.close();
+    }
     search.disabled = !live;
     librarySort.disabled = !live;
     libraryFolder.disabled = !live;
@@ -125,6 +133,11 @@ function render(model, identity) {
     const previousMember = member;
     view = model.state;
     member = identity;
+    revision = model.revision;
+    if (clearQueueDialog?.open && previous?.pending !== view.pending) {
+        clearQueueDialog.close();
+        showNotice("The queue changed. Review it before clearing.");
+    }
     const current = view.playback.entry;
     const next = view.pending[0];
     write(currentTitle, current?.title ?? "Pick a song to get started");
@@ -425,6 +438,12 @@ pause.addEventListener("click", () => dispatch({ type: view.playback.type === "p
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
 skip.addEventListener("click", () => dispatch({ type: "skip" }));
 rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
+clearQueue?.addEventListener("click", () => clearQueueDialog.showModal());
+pick("confirm-clear-queue")?.addEventListener("click", () => {
+    if (!clearQueueDialog.open || clearQueue.disabled) return;
+    clearQueueDialog.close();
+    dispatch({ type: "clear_queue" }, revision);
+});
 volume.addEventListener("input", () => write(volumeValue, `${volume.value}%`));
 volume.addEventListener("change", () => dispatch({ type: "set_volume", percent: Number(volume.value) }));
 window.addEventListener("online", () => session.resync());

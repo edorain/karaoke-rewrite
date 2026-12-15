@@ -118,9 +118,20 @@
                 </div>
                 <div class="host-stack">
                     <section id="pending-queue" class="form-card queue-panel" aria-labelledby="queue-heading">
-                        <h2 id="queue-heading">Queue <span id="queue-count" class="secondary"></span></h2>
+                        <div class="panel-heading">
+                            <h2 id="queue-heading">Queue <span id="queue-count" class="secondary"></span></h2>
+                            <button id="clear-queue" type="button" aria-haspopup="dialog" hidden disabled>Clear queue</button>
+                        </div>
                         <p id="queue-empty" class="status">Waiting for the queue</p>
                         <ol id="queue" class="rows" aria-label="Pending requests"></ol>
+                        <dialog id="clear-queue-dialog" aria-labelledby="clear-queue-title" aria-describedby="clear-queue-description">
+                            <h2 id="clear-queue-title">Clear pending songs?</h2>
+                            <p id="clear-queue-description">The current song stays in the player.</p>
+                            <form method="dialog" class="clear-queue-actions">
+                                <button id="cancel-clear-queue" type="submit" autofocus>Cancel</button>
+                                <button id="confirm-clear-queue" type="button">Clear queue</button>
+                            </form>
+                        </dialog>
                     </section>
 
                     <section class="form-card" aria-labelledby="singer-heading">

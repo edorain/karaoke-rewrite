@@ -32,6 +32,18 @@ h1, h2, p { margin: 0; }
     gap: 12px;
 }
 
+#clear-queue-dialog {
+    max-width: min(24rem, calc(100% - 2rem));
+    padding: 20px;
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    background: var(--panel);
+    color: var(--text);
+}
+
+#clear-queue-dialog::backdrop { background: #0009; }
+.clear-queue-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
 .masthead { padding-block: 20px; }
 .masthead h1 {
     font-size: clamp(1.45rem, 5vw, 2rem);

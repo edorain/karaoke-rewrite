@@ -37,6 +37,11 @@
 - The [host controls preview](SPEC.md#phase-2-host-controls-preview) is served at `/admin-preview` on the loopback host listener. It uses the guest visual style and shared session client, with Library, Queue and playback visible together on desktop. The existing host root stays available during review.
 - VERIFIED on 2026-12-15. The new HTTP scenario checks the host preview, bundled stylesheet, TV link and guest listener isolation. Chromium checked desktop and narrow layouts, the TV link, queue reorder and removal, pause, skip, volume, rescan, download cancellation and the guest's cancellation status. `just check` passed with 86 tests passed and three skipped. The Compose rebuild and attached-TV use of this preview remain UNVERIFIED. See the [host walkthrough](manual-checks.md#phase-2-host-controls-preview).
 
+## Phase 2 queue management
+
+- VERIFIED on 2026-12-15. Both local host pages expose [confirmed queue clear](SPEC.md#phase-2-confirmed-queue-clear). The Chromium regression covers cancellation, a guest adding a song while confirmation is open, guest visibility, and clearing pending songs while the current track stays paused in headless mpv. All six session JavaScript tests passed. `just check` on the current working tree passed with 86 tests passed and three skipped.
+- Next Phase 2 slices are host drag reorder and library rename and delete. The physical walkthrough and a Compose rebuild for confirmed clear remain UNVERIFIED.
+
 ## Development launch
 
 Run `KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server`. Open `http://127.0.0.1:8787/` for the guest page, `http://127.0.0.1:8788/` for local host controls, or `http://127.0.0.1:8788/tv` on the attached TV. Both listeners also expose `/health`, `/ws` and `/library`. Omitting the library root leaves the catalog empty.
