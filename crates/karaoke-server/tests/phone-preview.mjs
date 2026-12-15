@@ -322,5 +322,5 @@ exec mpv "$@"
 } finally {
     sockets?.forEach(socket => socket.close());
     for (const stop of stopped.reverse()) await stop();
-    await rm(workspace, { force: true, recursive: true });
+    await rm(workspace, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
 }
