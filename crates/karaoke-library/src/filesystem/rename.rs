@@ -8,7 +8,7 @@ use camino::Utf8Path;
 use karaoke_core::SongId;
 use rustix::fs::{self, AtFlags, Dir, RenameFlags};
 
-use super::{DIRECTORY_FLAGS, FileMediaStore, is_mp4, open_beneath, open_media};
+use super::{FileMediaStore, is_mp4, open_media};
 
 /// A validated rename within one library directory, preserving the media extension.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -79,29 +79,31 @@ impl FileMediaStore {
         ) else {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
         };
-        let root = self.open_root()?;
-        let directory = if parent.as_str().is_empty() {
-            root
-        } else {
-            open_beneath(root.as_fd(), parent, DIRECTORY_FLAGS)?
-        };
+        let directory = self.open_parent(parent)?;
         let directory = directory.as_fd();
         open_media(directory, Utf8Path::new(source))?;
         if source == destination {
             return Ok(());
         }
         check_vacant(directory, destination)?;
-        let mut moves = companions(directory, stem, rename.title())?;
+        let mut moves = Vec::new();
+        for name in companions(directory, stem, Some(rename.title()))? {
+            let suffix = subtitle_suffix(&name, stem)
+                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+            let target = format!("{}{suffix}", rename.title());
+            check_vacant(directory, &target)?;
+            moves.push((name, target));
+        }
         moves.push((source.to_owned(), destination.to_owned()));
         move_files(directory, &moves)
     }
 }
 
-fn companions(
+pub(super) fn companions(
     directory: BorrowedFd<'_>,
     old: &str,
-    new: &str,
-) -> io::Result<Vec<(String, String)>> {
+    new: Option<&str>,
+) -> io::Result<Vec<String>> {
     let mut videos = BTreeMap::<String, usize>::new();
     let mut subtitles = Vec::new();
     for entry in Dir::read_from(directory)? {
@@ -114,36 +116,35 @@ fn companions(
             let count = videos.entry(stem.to_owned()).or_default();
             *count = count.saturating_add(1);
         }
-        if subtitle_suffix(name, old).is_some() || subtitle_suffix(name, new).is_some() {
+        if subtitle_suffix(name, old).is_some()
+            || new.is_some_and(|stem| subtitle_suffix(name, stem).is_some())
+        {
             subtitles.push(name.to_owned());
         }
     }
 
-    let mut moves = Vec::new();
     subtitles.sort_unstable();
-    for name in subtitles {
-        let Some(suffix) = subtitle_suffix(&name, old) else {
+    for name in &subtitles {
+        let Some(suffix) = subtitle_suffix(name, old) else {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         };
         let shared = videos.get(old).is_some_and(|count| *count > 1);
-        let other_stem = Utf8Path::new(&name)
+        let other_stem = Utf8Path::new(name)
             .file_stem()
             .is_some_and(|stem| stem != old && videos.contains_key(stem));
         if shared || other_stem {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         }
-        let target = format!("{new}{suffix}");
-        if Utf8Path::new(&target)
-            .file_stem()
-            .is_some_and(|stem| videos.contains_key(stem))
-        {
+        if new.is_some_and(|stem| {
+            Utf8Path::new(&format!("{stem}{suffix}"))
+                .file_stem()
+                .is_some_and(|stem| videos.contains_key(stem))
+        }) {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         }
-        open_media(directory, Utf8Path::new(&name))?;
-        check_vacant(directory, &target)?;
-        moves.push((name, target));
+        open_media(directory, Utf8Path::new(name))?;
     }
-    Ok(moves)
+    Ok(subtitles)
 }
 
 fn subtitle_suffix<'a>(name: &'a str, stem: &str) -> Option<&'a str> {
@@ -177,15 +178,23 @@ fn check_vacant(directory: BorrowedFd<'_>, name: &str) -> io::Result<()> {
 }
 
 fn move_files(directory: BorrowedFd<'_>, moves: &[(String, String)]) -> io::Result<()> {
-    let rename = |from: &str, to: &str| {
-        fs::renameat_with(directory, from, directory, to, RenameFlags::NOREPLACE)
-    };
+    move_between(directory, directory, moves)
+}
+
+pub(super) fn move_between(
+    source: BorrowedFd<'_>,
+    destination: BorrowedFd<'_>,
+    moves: &[(String, String)],
+) -> io::Result<()> {
     let mut completed = Vec::new();
     for (from, to) in moves {
-        if let Err(error) = rename(from, to) {
+        if let Err(error) = fs::renameat_with(source, from, destination, to, RenameFlags::NOREPLACE)
+        {
             let mut rollback = Ok(());
             for (from, to) in completed.into_iter().rev() {
-                if let Err(rollback_error) = rename(to, from) {
+                if let Err(rollback_error) =
+                    fs::renameat_with(destination, to, source, from, RenameFlags::NOREPLACE)
+                {
                     rollback = Err(io::Error::other(format!(
                         "rename failed ({error}); could not restore a moved file ({rollback_error})"
                     )));

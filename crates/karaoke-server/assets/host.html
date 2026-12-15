@@ -87,6 +87,14 @@
                                 </div>
                             </form>
                         </dialog>
+                        <dialog id="delete-song-dialog" aria-labelledby="delete-song-heading" aria-describedby="delete-song-description">
+                            <h2 id="delete-song-heading">Delete song?</h2>
+                            <p id="delete-song-description">Permanently delete <strong id="delete-song-target"></strong> and its matching subtitle files.</p>
+                            <form method="dialog" class="rename-song-actions">
+                                <button id="cancel-delete-song" autofocus>Cancel</button>
+                                <button id="confirm-delete-song" type="button">Delete song</button>
+                            </form>
+                        </dialog>
                     </section>
 
                     <section id="youtube" class="form-card youtube-panel" aria-labelledby="youtube-heading">

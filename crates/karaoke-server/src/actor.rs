@@ -21,16 +21,16 @@ use tracing::{debug, warn};
 use crate::{download_worker::DownloadTask, library_worker::Scanned, player_worker::Desired};
 
 mod downloads;
+mod edits;
 mod library;
 mod mailbox;
 #[cfg(test)]
 mod player_tests;
 mod recent;
-mod renames;
 use downloads::Downloads;
+use edits::{Edits, Renames};
 use library::Library;
 use recent::Recent;
-use renames::Renames;
 
 pub(crate) const MAILBOX_CAPACITY: usize = 256;
 pub(crate) const OUTBOUND_CAPACITY: usize = 64;
@@ -66,6 +66,7 @@ pub(crate) enum Message {
     LibraryScanned(io::Result<Scanned>),
     LibraryScannedAt(u64, io::Result<Scanned>),
     RenameFinished(io::Result<()>),
+    DeleteFinished(io::Result<()>),
     PlayerObserved(PlaybackObservation),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     BrowseLibrary {
@@ -101,6 +102,7 @@ pub(crate) struct Session {
     recent: Recent,
     library: Library,
     renames: Renames,
+    edits: Edits,
     downloads: Downloads,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
@@ -123,6 +125,7 @@ impl Session {
             recent: Recent::default(),
             library: Library::default(),
             renames: Renames::default(),
+            edits: Edits::default(),
             downloads: Downloads::default(),
             player: None,
             last_connection: 0,
@@ -261,7 +264,7 @@ impl Session {
     }
 
     pub(crate) fn disconnect(&mut self, id: ConnectionId) {
-        self.renames.disconnect(id);
+        self.edits.disconnect(id);
         if let Some(connection) = self.connections.remove(&id) {
             connection.cancelled.cancel();
             debug!(
@@ -280,7 +283,7 @@ impl Session {
         let command_id = request.command_id;
         let outcome = if let Some(outcome) = self.cached(singer, role, &request) {
             outcome
-        } else if let Some(retry) = self.renames.retry(singer, role, id, &request) {
+        } else if let Some(retry) = self.edits.retry(singer, role, id, &request) {
             match retry {
                 Ok(()) => return,
                 Err(reason) => Outcome::Rejected(reason),
@@ -385,22 +388,14 @@ impl Session {
         {
             return Some(Outcome::Rejected(WireRejection::Stale));
         }
-        if let Intent::RenameSong { song_id, title } = &request.command {
-            let Some(rename) = SongId::new(song_id.clone())
-                .and_then(|source| karaoke_library::SongRename::new(source, title.clone()))
-            else {
-                return Some(Outcome::Rejected(WireRejection::InvalidCommand));
-            };
-            if let Err(reason) =
-                self.state
-                    .check_song_rename(role.into(), rename.source(), rename.destination())
-            {
-                return Some(Outcome::Rejected(reason.into()));
-            }
-            return match self.start_rename(id, singer, request, rename) {
-                Ok(()) => None,
-                Err(reason) => Some(Outcome::Rejected(reason)),
-            };
+        if matches!(
+            request.command,
+            Intent::RenameSong { .. } | Intent::DeleteSong { .. }
+        ) {
+            return self
+                .start_edit(id, singer, role, request)
+                .err()
+                .map(Outcome::Rejected);
         }
         Some(self.apply_intent(singer, role, &request.command))
     }
@@ -414,7 +409,7 @@ impl Session {
             Err(reason) => return Outcome::Rejected(reason),
         };
         if let Command::AddToQueue(song) = &command
-            && self.renames.reserves(song)
+            && self.edits.reserves(song)
         {
             return Outcome::Rejected(WireRejection::Busy);
         }
@@ -472,7 +467,7 @@ impl Session {
                 return true;
             }
             connection.cancelled.cancel();
-            self.renames.disconnect(*id);
+            self.edits.disconnect(*id);
             debug!(
                 client_id = connection.singer.get(),
                 connection_id = id.0,
@@ -531,6 +526,7 @@ pub(crate) async fn run_with_library(
             volume,
             download: None,
             rename: None,
+            delete: None,
         },
     )
     .await;
@@ -547,6 +543,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) volume: Volume,
     pub(crate) download: Option<DownloadChannels>,
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
+    pub(crate) delete: Option<mpsc::Sender<SongId>>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -564,6 +561,9 @@ pub(crate) async fn run_with_workers(
     }
     if let Some(rename) = workers.rename {
         session.renames.configure(rename);
+    }
+    if let Some(delete) = workers.delete {
+        session.configure_deletes(delete);
     }
     mailbox::drive(&mut receiver, &shutdown, session).await;
 }

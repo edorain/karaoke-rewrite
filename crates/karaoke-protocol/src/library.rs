@@ -105,6 +105,23 @@ mod tests {
     use crate::{ClientMessage, DecodeError, Intent, decode_client, encode_client};
 
     #[test]
+    fn library_delete_is_a_strict_host_intent() {
+        let json = r#"{"type":"command","protocol_version":1,"command_id":2,"expected_revision":7,"command":{"type":"delete_song","song_id":"Album/Old.MP4"}}"#;
+        let frame = decode_client(json).expect("delete command");
+        assert!(
+            matches!(&frame, ClientMessage::Command { command: intent @ Intent::DeleteSong { .. }, .. } if intent.requires_host())
+        );
+        insta::assert_snapshot!(encode_client(&frame).expect("encode delete"), @r#"{"type":"command","protocol_version":1,"command_id":2,"expected_revision":7,"command":{"type":"delete_song","song_id":"Album/Old.MP4"}}"#);
+        let extra = json.replace("\"song_id\":", "\"confirmed\":true,\"song_id\":");
+        assert_eq!(
+            decode_client(&extra),
+            Err(DecodeError::Invalid {
+                command_id: Some(2)
+            })
+        );
+    }
+
+    #[test]
     fn library_rename_is_a_strict_host_intent() {
         let json = r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"rename_song","song_id":"Album/Old.MP4","title":"新しい曲"}}"#;
         let frame = decode_client(json).expect("rename command");

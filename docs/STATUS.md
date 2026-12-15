@@ -2,7 +2,7 @@
 
 ## Next development slice
 
-- Implement host library deletion. Reuse the rename flow's companion ownership and queue protections. Host drag-and-drop reorder remains deferred within Phase 2.
+- Phase 2 host library deletion is implemented. Host drag-and-drop reorder remains deferred. The next implementation slice is open.
 
 - VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
 
@@ -46,12 +46,18 @@
 ## Phase 2 queue management
 
 - VERIFIED on 2026-12-15. Both local host pages expose [confirmed queue clear](SPEC.md#phase-2-confirmed-queue-clear). The Chromium regression covers cancellation, a guest adding a song while confirmation is open, guest visibility, and clearing pending songs while the current track stays paused in headless mpv. All six session JavaScript tests passed. `just check` on the current working tree passed with 86 tests passed and three skipped.
-- Host drag reorder is deferred. Library delete is the next Phase 2 slice. The physical walkthrough and a Compose rebuild for confirmed clear remain UNVERIFIED.
+- Host drag reorder is deferred. The physical walkthrough and a Compose rebuild for confirmed clear remain UNVERIFIED.
 
 ## Phase 2 library rename
 
 - VERIFIED on 2026-12-15. [Host library rename](SPEC.md#phase-2-library-rename) moves an MP4 and matching subtitles within the same folder, blocks edits to current and pending songs, and publishes the new ID to all clients. Tests cover host permissions, in-flight retries and queue races, Unicode paths, subtitle matching, collisions, symlink containment, and rollback after a later move fails. Chromium verified both host pages and guest refresh and queueing during paused playback.
 - VERIFIED. `just check` passed on the working tree with 93 tests passed and three skipped. All six JavaScript session tests passed. `docker compose config` resolves `/songs` as writable and the container root and desktop sockets as read-only. A refreshed running Compose deployment remains UNVERIFIED.
+
+## Phase 2 library deletion
+
+- VERIFIED. [Host library deletion](SPEC.md#phase-2-library-deletion) requires confirmation, protects current and pending songs, removes owned subtitles, and publishes the catalog change to connected clients. Tests cover host permissions, strict protocol decoding, competing edits, retries, queue races, ambiguous companion ownership, symlink rejection, and rollback after a failed move.
+- VERIFIED. Chromium exercised cancellation, current and pending song rejections, and successful deletion of an unused MP4 and its subtitles. The guest catalog refreshed while the paused track and pending queue were preserved. The working-tree `just check` passed with 103 tests passed and three skipped. All six JavaScript session tests passed.
+- UNVERIFIED. A running Compose deployment and physical devices. An interrupted process or failed purge can leave files in the staging directory.
 
 ## Phase 2 Compose downloader packaging
 

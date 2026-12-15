@@ -134,6 +134,7 @@ impl Session {
             | Intent::ClearQueue
             | Intent::RescanLibrary
             | Intent::RenameSong { .. }
+            | Intent::DeleteSong { .. }
             | Intent::RenameSelf { .. }
             | Intent::Skip
             | Intent::Restart
@@ -198,7 +199,7 @@ impl Session {
                 true
             } else {
                 connection.cancelled.cancel();
-                self.renames.disconnect(*id);
+                self.edits.disconnect(*id);
                 false
             }
         });

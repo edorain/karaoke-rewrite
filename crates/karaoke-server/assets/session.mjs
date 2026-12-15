@@ -110,6 +110,7 @@ const rejectionText = {
     library_unavailable: "The library is unavailable.",
     song_in_use: "This song is playing or queued. Try again once the requests have cleared.",
     library_name_conflict: "A video or subtitle name is already in use.",
+    library_delete_failed: "Could not delete the song. Check subtitle ownership and library write permissions.",
     library_rename_failed: "Could not rename the song. Check the library files and write permissions.",
     internal: "The server could not complete the request.",
 };

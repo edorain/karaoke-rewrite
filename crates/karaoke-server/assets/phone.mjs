@@ -28,6 +28,8 @@ const search = pick("search");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
 const songs = pick("songs");
+const deleteSongDialog = pick("delete-song-dialog");
+const deleteSongTarget = pick("delete-song-target");
 const renameSongDialog = pick("rename-song-dialog");
 const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
@@ -127,6 +129,7 @@ function syncControls() {
     }
     if (!live) {
         if (renameSongDialog?.open) renameSongDialog.close();
+        if (deleteSongDialog?.open) deleteSongDialog.close();
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
     }
 }
@@ -245,7 +248,9 @@ function renderLibrary(page, offset) {
         const actions = [
             button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
         ];
-        if (renameSongDialog && member?.role === "host") actions.unshift(renameButton(song));
+        if (renameSongDialog && member?.role === "host") {
+            actions.unshift(renameButton(song), deleteButton(song));
+        }
         return row(song.title, "", actions);
     });
     if (offset === 0) songs.replaceChildren(...entries);
@@ -273,6 +278,21 @@ function renameButton(song) {
         renameSongDialog.dataset.songId = song.song_id;
         renameSongDialog.showModal();
         renameSongTitle.select();
+    });
+    return control;
+}
+
+function deleteButton(song) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.disabled = !live;
+    control.textContent = "Delete";
+    control.setAttribute("aria-label", `Delete ${song.title}`);
+    control.setAttribute("aria-haspopup", "dialog");
+    control.addEventListener("click", () => {
+        deleteSongDialog.dataset.songId = song.song_id;
+        write(deleteSongTarget, song.song_id);
+        deleteSongDialog.showModal();
     });
     return control;
 }
@@ -393,7 +413,13 @@ const session = createSessionClient({
         syncControls();
     },
     onNotice: showNotice,
-    onCatalog: () => browse(),
+    onCatalog() {
+        if (deleteSongDialog?.open) {
+            deleteSongDialog.close();
+            showNotice("The library changed. Review the song before deleting.");
+        }
+        return browse();
+    },
     onDownload(frame) {
         switch (frame.type) {
             case "downloads_available":
@@ -459,6 +485,11 @@ downloadForm.addEventListener("submit", event => {
 });
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
+pick("confirm-delete-song")?.addEventListener("click", () => {
+    if (!live || !deleteSongDialog.open || member?.role !== "host") return;
+    deleteSongDialog.close();
+    dispatch({ type: "delete_song", song_id: deleteSongDialog.dataset.songId }, revision);
+});
 pick("cancel-rename-song")?.addEventListener("click", () => renameSongDialog.close());
 pick("rename-song-form")?.addEventListener("submit", event => {
     event.preventDefault();

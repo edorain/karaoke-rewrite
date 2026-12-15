@@ -54,6 +54,8 @@ pub enum WireRejection {
     LibraryNameConflict,
     /// The library file could not be renamed.
     LibraryRenameFailed,
+    /// The library worker could not delete the song.
+    LibraryDeleteFailed,
     /// The download adapter is unavailable.
     DownloadUnavailable,
     /// This client already has a different outstanding download request.

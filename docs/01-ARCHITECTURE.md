@@ -59,6 +59,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | ClearQueue | yes | no |
 | RescanLibrary | yes | no |
 | RenameSong (Phase 2) | yes | no |
+| DeleteSong (Phase 2) | yes | no |
 | RequestDownload (Phase 2) | yes | yes |
 | CancelDownload (Phase 2) | yes | no |
 | System/admin | yes | no |
@@ -111,7 +112,7 @@ trait Player { load, play, pause, resume, seek, set_volume, stop }
 
 ## 10. Library
 - `MediaStore` trait over the filesystem. Scanning runs off the actor (`spawn_blocking` or a dedicated task) and reports `LibraryUpdated`.
-- The library worker serializes scans and renames. The actor reserves the source and destination against queue additions until the worker reports completion, then publishes a successful rename before acknowledging the command.
+- The library worker serializes scans, renames and deletes. The actor reserves the affected song IDs against queue additions until the worker reports completion, then publishes a successful edit before acknowledging the command.
 - Stable `SongId` derived by an ADR-approved scheme (D6).
 - Text: preserve original titles. Normalize (Unicode NFC, case-fold) only for search keys.
 - Non-UTF-8 paths are rejected with a visible warning in the scan report. Use `camino`.

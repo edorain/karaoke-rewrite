@@ -327,13 +327,32 @@ impl State {
         source: &SongId,
         destination: &SongId,
     ) -> Result<(), Rejection> {
+        self.check_library_edit(role, source, Some(destination))
+    }
+
+    /// Checks whether the host may delete a catalogued song.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a guest, an unknown song, or a song that is current or pending.
+    pub fn check_song_delete(&self, role: Role, song: &SongId) -> Result<(), Rejection> {
+        self.check_library_edit(role, song, None)
+    }
+
+    fn check_library_edit(
+        &self,
+        role: Role,
+        source: &SongId,
+        destination: Option<&SongId>,
+    ) -> Result<(), Rejection> {
         if role != Role::Host {
             return Err(Rejection::Forbidden);
         }
         if !self.catalog.contains_key(source) {
             return Err(Rejection::UnknownSong);
         }
-        let affected = |entry: &QueueEntry| &entry.song == source || &entry.song == destination;
+        let affected =
+            |entry: &QueueEntry| &entry.song == source || Some(&entry.song) == destination;
         if self
             .current()
             .is_some_and(|current| affected(&current.entry))

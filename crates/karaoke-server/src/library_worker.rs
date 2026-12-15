@@ -1,7 +1,8 @@
-//! Blocking local library scan and rename worker.
+//! Blocking local library scan and edit worker.
 
 use std::io;
 
+use karaoke_core::SongId;
 use karaoke_library::{Catalog, FileMediaStore, ScanReport, ScanWarning, SongRename};
 use tokio::{
     runtime::Handle,
@@ -44,12 +45,14 @@ pub(crate) fn run(
 pub(crate) struct Requests {
     pub(crate) scans: mpsc::Receiver<()>,
     pub(crate) renames: mpsc::Receiver<SongRename>,
+    pub(crate) deletes: mpsc::Receiver<SongId>,
     pub(crate) runtime: Handle,
 }
 
 enum Work {
     Scan,
     Rename(SongRename),
+    Delete(SongId),
 }
 
 pub(crate) fn run_versioned(
@@ -61,11 +64,12 @@ pub(crate) fn run_versioned(
 ) {
     work_loop(store, actor, shutdown, Some(generation), || {
         requests.runtime.block_on(async {
-            // Both receivers and the shutdown token are cancel safe.
+            // Channel receives and cancellation are cancel safe.
             tokio::select! {
                 () = shutdown.cancelled() => None,
                 scan = requests.scans.recv() => scan.map(|()| Work::Scan),
                 rename = requests.renames.recv() => rename.map(Work::Rename),
+                delete = requests.deletes.recv() => delete.map(Work::Delete),
             }
         })
     });
@@ -85,6 +89,23 @@ fn work_loop(
         match work {
             Work::Scan => {
                 if !send_scan(store, actor, shutdown, generation) {
+                    break;
+                }
+            }
+            Work::Delete(song) => {
+                let result = store.delete_song(&song).map(|cleanup| {
+                    if let Some(error) = cleanup {
+                        warn!(song_id = song.as_str(), %error, "library deletion cleanup failed");
+                    }
+                });
+                let refresh = result
+                    .as_ref()
+                    .is_err_and(|error| error.kind() == io::ErrorKind::Other);
+                if actor
+                    .blocking_send(Message::DeleteFinished(result))
+                    .is_err()
+                    || (refresh && !send_scan(store, actor, shutdown, generation))
+                {
                     break;
                 }
             }

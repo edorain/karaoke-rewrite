@@ -325,3 +325,5 @@ fn rename_rejects_the_current_load_and_a_pending_song() {
         assert!(jobs.try_recv().is_err());
     }
 }
+
+mod delete;

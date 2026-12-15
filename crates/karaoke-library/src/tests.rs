@@ -349,3 +349,5 @@ fn a_removed_queued_source_can_report_an_error_and_advance() {
         "the next file is selected"
     );
 }
+
+mod delete;

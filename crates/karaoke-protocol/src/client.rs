@@ -87,6 +87,11 @@ pub enum Intent {
         /// The new filename stem, without its MP4 extension.
         title: String,
     },
+    /// Deletes a library song with host authority.
+    DeleteSong {
+        /// The exact current song ID.
+        song_id: String,
+    },
     /// Request a background download of a single video.
     RequestDownload {
         /// The pasted `YouTube` URL.
@@ -136,6 +141,7 @@ impl Intent {
             | Self::ClearQueue
             | Self::RescanLibrary
             | Self::RenameSong { .. }
+            | Self::DeleteSong { .. }
             | Self::CancelDownload { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
@@ -166,6 +172,7 @@ impl Intent {
             | Self::RemoveAnyEntry { .. }
             | Self::Reorder { .. }
             | Self::RenameSong { .. }
+            | Self::DeleteSong { .. }
             | Self::RenameSelf { .. }
             | Self::SetVolume { .. } => false,
         }
@@ -192,6 +199,7 @@ impl TryFrom<Intent> for Command {
             Intent::RequestDownload { .. }
             | Intent::RequestDownloadWithOptions { .. }
             | Intent::RenameSong { .. }
+            | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::RenameSelf { name } => {
                 if name.trim().is_empty()

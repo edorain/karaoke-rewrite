@@ -251,6 +251,47 @@ async function checkLibraryRename(guest, host) {
     console.log("PASS host library rename, active and collision rejections, subtitle rename and guest catalog refresh");
 }
 
+async function checkLibraryDelete(guest, host) {
+    await page(guest, "library");
+    assert.equal(await guest.js("document.querySelector('#delete-song-dialog, #songs button[aria-label^=Delete]')"), null);
+    await guest.fill("#search", "");
+    await copyFile(join(library, "First.mp4"), join(library, "Delete me.mp4"));
+    await writeFile(join(library, "Delete me.en.srt"), "captions");
+    await host.click("#rescan");
+    await guest.wait(`document.querySelector('#songs button[aria-label="Add Delete me"]')`);
+    await host.wait(`document.querySelector('#songs button[aria-label="Delete Delete me"]')`);
+    async function openDelete(title) {
+        await host.click(`#songs button[aria-label="Delete ${title}"]`);
+        await host.wait("document.querySelector('#delete-song-dialog').open");
+        assert.equal(await host.js("document.activeElement.id"), "cancel-delete-song");
+    }
+
+    await openDelete("Delete me");
+    assert.equal(await host.js("document.querySelector('#delete-song-target').textContent"), "Delete me.mp4");
+    await host.click("#cancel-delete-song");
+    await host.wait("!document.querySelector('#delete-song-dialog').open");
+    assert.equal(await readFile(join(library, "Delete me.en.srt"), "utf8"), "captions");
+
+    for (const title of ["Second", "新しい歌"]) {
+        await openDelete(title);
+        await host.click("#confirm-delete-song");
+        await host.wait("document.querySelector('#notice').textContent.includes('playing or queued')");
+    }
+
+    await openDelete("Delete me");
+    await host.click("#confirm-delete-song");
+    for (const client of [host, guest]) {
+        await client.wait(`!document.querySelector('#songs button[aria-label="Add Delete me"]') &&
+            document.querySelector('#songs button[aria-label="Add Second"]') &&
+            document.querySelector('#next-title').textContent === '新しい歌' &&
+            document.querySelector('#current-title').textContent === 'Second'`);
+    }
+    const files = await readdir(library);
+    assert(!files.includes("Delete me.mp4") && !files.includes("Delete me.en.srt"));
+    assert(!files.some(name => name.startsWith(".karaoke-delete-")));
+    console.log("PASS host library deletion, confirmation, queued song protection and guest catalog refresh");
+}
+
 let sockets;
 try {
     await mkdir(library);
@@ -386,6 +427,7 @@ exec mpv "$@"
     await maya.wait("document.querySelector('#current-title').textContent === 'Second' && !document.querySelector('#pause').disabled");
     await checkQueueClear(maya, host);
     await checkLibraryRename(maya, host);
+    await checkLibraryDelete(maya, host);
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

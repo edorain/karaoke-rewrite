@@ -15,6 +15,7 @@ use rustix::fs::{self, AtFlags, Dir, DirEntry, FileType, Mode, OFlags, ResolveFl
 
 use crate::{MediaStore, ScanReport, ScanWarning, ScanWarningReason, Song};
 
+mod delete;
 mod rename;
 pub use rename::SongRename;
 
@@ -95,6 +96,15 @@ impl FileMediaStore {
             .warnings
             .sort_unstable_by(|left, right| left.path.cmp(&right.path));
         Ok(scan.report)
+    }
+
+    fn open_parent(&self, parent: &Utf8Path) -> io::Result<OwnedFd> {
+        let root = self.open_root()?;
+        if parent.as_str().is_empty() {
+            Ok(root)
+        } else {
+            open_beneath(root.as_fd(), parent, DIRECTORY_FLAGS)
+        }
     }
 
     fn open_root(&self) -> io::Result<OwnedFd> {

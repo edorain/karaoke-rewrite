@@ -57,7 +57,7 @@
 .host-stack { display: grid; gap: 14px; min-width: 0; }
 .host-columns .form-card { margin: 0; min-width: 0; }
 .panel-heading { justify-content: space-between; }
-:is(#clear-queue-dialog, #rename-song-dialog) {
+:is(#clear-queue-dialog, #rename-song-dialog, #delete-song-dialog) {
     max-width: min(24rem, calc(100% - 2rem));
     padding: 20px;
     border: 0;
@@ -66,7 +66,7 @@
     color: var(--text);
 }
 
-:is(#clear-queue-dialog, #rename-song-dialog)::backdrop { background: #0009; }
+:is(#clear-queue-dialog, #rename-song-dialog, #delete-song-dialog)::backdrop { background: #0009; }
 .queue-panel .clear-queue-actions { display: flex; justify-content: end; flex-wrap: wrap; margin-top: 16px; }
 .rename-song-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; }
 .host-workspace #library-status, .host-workspace #queue-empty { padding-block: 0; }
@@ -92,3 +92,5 @@
     .player-actions { grid-column: 1 / -1; grid-row: auto; }
     .player-card .position { grid-row: 2; }
 }
+
+#delete-song-target { overflow-wrap: anywhere; }

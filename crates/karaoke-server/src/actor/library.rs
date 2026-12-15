@@ -92,18 +92,24 @@ impl Session {
         let Some(title) = id.as_str().strip_suffix(".mp4").map(str::to_owned) else {
             return false;
         };
-        self.publish_library_song(None, Song { id, title })
+        self.publish_library_change(None, Some(Song { id, title }))
     }
 
-    pub(super) fn publish_library_song(&mut self, previous: Option<&SongId>, song: Song) -> bool {
+    pub(super) fn publish_library_change(
+        &mut self,
+        previous: Option<&SongId>,
+        song: Option<Song>,
+    ) -> bool {
         let mut songs: Vec<_> = self
             .library
             .catalog
             .search("")
-            .filter(|entry| Some(&entry.id) != previous && entry.id != song.id)
+            .filter(|entry| {
+                Some(&entry.id) != previous && song.as_ref().is_none_or(|new| entry.id != new.id)
+            })
             .cloned()
             .collect();
-        songs.push(song);
+        songs.extend(song);
         let titles = songs
             .iter()
             .map(|song| (song.id.clone(), song.title.clone()))

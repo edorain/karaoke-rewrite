@@ -173,7 +173,7 @@ fn start_actor(
         let store = FileMediaStore::new(root.into());
         // Both workers independently open paths relative to this configured root.
         let (generation, seen) = watch::channel(0);
-        let (requests, rename) = start_library_worker(workers, shutdown, &tx, &store, seen);
+        let library = start_library_worker(workers, shutdown, &tx, &store, seen);
         let download = downloader.map(|downloader| {
             let (jobs, work) = mpsc::channel(1);
             let download_tx = tx.clone();
@@ -199,11 +199,12 @@ fn start_actor(
                 rx,
                 actor_shutdown,
                 actor::LibraryWorkers {
-                    requests,
+                    requests: library.scans,
                     player: playback,
                     volume,
                     download,
-                    rename: Some(rename),
+                    rename: Some(library.renames),
+                    delete: Some(library.deletes),
                 },
             )
             .await;
@@ -217,18 +218,26 @@ fn start_actor(
     }
 }
 
+struct LibraryChannels {
+    scans: mpsc::Sender<()>,
+    renames: mpsc::Sender<karaoke_library::SongRename>,
+    deletes: mpsc::Sender<karaoke_core::SongId>,
+}
+
 fn start_library_worker(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     actor: &mpsc::Sender<actor::Message>,
     store: &FileMediaStore,
     generation: watch::Receiver<u64>,
-) -> (mpsc::Sender<()>, mpsc::Sender<karaoke_library::SongRename>) {
+) -> LibraryChannels {
     let (requests, scans) = mpsc::channel(1);
     let (rename, renames) = mpsc::channel(1);
+    let (delete, deletes) = mpsc::channel(1);
     let work = library_worker::Requests {
         scans,
         renames,
+        deletes,
         runtime: tokio::runtime::Handle::current(),
     };
     let shutdown = shutdown.clone();
@@ -238,7 +247,11 @@ fn start_library_worker(
         library_worker::run_versioned(&store, work, &actor, &shutdown, &generation);
         Ok(())
     });
-    (requests, rename)
+    LibraryChannels {
+        scans: requests,
+        renames: rename,
+        deletes: delete,
+    }
 }
 
 fn worker_result(result: Result<io::Result<()>, tokio::task::JoinError>) -> Result<(), RunError> {

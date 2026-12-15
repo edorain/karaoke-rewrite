@@ -21,6 +21,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Skip, pause, resume, restart, volume | Allow | Allow |
 | Reorder, remove any pending entry, rescan | Allow | Deny |
 | Rename a library song (Phase 2) | Allow | Deny |
+| Delete a library song (Phase 2) | Allow | Deny |
 | Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
 
 ## Queue and playback
@@ -116,3 +117,9 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **LIB04** The host can rename a catalogued MP4 from the host controls. The new title is a filename stem of at most 251 UTF-8 bytes, with visible text and no separators or control characters. Preserve the folder, extension spelling and new title spelling. The new path is the new SongId under D6.
 - **LIB05** Reject edits when either the source or destination is current or pending. While the worker checks and moves the files, reject competing renames and queue additions targeting either ID as Busy. On success, the catalog publishes the new ID and retires the old one before the private command receipt. A repeat of the in-flight command ID waits for the same result.
 - **LIB06** Move same-folder, same-stem `.srt`, `.vtt`, `.ass` and `.ssa` files, including language suffixes such as `.en` and `.zh-Hant`. Preserve the subtitle suffix and extension spelling. Reject ambiguous ownership and occupied paths. Move the video after its companions and restore earlier moves on failure. Keep playback and pending requests intact.
+
+## Phase 2 library deletion
+
+- **LIB07** The host can permanently delete a catalogued MP4 from the host controls. The confirmation names the exact library-relative path and includes its matching subtitles. Cancel leaves the files intact. Close the confirmation on disconnect or catalog change. Submit against the displayed session revision.
+- **LIB08** Apply the LIB05 queue protections to the deleted song. Serialize deletes with scans and renames in the library worker. Reject competing edits and additions targeting the reserved song while deletion is in flight. Publish the removal to all clients before acknowledging the host. A retry with the same command ID receives the same outcome.
+- **LIB09** Use LIB06's subtitle ownership rules and reject ambiguous ownership, symbolic links and non-regular files. Stage the companions and then the video in a private directory on the same filesystem. Restore staged files if a move fails. Once all files are staged, retire the song and purge the staged files. Log any cleanup failure. A failed cleanup can leave files in the staging directory.
