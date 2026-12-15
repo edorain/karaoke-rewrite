@@ -360,10 +360,12 @@ exec mpv "$@"
         for (const screen of ["queue", "youtube", "profile", "library"]) {
             await page(alex, screen);
             assert(await alex.js(`document.documentElement.scrollWidth <= innerWidth &&
-                ['#current-title', '#next-title', '#pause', '#skip', '.bottom-nav'].every(selector => {
+                ['.brand', '#connection', '.bottom-nav'].every(selector => {
                     const rect = document.querySelector(selector).getBoundingClientRect();
                     return rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
                 })`), `${screen} fits a ${width}px viewport`);
+            assert(await alex.js("document.querySelector('.playback').getClientRects().length === 0"),
+                "the idle header has no player");
         }
     }
     await alex.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
@@ -388,6 +390,23 @@ exec mpv "$@"
     await add(maya, "Second");
     await maya.wait("document.querySelector('#next-title').textContent === 'Second'");
     await add(alex, "Third");
+    await alex.fill("#search", "");
+    await alex.wait("document.querySelectorAll('#songs .row').length === 3");
+    await alex.wait("document.querySelector('#next-title').textContent === 'Second'");
+    assert(await alex.js(`{
+        window.scrollTo(0, document.body.scrollHeight);
+        const header = document.querySelector('.masthead');
+        scrollY > 0 && header.getBoundingClientRect().top === 0 &&
+            document.querySelector('.brand').hidden && !document.querySelector('.dock .playback') &&
+            ['#current-title', '#next-title', '#pause', '#skip', '.bottom-nav'].every(selector => {
+                const rect = document.querySelector(selector).getBoundingClientRect();
+                return rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+            });
+    }`), "the player replaces the brand and stays visible while scrolling");
+    await alex.click(".playback a[href='#queue']");
+    await alex.wait(`!document.querySelector('#queue').hidden &&
+        document.querySelector('.bottom-nav [aria-current="page"]').hash === '#queue' &&
+        document.activeElement.id === 'queue-heading' && scrollY === 0`);
     await page(alex, "queue");
     await page(maya, "queue");
     await alex.wait("document.querySelectorAll('#queue-entries li').length === 2");
@@ -399,6 +418,7 @@ exec mpv "$@"
     assert.equal(await alex.js("document.querySelector('#youtube-search-form').hidden"), true);
     assert.equal(await alex.js("document.querySelector('#youtube-availability').hidden"), false);
     await alex.click("#pause");
+    assert.equal(await alex.js("location.hash"), "#youtube", "pausing does not open Queue");
     await maya.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Resume'");
     await page(alex, "profile");
     await alex.click("#skip");
@@ -415,11 +435,13 @@ exec mpv "$@"
     await alex.wait("document.querySelector('#current-title').textContent === 'Third'");
     await alex.click("#skip");
     await maya.wait("document.querySelector('#skip').disabled && document.querySelector('#pause').disabled");
+    await maya.wait("!document.querySelector('.brand').hidden && document.querySelector('.playback').hidden");
 
     await writeFile(blocked, "");
     await add(alex, "First");
     await until(async () => !(await readdir(workspace)).includes("block-load"), "fixture player holds the first load");
     await alex.wait("document.querySelector('#position').textContent === 'Loading' && !document.querySelector('#skip').disabled");
+    assert(await alex.js("!document.querySelector('.playback').hidden"), "the sticky player is available during loading");
     assert.equal(await alex.js("document.querySelector('#pause').disabled"), true);
     await add(alex, "Second");
     await alex.wait("document.querySelector('#next-title').textContent === 'Second'");
@@ -432,7 +454,7 @@ exec mpv "$@"
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);
     assert.deepEqual(remoteRequests, []);
-    console.log("PASS guest preview in Chromium · navigation, dock, two guests, queue ownership, pause, skip, reconnect, offline assets and both download paths");
+    console.log("PASS guest preview in Chromium · sticky player, Queue navigation, dock, two guests, queue ownership, pause, skip, reconnect, offline assets and both download paths");
 } finally {
     sockets?.forEach(socket => socket.close());
     for (const stop of stopped.reverse()) await stop();
