@@ -70,6 +70,22 @@ pub(crate) fn router(listener: Listener) -> Router {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/library", get(browse_library))
         .route("/ws", get(upgrade));
+    if listener.role == WireRole::Guest {
+        router = router
+            .route("/preview", get(|| async { phone::preview() }))
+            .route(
+                "/assets/phone-preview.css",
+                get(|| async { phone::preview_stylesheet() }),
+            )
+            .route(
+                "/assets/phone-preview.mjs",
+                get(|| async { phone::preview_script() }),
+            )
+            .route(
+                "/assets/library-hero.webp",
+                get(|| async { phone::library_hero() }),
+            );
+    }
     if listener.role == WireRole::Host && listener.debug_state {
         router = router.route("/debug/state", get(debug_state));
     }

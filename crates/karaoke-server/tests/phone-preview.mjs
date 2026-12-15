@@ -1,0 +1,321 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const binary = resolve(process.argv[2] ?? "target/debug/karaoke-server");
+const workspace = await mkdtemp(join(tmpdir(), "karaoke-phone-preview-"));
+const library = join(workspace, "library");
+const stopped = [];
+const errors = [];
+const remoteRequests = [];
+const closedSockets = new Set();
+const names = ["First", "Second", "Third"];
+
+function start(command, args, options) {
+    const child = spawn(command, args, options);
+    const done = new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", resolve);
+    });
+    // Report startup failures through the waits below and reap the process on exit.
+    done.catch(() => {});
+    const stop = async () => {
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+        await done;
+    };
+    stopped.push(stop);
+    return { child, stop };
+}
+
+async function reservePort() {
+    const socket = createServer();
+    await new Promise((resolve, reject) => {
+        socket.once("error", reject);
+        socket.listen(0, "127.0.0.1", resolve);
+    });
+    return socket;
+}
+
+async function until(payload, label) {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+        if (await payload()) return;
+        await delay(25);
+    }
+    assert.fail(label);
+}
+
+function browser(chrome) {
+    let buffer = "";
+    let id = 0;
+    const pending = new Map();
+    chrome.stdio[4].setEncoding("utf8");
+    chrome.stdio[4].on("data", chunk => {
+        buffer += chunk;
+        let end;
+        while ((end = buffer.indexOf("\0")) !== -1) {
+            const message = JSON.parse(buffer.slice(0, end));
+            buffer = buffer.slice(end + 1);
+            pending.get(message.id)?.(message);
+            if (message.method === "Runtime.exceptionThrown") errors.push(message.params);
+            if (message.method === "Network.webSocketClosed") closedSockets.add(message.sessionId);
+            if (message.method === "Network.requestWillBeSent" &&
+                !message.params.request.url.startsWith("http://127.0.0.1:")) {
+                remoteRequests.push(message.params.request.url);
+            }
+            if (message.method === "Network.webSocketCreated" &&
+                !message.params.url.startsWith("ws://127.0.0.1:")) {
+                remoteRequests.push(message.params.url);
+            }
+        }
+    });
+
+    function send(method, params = {}, sessionId) {
+        return new Promise((resolve, reject) => {
+            const requestId = ++id;
+            const timer = setTimeout(() => {
+                pending.delete(requestId);
+                reject(Error(`Chromium did not respond to ${method}`));
+            }, 5000);
+            pending.set(requestId, message => {
+                clearTimeout(timer);
+                pending.delete(requestId);
+                if (message.error) reject(Error(JSON.stringify(message.error)));
+                else resolve(message.result);
+            });
+            chrome.stdio[3].write(JSON.stringify({ id: requestId, method, params, sessionId }) + "\0");
+        });
+    }
+
+    return async function open(url) {
+        const { browserContextId } = await send("Target.createBrowserContext");
+        const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+        const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+        const call = (method, params) => send(method, params, sessionId);
+        await call("Runtime.enable");
+        await call("Network.enable");
+        await call("Page.navigate", { url });
+
+        async function js(expression) {
+            const response = await call("Runtime.evaluate", { expression, returnByValue: true });
+            assert.equal(response.exceptionDetails, undefined, JSON.stringify(response.exceptionDetails));
+            return response.result.value;
+        }
+
+        return {
+            call,
+            js,
+            sessionId,
+            wait: (expression, label = expression) => until(async () => {
+                assert.deepEqual(errors, []);
+                return js(expression);
+            }, `${url}: ${label}`),
+            click: selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`),
+            fill: (selector, value) => js(`{
+                const input = document.querySelector(${JSON.stringify(selector)});
+                input.value = ${JSON.stringify(value)};
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }`),
+        };
+    };
+}
+
+async function page(client, screen) {
+    await client.click(`.bottom-nav a[href="#${screen}"]`);
+    await client.wait(`!document.getElementById('${screen}').hidden &&
+        document.querySelector('.bottom-nav [aria-current="page"]').hash === '#${screen}'`);
+}
+
+async function singer(client, name) {
+    await page(client, "profile");
+    await client.fill("#singer-name", name);
+    await client.click("#save-name");
+    await client.wait(`document.querySelector('#profile-name').textContent === '${name}'`);
+}
+
+async function add(client, title) {
+    await page(client, "library");
+    await client.fill("#search", title);
+    const selector = `#songs button[aria-label="Add ${title}"]`;
+    await client.wait(`Boolean(document.querySelector('${selector}'))`);
+    await client.click(selector);
+}
+
+async function checkDownloads(open, guest, env) {
+    const provider = join(workspace, "fixture-yt-dlp");
+    await writeFile(provider, `#!/bin/sh
+case "$2" in
+    --version) echo 2026.12.06; exit 0 ;;
+    --flat-playlist) printf 'abcdefghij0\\tSearch result\\n'; exit 0 ;;
+esac
+while [ "$#" -gt 1 ]; do
+    case "$1" in
+        --output) payload=$2; shift ;;
+        --print-to-file) title=$3; shift 2 ;;
+    esac
+    shift
+done
+cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "$title"
+`, { mode: 0o700 });
+    start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env: { ...env, KARAOKE_YT_DLP_BIN: provider } });
+    await until(async () => (await fetch(guest + "/health").catch(() => null))?.ok, "server with downloader is ready");
+    const client = await open(guest + "/preview#youtube");
+    await client.wait("document.querySelector('#connection')?.textContent === 'Live' && !document.querySelector('#download-form').hidden");
+    assert.equal(await client.js("document.querySelector('#youtube-availability').hidden"), true);
+    await client.fill("#download-quality", "up_to_360p");
+    await client.click("#download-captions");
+    await client.fill("#youtube-query", "Search result");
+    await client.click("#youtube-search-form button");
+    await client.wait("document.querySelector('#youtube-results button')?.textContent === 'Download'");
+    await client.click("#youtube-results button");
+    await client.wait("document.querySelector('#download-status').textContent === 'Download added to the song library.'");
+    await client.fill("#download-quality", "up_to_720p");
+    await client.click("#download-captions");
+    await client.fill("#download-url", "https://youtu.be/abcdefghij1");
+    await client.click("#download-submit");
+    await client.wait("document.querySelector('#download-url').value === '' && !document.querySelector('#download-submit').disabled");
+    await page(client, "library");
+    await client.fill("#search", "Acquired song");
+    await client.wait("document.querySelectorAll('#songs .row').length === 2");
+    assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij0 360p cc\]/);
+    assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij1 720p\]/);
+}
+
+let sockets;
+try {
+    await mkdir(library);
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=size=96x64:rate=10",
+        "-f", "lavfi", "-i", "anullsrc", "-t", "60", "-c:v", "mpeg4", "-c:a", "aac", join(library, "First.mp4")]);
+    await Promise.all(names.slice(1).map(name => copyFile(join(library, "First.mp4"), join(library, name + ".mp4"))));
+    const blocked = join(workspace, "block-load");
+    const player = join(workspace, "fixture-mpv");
+    execFileSync("mkfifo", [join(workspace, "load-gate")]);
+    await writeFile(player, `#!/bin/sh
+if [ -f "$KARAOKE_BROWSER_FIXTURE/block-load" ]; then
+    rm "$KARAOKE_BROWSER_FIXTURE/block-load"
+    exec cat "$KARAOKE_BROWSER_FIXTURE/load-gate"
+fi
+exec mpv "$@"
+`, { mode: 0o700 });
+    sockets = await Promise.all([reservePort(), reservePort()]);
+    const [guestBind, hostBind] = sockets.map(socket => `http://${socket.address().address}:${socket.address().port}`);
+    await Promise.all(sockets.map(socket => new Promise(resolve => socket.close(resolve))));
+    sockets = null;
+    const env = {
+        ...process.env,
+        KARAOKE_GUEST_BIND: new URL(guestBind).host,
+        KARAOKE_HOST_BIND: new URL(hostBind).host,
+        KARAOKE_GUEST_ORIGIN: guestBind,
+        KARAOKE_HOST_ORIGIN: hostBind,
+        KARAOKE_LIBRARY_ROOT: library,
+        KARAOKE_BROWSER_FIXTURE: workspace,
+        KARAOKE_MPV_BIN: player,
+        KARAOKE_MPV_HEADLESS: "true",
+    };
+    delete env.KARAOKE_YT_DLP_BIN;
+    delete env.KARAOKE_CONFIG;
+    const server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
+    await until(async () => (await fetch(guestBind + "/health").catch(() => null))?.ok, "server becomes ready");
+    assert.equal((await fetch(guestBind + "/preview")).status, 200, "LAN listener serves the guest preview");
+    const artwork = await fetch(guestBind + "/assets/library-hero.webp");
+    assert.equal(artwork.headers.get("content-type"), "image/webp");
+    assert((await artwork.arrayBuffer()).byteLength > 0, "artwork is served locally");
+    assert.equal((await fetch(hostBind + "/preview")).status, 404, "preview is guest-only");
+    assert.doesNotMatch(await (await fetch(guestBind)).text(), /class="bottom-nav"/);
+
+    const open = browser(start("chromium", [
+        "--headless", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking",
+        "--remote-debugging-pipe", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        "--user-data-dir=" + join(workspace, "chromium"), "about:blank",
+    ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }).child);
+
+    const [alex, maya, host] = await Promise.all([open(guestBind + "/preview"), open(guestBind + "/preview"), open(hostBind)]);
+    for (const client of [alex, maya, host]) await client.wait("document.querySelector('#connection')?.textContent === 'Live'");
+    assert.equal(await host.js("document.querySelector('.tv-link').getAttribute('href')"), "/tv");
+    assert.equal(await host.js("document.querySelector('#rescan').hidden"), false);
+    assert.equal(await alex.js("document.querySelectorAll('#rescan, .tv-link').length"), 0);
+
+    for (const [width, height] of [[320, 568], [390, 844], [1366, 900]]) {
+        await alex.call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 });
+        for (const screen of ["queue", "youtube", "profile", "library"]) {
+            await page(alex, screen);
+            assert(await alex.js(`document.documentElement.scrollWidth <= innerWidth &&
+                ['#current-title', '#next-title', '#pause', '#skip', '.bottom-nav'].every(selector => {
+                    const rect = document.querySelector(selector).getBoundingClientRect();
+                    return rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+                })`), `${screen} fits a ${width}px viewport`);
+        }
+    }
+    await alex.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+    await alex.wait("document.querySelectorAll('#songs .row').length === 3");
+    assert(await alex.js(`{
+        window.scrollTo(0, document.body.scrollHeight);
+        document.querySelector('#songs .row:last-child').getBoundingClientRect().bottom <=
+            document.querySelector('.dock').getBoundingClientRect().top;
+    }`), "last result clears the dock");
+    await alex.js("document.querySelector('#search').focus()");
+    assert.equal(await alex.js("getComputedStyle(document.querySelector('.searchbox')).outlineStyle"), "solid");
+    await alex.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 360, deviceScaleFactor: 1, mobile: true });
+    assert(await alex.js(`document.activeElement.id === 'search' &&
+        document.querySelector('.dock').getBoundingClientRect().bottom <= innerHeight`),
+    "search keeps focus with a shorter viewport");
+    await alex.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+
+    await singer(alex, "Alex");
+    await singer(maya, "Maya");
+    await add(alex, "First");
+    await alex.wait("!document.querySelector('#pause').disabled");
+    await add(maya, "Second");
+    await maya.wait("document.querySelector('#next-title').textContent === 'Second'");
+    await add(alex, "Third");
+    await page(alex, "queue");
+    await page(maya, "queue");
+    await alex.wait("document.querySelectorAll('#queue-entries li').length === 2");
+    await maya.wait("document.querySelectorAll('#queue-entries li').length === 2");
+    assert.equal(await alex.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Third");
+    assert.equal(await maya.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Second");
+    await host.wait("document.querySelector('#queue button[aria-label=\"Move Second down\"]') !== null");
+    await page(alex, "youtube");
+    assert.equal(await alex.js("document.querySelector('#youtube-search-form').hidden"), true);
+    assert.equal(await alex.js("document.querySelector('#youtube-availability').hidden"), false);
+    await alex.click("#pause");
+    await maya.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Resume'");
+    await page(alex, "profile");
+    await alex.click("#skip");
+    for (const client of [alex, maya]) {
+        await client.wait("document.querySelector('#current-title').textContent === 'Second' && document.querySelector('#next-title').textContent === 'Third'");
+    }
+    await alex.js("window.dispatchEvent(new Event('online'))");
+    await until(() => closedSockets.has(alex.sessionId), "the preview reconnects its WebSocket");
+    await alex.wait("document.querySelector('#connection')?.textContent === 'Live' && document.querySelector('#profile-name').textContent === 'Alex'");
+    assert.equal(await alex.js("document.querySelector('#current-title').textContent"), "Second");
+    assert.equal(await alex.js("document.querySelector('#next-title').textContent"), "Third");
+    await alex.click("#skip");
+    await maya.wait("document.querySelector('#current-title').textContent === 'Third'");
+    await alex.wait("document.querySelector('#current-title').textContent === 'Third'");
+    await alex.click("#skip");
+    await maya.wait("document.querySelector('#skip').disabled && document.querySelector('#pause').disabled");
+
+    await writeFile(blocked, "");
+    await add(alex, "First");
+    await until(async () => !(await readdir(workspace)).includes("block-load"), "fixture player holds the first load");
+    await alex.wait("document.querySelector('#position').textContent === 'Loading' && !document.querySelector('#skip').disabled");
+    assert.equal(await alex.js("document.querySelector('#pause').disabled"), true);
+    await add(alex, "Second");
+    await alex.wait("document.querySelector('#next-title').textContent === 'Second'");
+    await alex.click("#skip");
+    await maya.wait("document.querySelector('#current-title').textContent === 'Second' && !document.querySelector('#pause').disabled");
+    await server.stop();
+    await checkDownloads(open, guestBind, env);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remoteRequests, []);
+    console.log("PASS guest preview in Chromium · navigation, dock, two guests, queue ownership, pause, skip, reconnect, offline assets and both download paths");
+} finally {
+    sockets?.forEach(socket => socket.close());
+    for (const stop of stopped.reverse()) await stop();
+    await rm(workspace, { force: true, recursive: true });
+}

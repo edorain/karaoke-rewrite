@@ -86,3 +86,9 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWQ01** Guests and the host can select Best available, Up to 360p or Up to 720p when requesting a download from a search result or pasted link. Use a single MP4 stream with audio and video and the existing size limit. Older download intents retain Best available with captions off.
 - **DWQ02** When selected, embed available creator captions in the MP4. Exclude auto-generated captions and live chat. A video without creator captions can still be installed.
 - **DWQ03** Requests for the same video with identical settings share one job. Different settings use separate job slots and identifiable library copies. Preserve the existing limits, cancellation, private outcomes and no-overwrite behavior.
+
+## Phase 2 guest phone preview
+
+- **UI01** The guest listener serves the new layout at `/preview` during device verification. The TV join QR continues to open the guest root. Library, Queue, YouTube and Profile share a connection and keep Now Playing, Up Next, Pause or Resume, and Skip visible on every screen. Queue also offers Restart and Volume. Navigation preserves the current screen on reload.
+- **UI02** Render Now Playing, Up Next and the ordered queue from the same server revision. Keep queue ownership, playback availability, singer identity and reconnect behavior from S02, S04, Q01–Q02 and P01. Render elapsed time from the server. Serve all page assets locally.
+- **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Show the requester's outcome in YouTube and apply the quality and caption choices to both download entry points.

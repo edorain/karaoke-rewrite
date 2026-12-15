@@ -8,6 +8,7 @@ const nextTitle = pick("next-title");
 const nextSinger = pick("next-singer");
 const position = pick("position");
 const pause = pick("pause");
+const pauseIcon = pause.querySelector("use");
 const restart = pick("restart");
 const skip = pick("skip");
 const volume = pick("volume");
@@ -16,14 +17,19 @@ const rescan = pick("rescan");
 const nameForm = pick("name-form");
 const nameField = pick("singer-name");
 const saveName = pick("save-name");
+const profileName = pick("profile-name");
 const notice = pick("notice");
-const queueRows = pick("queue");
+const queueRows = pick("queue-entries") ?? pick("queue");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
 const search = pick("search");
 const songs = pick("songs");
 const libraryStatus = pick("library-status");
 const more = pick("load-more");
+const songIcon = pick("song-icon");
+const youtubeAvailability = pick("youtube-availability");
+const youtubeOptions = pick("youtube-options");
+const youtubeAcquisition = pick("youtube-acquisition");
 const youtubeForm = pick("youtube-search-form");
 const youtubeQuery = pick("youtube-query");
 const youtubeStatus = pick("youtube-status");
@@ -93,8 +99,10 @@ function syncControls() {
     volume.disabled = !live;
     nameField.disabled = !live;
     saveName.disabled = !live;
-    rescan.hidden = member?.role !== "host";
-    rescan.disabled = !live;
+    if (rescan) {
+        rescan.hidden = member?.role !== "host";
+        rescan.disabled = !live;
+    }
     search.disabled = !live;
     more.disabled = !live || browseRequest !== null;
     downloadUrl.disabled = !live || downloadActive;
@@ -119,7 +127,12 @@ function render(model, identity) {
     write(nextTitle, next?.title ?? "No songs waiting");
     write(nextSinger, next ? singerName(next.singer_id) : "");
     write(position, view.playback.type === "loading" ? "Loading" : formatPosition(view.playback.position_ms));
-    write(pause, view.playback.type === "paused" ? "Resume" : "Pause");
+    const paused = view.playback.type === "paused";
+    const pauseLabel = paused ? "Resume" : "Pause";
+    if (pauseIcon) {
+        pause.setAttribute("aria-label", pauseLabel);
+        pauseIcon.setAttribute("href", paused ? "#i-play" : "#i-pause");
+    } else write(pause, pauseLabel);
 
     if (previous?.volume !== view.volume) {
         if (view.volume !== null) volume.value = String(view.volume);
@@ -130,6 +143,7 @@ function render(model, identity) {
     if (name !== committedName || previousMember?.clientId !== identity.clientId) {
         committedName = name;
         nameField.value = name;
+        if (profileName) write(profileName, name);
     }
 
     if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember !== member) {
@@ -163,6 +177,7 @@ function row(title, subtitle, actions) {
     const controls = document.createElement("span");
     controls.className = "row-actions";
     controls.append(...actions);
+    if (songIcon) item.append(songIcon.content.cloneNode(true));
     item.append(text, controls);
     return item;
 }
@@ -244,6 +259,18 @@ function showYoutubeStatus(message) {
     youtubeStatus.hidden = !message;
 }
 
+function showDownloadForms(available) {
+    youtubeForm.hidden = !available;
+    downloadSettings.hidden = !available;
+    downloadForm.hidden = !available;
+    if (youtubeAvailability) {
+        youtubeOptions.hidden = !available;
+        youtubeAcquisition.hidden = !available;
+        youtubeAvailability.hidden = available;
+        write(youtubeAvailability, live ? "YouTube downloads are unavailable on this host." : "Waiting for the session…");
+    }
+}
+
 async function searchYoutube(event) {
     event.preventDefault();
     if (!live || youtubeForm.hidden) return;
@@ -297,15 +324,13 @@ const session = createSessionClient({
             browseRequest?.abort();
             youtubeRequest?.abort();
             youtubeRequest = null;
-            youtubeForm.hidden = true;
             youtubeResults.replaceChildren();
             showYoutubeStatus("");
-            downloadSettings.hidden = true;
-            downloadForm.hidden = true;
             downloadStatus.hidden = true;
-            downloadJobs.hidden = true;
+            if (downloadJobs) downloadJobs.hidden = true;
             downloadActive = false;
         }
+        showDownloadForms(live && !downloadForm.hidden);
         syncControls();
     },
     onNotice: showNotice,
@@ -313,9 +338,7 @@ const session = createSessionClient({
     onDownload(frame) {
         switch (frame.type) {
             case "downloads_available":
-                youtubeForm.hidden = false;
-                downloadSettings.hidden = false;
-                downloadForm.hidden = false;
+                showDownloadForms(true);
                 break;
             case "download_status":
                 downloadActive = frame.status === "pending" || frame.status === "running";
@@ -326,6 +349,7 @@ const session = createSessionClient({
                 break;
             case "download_queue":
             case "download_queue_with_options":
+                if (!downloadJobs) break;
                 downloadJobs.replaceChildren(...frame.jobs.map(job => {
                     const title = `YouTube video ${job.video_id}`;
                     const quality = downloadQualityNames[job.quality];
@@ -374,7 +398,7 @@ downloadForm.addEventListener("submit", event => {
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
 skip.addEventListener("click", () => dispatch({ type: "skip" }));
-rescan.addEventListener("click", () => dispatch({ type: "rescan_library" }));
+rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
 volume.addEventListener("input", () => write(volumeValue, `${volume.value}%`));
 volume.addEventListener("change", () => dispatch({ type: "set_volume", percent: Number(volume.value) }));
 window.addEventListener("online", () => session.resync());

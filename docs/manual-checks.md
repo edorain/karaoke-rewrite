@@ -52,6 +52,21 @@ cargo run --locked -p karaoke-server
 
 From a guest connection, paste a single YouTube video link while a local song plays. The starter format is a single MP4 containing video and audio. A successful download appears in the library and can be added to the queue. Try requesting the same link from two guest sessions, cancelling from the host screen and reconnecting a guest. The current Compose deployment mounts its library read-only. Use the native launch for this check.
 
+## Phase 2 guest phone preview
+
+Use the offline TV and two-phone launch above. Run the existing walkthrough first from the TV QR, then add `/preview` to the guest URL on both phones and repeat it. Both URLs use the same session and singer identity on each phone.
+
+- Switch among Library, Queue, YouTube and Profile while songs are queued. Confirm Now Playing, Up Next, Pause or Resume, and Skip stay reachable on each screen. Use Restart and Volume from Queue, and rename a singer from Profile while they have a pending request.
+- With the phone keyboard open, use Library search and the name form on Profile. Try portrait and landscape. Check that the last row or form action can scroll clear of the player and navigation. Reload on a secondary screen, then disconnect and reconnect one phone during playback. Confirm the screen, singer name, current song and queue match expectations.
+- Check that the guest sees their own pending remove buttons, and that host reorder and the TV link still work from the loopback page. With downloads disabled, the YouTube screen reports that they are unavailable. On a host configured for native downloads, also try search and a pasted link with quality and captions selected.
+
+The browser regression runs on Linux with Chromium, Node.js, mpv and FFmpeg (including ffprobe). It launches the actual server on loopback with temporary media, headless playback and a local YouTube fixture.
+
+```bash
+cargo build --locked -p karaoke-server
+node crates/karaoke-server/tests/phone-preview.mjs
+```
+
 ## Automated release checks
 
 `just check` includes the two-guest scenario. It needs local loopback sockets. Run the slower checks with the tools listed in [DEPENDENCIES.md](DEPENDENCIES.md).
