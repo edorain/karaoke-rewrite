@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -223,6 +223,42 @@ async function checkQueueClear(open, guest, classicHost, hostBind) {
     console.log("PASS confirmed host queue clear, cancellation, queue changes during confirmation and preserved playback");
 }
 
+async function checkLibraryRename(open, guest, classicHost, hostBind) {
+    const preview = await open(hostBind + "/admin-preview");
+    const third = '#songs button[aria-label="Rename Third"]';
+    await preview.wait(`Boolean(document.querySelector(${JSON.stringify(third)}))`);
+    await page(guest, "library");
+    await guest.fill("#search", "");
+    await guest.wait("document.querySelectorAll('#songs li').length === 3");
+    assert.equal(await guest.js("document.querySelector('#rename-song-dialog, #songs button[aria-label^=Rename]')"), null);
+    await writeFile(join(library, "Third.en-US.srt"), "captions");
+
+    const rename = async (host, song, title) => {
+        await host.click(`#songs button[aria-label="Rename ${song}"]`);
+        await host.wait("document.querySelector('#rename-song-dialog').open");
+        await host.fill("#rename-song-title", title);
+        await host.click("#save-song-title");
+    };
+    await rename(classicHost, "Second", "Currently paused");
+    await classicHost.wait("document.querySelector('#notice').textContent.includes('playing or queued')");
+    await rename(preview, "Third", "First");
+    await preview.wait("document.querySelector('#notice').textContent.includes('already in use')");
+    assert.equal(await readFile(join(library, "Third.en-US.srt"), "utf8"), "captions");
+
+    await rename(preview, "Third", "新しい歌");
+    for (const client of [preview, classicHost, guest]) {
+        await client.wait(`document.querySelector('#songs button[aria-label="Add 新しい歌"]') &&
+            !document.querySelector('#songs button[aria-label="Add Third"]')`);
+    }
+    assert.equal(await readFile(join(library, "新しい歌.en-US.srt"), "utf8"), "captions");
+    assert(!(await readdir(library)).includes("Third.mp4"));
+    assert(!(await readdir(library)).includes("Third.en-US.srt"));
+    await add(guest, "新しい歌");
+    await guest.wait("document.querySelector('#next-title').textContent === '新しい歌'");
+    assert.equal(await guest.js("document.querySelector('#current-title').textContent"), "Second");
+    console.log("PASS host library rename, active and collision rejections, subtitle rename and guest catalog refresh");
+}
+
 let sockets;
 try {
     await mkdir(library);
@@ -353,6 +389,7 @@ exec mpv "$@"
     await alex.click("#skip");
     await maya.wait("document.querySelector('#current-title').textContent === 'Second' && !document.querySelector('#pause').disabled");
     await checkQueueClear(open, maya, host, hostBind);
+    await checkLibraryRename(open, maya, host, hostBind);
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

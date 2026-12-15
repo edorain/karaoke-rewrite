@@ -17,6 +17,82 @@ use karaoke_core::{
 
 use crate::{Catalog, FileMediaStore, MediaStore, ScanWarningReason};
 
+#[test]
+fn rename_moves_unicode_media_and_matching_subtitles_in_the_same_folder() {
+    let (root, store) = fixture();
+    let album = root.path().join("Album");
+    fs::create_dir(&album).expect("create album");
+    for (name, bytes) in [
+        ("Old.MP4", "video"),
+        ("Old.srt", "captions"),
+        ("Old.zh-Hant.vtt", "translated"),
+        ("Old notes.srt", "other title"),
+        ("Old.txt", "unrelated"),
+    ] {
+        fs::write(album.join(name), bytes).expect("write fixture");
+    }
+    let source = SongId::new("Album/Old.MP4".to_owned()).expect("source ID");
+    let rename = crate::SongRename::new(source, "新しい曲".to_owned()).expect("valid rename");
+    assert_eq!(rename.destination().as_str(), "Album/新しい曲.MP4");
+    store
+        .rename_song(&rename)
+        .expect("rename media and subtitles");
+
+    for (old, new, bytes) in [
+        ("Old.MP4", "新しい曲.MP4", "video"),
+        ("Old.srt", "新しい曲.srt", "captions"),
+        ("Old.zh-Hant.vtt", "新しい曲.zh-Hant.vtt", "translated"),
+    ] {
+        assert!(!album.join(old).exists());
+        assert_eq!(
+            fs::read_to_string(album.join(new)).expect("renamed file"),
+            bytes
+        );
+    }
+    assert!(album.join("Old notes.srt").exists());
+    assert!(album.join("Old.txt").exists());
+}
+
+#[test]
+fn rename_refuses_collisions_and_substituted_paths_before_moving_any_file() {
+    let (root, store) = fixture();
+    let album = root.path().join("Album");
+    fs::create_dir(&album).expect("create album");
+    let source = SongId::new("Album/Old.mp4".to_owned()).expect("source ID");
+    for title in ["../outside", "another/folder", "", ".", "\n", ".."] {
+        assert!(crate::SongRename::new(source.clone(), title.to_owned()).is_none());
+    }
+    let rename = crate::SongRename::new(source, "New".to_owned()).expect("valid rename");
+    fs::write(album.join("Old.mp4"), "original").expect("write media");
+    fs::write(album.join("Old.srt"), "captions").expect("write companion");
+    for name in ["New.mp4", "New.srt"] {
+        let destination = album.join(name);
+        fs::write(&destination, "existing").expect("create collision");
+        assert_eq!(
+            store.rename_song(&rename).expect_err("collision").kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            fs::read_to_string(&destination).expect("existing file"),
+            "existing"
+        );
+        fs::remove_file(destination).expect("restore fixture");
+        assert!(album.join("Old.mp4").exists());
+        assert!(album.join("Old.srt").exists());
+    }
+    let outside = tempfile::tempdir().expect("outside directory");
+    let outside_mp4 = outside.path().join("Old.mp4");
+    fs::write(&outside_mp4, "outside").expect("write outside media");
+    fs::remove_dir_all(&album).expect("remove fixture album");
+    symlink(outside.path(), album).expect("substitute album with symlink");
+    assert!(store.rename_song(&rename).is_err());
+    assert_eq!(
+        fs::read_to_string(outside_mp4).expect("outside unchanged"),
+        "outside"
+    );
+    assert!(!outside.path().join("New.mp4").exists());
+}
+
 fn fixture() -> (tempfile::TempDir, FileMediaStore) {
     let directory = tempfile::tempdir().expect("create isolated library");
     let path = Utf8PathBuf::try_from(directory.path().to_path_buf()).expect("UTF-8 temporary root");

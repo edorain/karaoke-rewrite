@@ -50,7 +50,7 @@ KARAOKE_YT_DLP_BIN="/path/to/verified/yt-dlp" \
 cargo run --locked -p karaoke-server
 ```
 
-From a guest connection, paste a single YouTube video link while a local song plays. The starter format is a single MP4 containing video and audio. A successful download appears in the library and can be added to the queue. Try requesting the same link from two guest sessions, cancelling from the host screen and reconnecting a guest. The current Compose deployment mounts its library read-only. Use the native launch for this check.
+From a guest connection, paste a single YouTube video link while a local song plays. The starter format is a single MP4 containing video and audio. A successful download appears in the library and can be added to the queue. Try requesting the same link from two guest sessions, cancelling from the host screen and reconnecting a guest. Use the native launch with the configured yt-dlp adapter for this check.
 
 ## Phase 2 guest phone preview
 

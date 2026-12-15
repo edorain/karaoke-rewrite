@@ -1,9 +1,12 @@
-//! Blocking local library scan worker.
+//! Blocking local library scan and rename worker.
 
 use std::io;
 
-use karaoke_library::{Catalog, FileMediaStore, ScanReport, ScanWarning};
-use tokio::sync::{mpsc, watch};
+use karaoke_library::{Catalog, FileMediaStore, ScanReport, ScanWarning, SongRename};
+use tokio::{
+    runtime::Handle,
+    sync::{mpsc, watch},
+};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
@@ -29,52 +32,105 @@ impl From<ScanReport> for Scanned {
 #[cfg(test)]
 pub(crate) fn run(
     store: &FileMediaStore,
-    requests: mpsc::Receiver<()>,
+    mut requests: mpsc::Receiver<()>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
-    scan_loop(store, requests, actor, shutdown, None);
+    work_loop(store, actor, shutdown, None, || {
+        requests.blocking_recv().map(|()| Work::Scan)
+    });
+}
+
+pub(crate) struct Requests {
+    pub(crate) scans: mpsc::Receiver<()>,
+    pub(crate) renames: mpsc::Receiver<SongRename>,
+    pub(crate) runtime: Handle,
+}
+
+enum Work {
+    Scan,
+    Rename(SongRename),
 }
 
 pub(crate) fn run_versioned(
     store: &FileMediaStore,
-    requests: mpsc::Receiver<()>,
+    mut requests: Requests,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
     generation: &watch::Receiver<u64>,
 ) {
-    scan_loop(store, requests, actor, shutdown, Some(generation));
+    work_loop(store, actor, shutdown, Some(generation), || {
+        requests.runtime.block_on(async {
+            // Both receivers and the shutdown token are cancel safe.
+            tokio::select! {
+                () = shutdown.cancelled() => None,
+                scan = requests.scans.recv() => scan.map(|()| Work::Scan),
+                rename = requests.renames.recv() => rename.map(Work::Rename),
+            }
+        })
+    });
 }
 
-fn scan_loop(
+fn work_loop(
     store: &FileMediaStore,
-    mut requests: mpsc::Receiver<()>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
     generation: Option<&watch::Receiver<u64>>,
+    mut next: impl FnMut() -> Option<Work>,
 ) {
+    let mut work = Work::Scan;
     while !shutdown.is_cancelled() {
-        let current = generation.map_or(0, |generation| *generation.borrow());
-        let report = store.scan_until(&|| shutdown.is_cancelled());
-        if shutdown.is_cancelled() {
-            break;
-        }
-        trace_scan(&report);
         // Blocking sends are confined to this worker. Dropping the actor's
         // mailbox during shutdown releases a worker waiting for capacity.
-        let scan = report.map(Scanned::from);
-        #[cfg(test)]
-        let message = if generation.is_none() {
-            Message::LibraryScanned(scan)
-        } else {
-            Message::LibraryScannedAt(current, scan)
-        };
-        #[cfg(not(test))]
-        let message = Message::LibraryScannedAt(current, scan);
-        if actor.blocking_send(message).is_err() || requests.blocking_recv().is_none() {
-            break;
+        match work {
+            Work::Scan => {
+                if !send_scan(store, actor, shutdown, generation) {
+                    break;
+                }
+            }
+            Work::Rename(rename) => {
+                let result = store.rename_song(&rename);
+                let refresh = result
+                    .as_ref()
+                    .is_err_and(|error| error.kind() == io::ErrorKind::Other);
+                if actor
+                    .blocking_send(Message::RenameFinished(result))
+                    .is_err()
+                    || (refresh && !send_scan(store, actor, shutdown, generation))
+                {
+                    break;
+                }
+            }
         }
+        let Some(requested) = next() else {
+            break;
+        };
+        work = requested;
     }
+}
+
+fn send_scan(
+    store: &FileMediaStore,
+    actor: &mpsc::Sender<Message>,
+    shutdown: &CancellationToken,
+    generation: Option<&watch::Receiver<u64>>,
+) -> bool {
+    let current = generation.map_or(0, |generation| *generation.borrow());
+    let report = store.scan_until(&|| shutdown.is_cancelled());
+    if shutdown.is_cancelled() {
+        return false;
+    }
+    trace_scan(&report);
+    let scan = report.map(Scanned::from);
+    #[cfg(test)]
+    let message = if generation.is_none() {
+        Message::LibraryScanned(scan)
+    } else {
+        Message::LibraryScannedAt(current, scan)
+    };
+    #[cfg(not(test))]
+    let message = Message::LibraryScannedAt(current, scan);
+    actor.blocking_send(message).is_ok()
 }
 
 fn trace_scan(report: &io::Result<ScanReport>) {

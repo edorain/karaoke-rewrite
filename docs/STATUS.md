@@ -40,7 +40,12 @@
 ## Phase 2 queue management
 
 - VERIFIED on 2026-12-15. Both local host pages expose [confirmed queue clear](SPEC.md#phase-2-confirmed-queue-clear). The Chromium regression covers cancellation, a guest adding a song while confirmation is open, guest visibility, and clearing pending songs while the current track stays paused in headless mpv. All six session JavaScript tests passed. `just check` on the current working tree passed with 86 tests passed and three skipped.
-- Next Phase 2 slices are host drag reorder and library rename and delete. The physical walkthrough and a Compose rebuild for confirmed clear remain UNVERIFIED.
+- Host drag reorder is deferred. Library delete is the next Phase 2 slice. The physical walkthrough and a Compose rebuild for confirmed clear remain UNVERIFIED.
+
+## Phase 2 library rename
+
+- VERIFIED on 2026-12-15. [Host library rename](SPEC.md#phase-2-library-rename) moves an MP4 and matching subtitles within the same folder, blocks edits to current and pending songs, and publishes the new ID to all clients. Tests cover host permissions, in-flight retries and queue races, Unicode paths, subtitle matching, collisions, symlink containment, and rollback after a later move fails. Chromium verified both host pages and guest refresh and queueing during paused playback.
+- VERIFIED. `just check` passed on the working tree with 93 tests passed and three skipped. All six JavaScript session tests passed. `docker compose config` resolves `/songs` as writable and the container root and desktop sockets as read-only. A refreshed running Compose deployment remains UNVERIFIED.
 
 ## Development launch
 

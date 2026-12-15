@@ -7,7 +7,7 @@ mod filesystem;
 mod tests;
 
 pub use catalog::Catalog;
-pub use filesystem::FileMediaStore;
+pub use filesystem::{FileMediaStore, SongRename};
 
 use std::{io, path::PathBuf};
 

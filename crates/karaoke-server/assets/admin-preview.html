@@ -77,6 +77,17 @@
                         <p id="library-status" class="status" role="status">Waiting for the library</p>
                         <ul id="songs" class="rows" aria-label="Song library"></ul>
                         <button id="load-more" type="button" hidden disabled>Load more</button>
+                        <dialog id="rename-song-dialog" aria-labelledby="rename-song-heading">
+                            <form id="rename-song-form" method="dialog">
+                                <h2 id="rename-song-heading">Rename song</h2>
+                                <label for="rename-song-title">New title</label>
+                                <input id="rename-song-title" name="title" type="text" maxlength="251" required autofocus>
+                                <div class="rename-song-actions">
+                                    <button id="cancel-rename-song" type="button">Cancel</button>
+                                    <button id="save-song-title" class="primary" type="submit">Rename</button>
+                                </div>
+                            </form>
+                        </dialog>
                     </section>
 
                     <section id="youtube" class="form-card youtube-panel" aria-labelledby="youtube-heading">

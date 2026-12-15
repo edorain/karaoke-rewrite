@@ -48,6 +48,7 @@ pub(super) async fn drive(
                     session.library_scanned(scan);
                 }
             }
+            Some(Message::RenameFinished(result)) => session.rename_finished(result),
             Some(Message::DownloadFinished(id, result)) => match result {
                 Ok(song) => session.download_installed(id, song),
                 Err(status) => session.download_finished(id, status),

@@ -28,7 +28,6 @@ services:
       - type: bind
         source: "${KARAOKE_LIBRARY_ROOT:?Set KARAOKE_LIBRARY_ROOT}"
         target: /songs
-        read_only: true
         bind:
           create_host_path: false
       - type: bind

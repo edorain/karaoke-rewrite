@@ -133,6 +133,7 @@ impl Session {
             | Intent::Reorder { .. }
             | Intent::ClearQueue
             | Intent::RescanLibrary
+            | Intent::RenameSong { .. }
             | Intent::RenameSelf { .. }
             | Intent::Skip
             | Intent::Restart
@@ -190,13 +191,14 @@ impl Session {
 
     fn notify_download_host(&mut self) {
         let frame = self.downloads.host_queue();
-        self.connections.retain(|_, connection| {
+        self.connections.retain(|id, connection| {
             if connection.role != WireRole::Host
                 || connection.outbound.try_send(frame.clone()).is_ok()
             {
                 true
             } else {
                 connection.cancelled.cancel();
+                self.renames.disconnect(*id);
                 false
             }
         });

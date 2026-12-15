@@ -48,6 +48,12 @@ pub enum WireRejection {
     InvalidPlaybackState,
     /// A local library scan cannot be scheduled.
     LibraryUnavailable,
+    /// A song involved in a library edit is playing or queued.
+    SongInUse,
+    /// A file already uses the target name, or a subtitle belongs to multiple songs.
+    LibraryNameConflict,
+    /// The library file could not be renamed.
+    LibraryRenameFailed,
     /// The download adapter is unavailable.
     DownloadUnavailable,
     /// This client already has a different outstanding download request.
@@ -63,6 +69,7 @@ impl From<Rejection> for WireRejection {
         match reason {
             Rejection::Forbidden => Self::Forbidden,
             Rejection::UnknownSong => Self::UnknownSong,
+            Rejection::SongInUse => Self::SongInUse,
             Rejection::EntryNotPending => Self::EntryNotPending,
             Rejection::SelfAnchor => Self::SelfAnchor,
             Rejection::InvalidPlaybackState => Self::InvalidPlaybackState,

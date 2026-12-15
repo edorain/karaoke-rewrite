@@ -15,6 +15,9 @@ use rustix::fs::{self, AtFlags, Dir, DirEntry, FileType, Mode, OFlags, ResolveFl
 
 use crate::{MediaStore, ScanReport, ScanWarning, ScanWarningReason, Song};
 
+mod rename;
+pub use rename::SongRename;
+
 const DIRECTORY_FLAGS: OFlags = OFlags::DIRECTORY
     .union(OFlags::RDONLY)
     .union(OFlags::CLOEXEC);

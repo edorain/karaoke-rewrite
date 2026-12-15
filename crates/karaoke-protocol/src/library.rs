@@ -99,3 +99,25 @@ pub enum LibraryWarningReason {
 pub fn encode_library(page: &LibraryPage) -> serde_json::Result<String> {
     serde_json::to_string(page)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{ClientMessage, DecodeError, Intent, decode_client, encode_client};
+
+    #[test]
+    fn library_rename_is_a_strict_host_intent() {
+        let json = r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"rename_song","song_id":"Album/Old.MP4","title":"新しい曲"}}"#;
+        let frame = decode_client(json).expect("rename command");
+        assert!(
+            matches!(&frame, ClientMessage::Command { command: intent @ Intent::RenameSong { .. }, .. } if intent.requires_host())
+        );
+        insta::assert_snapshot!(encode_client(&frame).expect("encode rename"), @r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"rename_song","song_id":"Album/Old.MP4","title":"新しい曲"}}"#);
+        let extra = json.replace("\"title\":", "\"folder\":\"Other\",\"title\":");
+        assert_eq!(
+            decode_client(&extra),
+            Err(DecodeError::Invalid {
+                command_id: Some(1)
+            })
+        );
+    }
+}

@@ -80,6 +80,13 @@ pub enum Intent {
     ClearQueue,
     /// Requests a rescan with host authority.
     RescanLibrary,
+    /// Renames a library song with host authority.
+    RenameSong {
+        /// The exact current song ID.
+        song_id: String,
+        /// The new filename stem, without its MP4 extension.
+        title: String,
+    },
     /// Request a background download of a single video.
     RequestDownload {
         /// The pasted `YouTube` URL.
@@ -128,6 +135,7 @@ impl Intent {
             | Self::Reorder { .. }
             | Self::ClearQueue
             | Self::RescanLibrary
+            | Self::RenameSong { .. }
             | Self::CancelDownload { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
@@ -157,6 +165,7 @@ impl Intent {
             | Self::RemoveOwnEntry { .. }
             | Self::RemoveAnyEntry { .. }
             | Self::Reorder { .. }
+            | Self::RenameSong { .. }
             | Self::RenameSelf { .. }
             | Self::SetVolume { .. } => false,
         }
@@ -182,6 +191,7 @@ impl TryFrom<Intent> for Command {
             Intent::RescanLibrary => Self::RescanLibrary,
             Intent::RequestDownload { .. }
             | Intent::RequestDownloadWithOptions { .. }
+            | Intent::RenameSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::RenameSelf { name } => {
                 if name.trim().is_empty()

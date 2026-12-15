@@ -32,7 +32,7 @@ h1, h2, p { margin: 0; }
     gap: 12px;
 }
 
-#clear-queue-dialog {
+:is(#clear-queue-dialog, #rename-song-dialog) {
     max-width: min(24rem, calc(100% - 2rem));
     padding: 20px;
     border: 1px solid var(--edge);
@@ -41,8 +41,9 @@ h1, h2, p { margin: 0; }
     color: var(--text);
 }
 
-#clear-queue-dialog::backdrop { background: #0009; }
-.clear-queue-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+:is(#clear-queue-dialog, #rename-song-dialog)::backdrop { background: #0009; }
+:is(.clear-queue-actions, .rename-song-actions) { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+#rename-song-form { display: grid; gap: 8px; }
 
 .masthead { padding-block: 20px; }
 .masthead h1 {

@@ -232,3 +232,96 @@ fn folder_filter_and_title_order_apply_before_pagination() {
     assert_eq!(root.folders, first.folders, "folders are catalog-wide");
     assert_eq!(browse("/library?folder=missing").songs.len(), 0);
 }
+
+#[test]
+fn rename_reserves_the_song_until_it_publishes_the_new_id_and_receipt() {
+    let (mut session, _scans) = room();
+    let (worker, mut jobs) = mpsc::channel(1);
+    session.renames.configure(worker);
+    session.library_scanned(Ok(Scanned::from(browse_fixture())));
+    let (host, mut host_frames) = join(&mut session, WireRole::Host);
+    let (guest, mut guest_frames) = join(&mut session, WireRole::Guest);
+    host_frames.try_recv().expect("guest joined");
+    let source = "Karaoke Root.mp4";
+    let rename = rename_request(1, source);
+    session.command(guest, rename.clone());
+    assert_rejected(&mut guest_frames, WireRejection::Forbidden);
+    assert!(jobs.try_recv().is_err());
+
+    session.command(host, rename.clone());
+    let work = jobs.try_recv().expect("one work item");
+    session.command(host, rename.clone());
+    assert!(jobs.try_recv().is_err());
+    assert!(
+        host_frames.try_recv().is_err(),
+        "no receipt before the rename completes"
+    );
+    let add = ReceiptRequest {
+        command_id: 2,
+        expected_revision: None,
+        command: Intent::AddToQueue {
+            song_id: source.to_owned(),
+        },
+    };
+    session.command(guest, add.clone());
+    assert_rejected(&mut guest_frames, WireRejection::Busy);
+    session.rename_finished(Ok(()));
+    assert_eq!(work.destination().as_str(), "Encore.mp4");
+    assert!(matches!(
+        host_frames.try_recv(),
+        Ok(ServerMessage::Event { .. })
+    ));
+    let accepted = host_frames.try_recv().expect("receipt after publication");
+    assert!(matches!(accepted, ServerMessage::Accepted { .. }));
+    session.command(host, rename);
+    assert_eq!(host_frames.try_recv().expect("cached receipt"), accepted);
+    let page = session.library_page(&LibraryQuery::default());
+    assert!(page.songs.iter().any(|song| song.song_id == "Encore.mp4"));
+    guest_frames.try_recv().expect("guest sees catalog change");
+    session.command(guest, add);
+    assert_rejected(&mut guest_frames, WireRejection::UnknownSong);
+}
+
+fn rename_request(command_id: u64, source: &str) -> ReceiptRequest {
+    ReceiptRequest {
+        command_id,
+        expected_revision: None,
+        command: Intent::RenameSong {
+            song_id: source.to_owned(),
+            title: "Encore".to_owned(),
+        },
+    }
+}
+
+fn assert_rejected(frames: &mut mpsc::Receiver<ServerMessage>, expected: WireRejection) {
+    assert!(matches!(
+        frames.try_recv(),
+        Ok(ServerMessage::Rejected { reason, .. }) if reason == expected
+    ));
+}
+
+#[test]
+fn rename_rejects_the_current_load_and_a_pending_song() {
+    let (mut session, _scans) = room();
+    let (worker, mut jobs) = mpsc::channel(1);
+    session.renames.configure(worker);
+    session.library_scanned(Ok(Scanned::from(browse_fixture())));
+    let (host, mut frames) = join(&mut session, WireRole::Host);
+    for (command_id, song_id) in [(1_u64, "Karaoke Root.mp4"), (2, "Étage/01.MP4")] {
+        session.command(
+            host,
+            ReceiptRequest {
+                command_id,
+                expected_revision: None,
+                command: Intent::AddToQueue {
+                    song_id: song_id.to_owned(),
+                },
+            },
+        );
+        frames.try_recv().expect("queue event");
+        frames.try_recv().expect("queue accepted");
+        session.command(host, rename_request(command_id + 2, song_id));
+        assert_rejected(&mut frames, WireRejection::SongInUse);
+        assert!(jobs.try_recv().is_err());
+    }
+}

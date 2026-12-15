@@ -14,7 +14,7 @@ id -g
 printenv XDG_RUNTIME_DIR WAYLAND_DISPLAY
 ```
 
-Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The deployment mounts that Wayland socket, `$KARAOKE_RUNTIME_DIR/pulse/native`, and the song directory as read-only bind mounts. It uses mpv's software Wayland output and PulseAudio output.
+Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The song directory is a writable bind mount so the host can rename songs and companion subtitles. The configured UID and GID need write access to the songs' parent directories. The Wayland and PulseAudio sockets are read-only bind mounts. Playback uses mpv's software Wayland output and PulseAudio output.
 
 If the native karaoke server is running, stop it before using the default ports. `KARAOKE_GUEST_PORT` and `KARAOKE_HOST_PORT` can select alternate ports. The internal relay uses host loopback port `18787`.
 

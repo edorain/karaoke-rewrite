@@ -141,14 +141,11 @@ fn start_actor(
     let (tx, rx) = mailbox;
     let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
-        let (requests, scans) = mpsc::channel(1);
         let (playback, desired) = watch::channel(player_worker::Desired::default());
-        let scan_shutdown = shutdown.clone();
         let store = FileMediaStore::new(root.into());
         // Both workers independently open paths relative to this configured root.
-        let scan_store = store.clone();
-        let scan_tx = tx.clone();
         let (generation, seen) = watch::channel(0);
+        let (requests, rename) = start_library_worker(workers, shutdown, &tx, &store, seen);
         let download = downloader.map(|downloader| {
             let (jobs, work) = mpsc::channel(1);
             let download_tx = tx.clone();
@@ -162,10 +159,6 @@ fn start_actor(
                 work: jobs,
                 scan_generation: generation,
             }
-        });
-        workers.spawn_blocking(move || {
-            library_worker::run_versioned(&scan_store, scans, &scan_tx, &scan_shutdown, &seen);
-            Ok(())
         });
         let options = config.mpv.clone();
         let volume = config.volume;
@@ -182,6 +175,7 @@ fn start_actor(
                     player: playback,
                     volume,
                     download,
+                    rename: Some(rename),
                 },
             )
             .await;
@@ -193,6 +187,30 @@ fn start_actor(
             Ok(())
         });
     }
+}
+
+fn start_library_worker(
+    workers: &mut JoinSet<io::Result<()>>,
+    shutdown: &CancellationToken,
+    actor: &mpsc::Sender<actor::Message>,
+    store: &FileMediaStore,
+    generation: watch::Receiver<u64>,
+) -> (mpsc::Sender<()>, mpsc::Sender<karaoke_library::SongRename>) {
+    let (requests, scans) = mpsc::channel(1);
+    let (rename, renames) = mpsc::channel(1);
+    let work = library_worker::Requests {
+        scans,
+        renames,
+        runtime: tokio::runtime::Handle::current(),
+    };
+    let shutdown = shutdown.clone();
+    let actor = actor.clone();
+    let store = store.clone();
+    workers.spawn_blocking(move || {
+        library_worker::run_versioned(&store, work, &actor, &shutdown, &generation);
+        Ok(())
+    });
+    (requests, rename)
 }
 
 fn worker_result(result: Result<io::Result<()>, tokio::task::JoinError>) -> Result<(), RunError> {

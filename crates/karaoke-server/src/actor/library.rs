@@ -92,14 +92,18 @@ impl Session {
         let Some(title) = id.as_str().strip_suffix(".mp4").map(str::to_owned) else {
             return false;
         };
+        self.publish_library_song(None, Song { id, title })
+    }
+
+    pub(super) fn publish_library_song(&mut self, previous: Option<&SongId>, song: Song) -> bool {
         let mut songs: Vec<_> = self
             .library
             .catalog
             .search("")
-            .filter(|song| song.id != id)
+            .filter(|entry| Some(&entry.id) != previous && entry.id != song.id)
             .cloned()
             .collect();
-        songs.push(Song { id, title });
+        songs.push(song);
         let titles = songs
             .iter()
             .map(|song| (song.id.clone(), song.title.clone()))
@@ -112,7 +116,7 @@ impl Session {
                 true
             }
             Err(reason) => {
-                warn!(%reason, "download catalog publication rejected");
+                warn!(%reason, "library song publication rejected");
                 false
             }
         }

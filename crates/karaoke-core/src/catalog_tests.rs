@@ -102,3 +102,46 @@ fn only_a_host_can_request_a_rescan() {
         "worker result publishes the change later"
     );
 }
+
+#[test]
+fn only_a_host_can_rename_and_neither_path_may_be_in_use() {
+    let singer = ClientId::new(1);
+    let source = SongId::new("source.mp4".to_owned()).expect("source ID");
+    let target = SongId::new("target.mp4".to_owned()).expect("target ID");
+    let idle = State::new(
+        BTreeSet::from([source.clone(), target.clone()]),
+        BTreeMap::from([(singer, DisplayName::new("Singer".to_owned()))]),
+    );
+    assert_eq!(
+        idle.check_song_rename(Role::Guest, &source, &target),
+        Err(Rejection::Forbidden)
+    );
+    assert_eq!(idle.check_song_rename(Role::Host, &source, &target), Ok(()));
+    let loading = apply(
+        &idle,
+        Command::AddToQueue(target.clone()),
+        &guest_request(singer, 1),
+    )
+    .expect("target begins loading")
+    .state;
+    assert_eq!(
+        loading.check_song_rename(Role::Host, &source, &target),
+        Err(Rejection::SongInUse)
+    );
+    let queued = apply(
+        &loading,
+        Command::AddToQueue(source.clone()),
+        &guest_request(singer, 2),
+    )
+    .expect("source becomes pending")
+    .state;
+    let fresh = SongId::new("fresh.mp4".to_owned()).expect("new target ID");
+    assert_eq!(
+        queued.check_song_rename(Role::Host, &source, &fresh),
+        Err(Rejection::SongInUse)
+    );
+    assert_eq!(
+        queued.check_song_rename(Role::Host, &fresh, &source),
+        Err(Rejection::UnknownSong)
+    );
+}

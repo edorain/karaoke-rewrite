@@ -235,6 +235,9 @@ pub enum Rejection {
     /// The requested song is absent from the current catalog.
     #[error("the song is not in the library catalog")]
     UnknownSong,
+    /// A library edit would change the source of a current or pending request.
+    #[error("a song involved in the library edit is in use")]
+    SongInUse,
     /// The target or anchor is absent from the pending queue.
     #[error("the entry is not in the pending queue")]
     EntryNotPending,
@@ -311,6 +314,34 @@ impl State {
     #[must_use]
     pub const fn catalog_revision(&self) -> Option<Revision> {
         self.catalog_revision
+    }
+
+    /// Checks whether the host may rename a catalogued song to the given ID.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a guest, an unknown source, or either path being current or pending.
+    pub fn check_song_rename(
+        &self,
+        role: Role,
+        source: &SongId,
+        destination: &SongId,
+    ) -> Result<(), Rejection> {
+        if role != Role::Host {
+            return Err(Rejection::Forbidden);
+        }
+        if !self.catalog.contains_key(source) {
+            return Err(Rejection::UnknownSong);
+        }
+        let affected = |entry: &QueueEntry| &entry.song == source || &entry.song == destination;
+        if self
+            .current()
+            .is_some_and(|current| affected(&current.entry))
+            || self.pending.iter().any(affected)
+        {
+            return Err(Rejection::SongInUse);
+        }
+        Ok(())
     }
 
     /// Returns the request selected for playback, if any.

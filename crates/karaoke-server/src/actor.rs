@@ -26,9 +26,11 @@ mod mailbox;
 #[cfg(test)]
 mod player_tests;
 mod recent;
+mod renames;
 use downloads::Downloads;
 use library::Library;
 use recent::Recent;
+use renames::Renames;
 
 pub(crate) const MAILBOX_CAPACITY: usize = 256;
 pub(crate) const OUTBOUND_CAPACITY: usize = 64;
@@ -63,6 +65,7 @@ pub(crate) enum Message {
     #[cfg(test)]
     LibraryScanned(io::Result<Scanned>),
     LibraryScannedAt(u64, io::Result<Scanned>),
+    RenameFinished(io::Result<()>),
     PlayerObserved(PlaybackObservation),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     BrowseLibrary {
@@ -97,6 +100,7 @@ pub(crate) struct Session {
     connections: BTreeMap<ConnectionId, Connection>,
     recent: Recent,
     library: Library,
+    renames: Renames,
     downloads: Downloads,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
@@ -118,6 +122,7 @@ impl Session {
             connections: BTreeMap::new(),
             recent: Recent::default(),
             library: Library::default(),
+            renames: Renames::default(),
             downloads: Downloads::default(),
             player: None,
             last_connection: 0,
@@ -256,6 +261,7 @@ impl Session {
     }
 
     pub(crate) fn disconnect(&mut self, id: ConnectionId) {
+        self.renames.disconnect(id);
         if let Some(connection) = self.connections.remove(&id) {
             connection.cancelled.cancel();
             debug!(
@@ -272,17 +278,34 @@ impl Session {
         };
         let (singer, role) = (connection.singer, connection.role);
         let command_id = request.command_id;
-        let outcome = self.cached(singer, role, &request).unwrap_or_else(|| {
-            let outcome = self.evaluate(singer, role, &request);
-            if outcome != Outcome::Rejected(WireRejection::Busy) {
-                let history = self.receipts.entry(singer).or_default();
-                if history.len() == DEDUPE_CAPACITY {
-                    history.pop_front();
-                }
-                history.push_back(Receipt { request, outcome });
-            }
+        let outcome = if let Some(outcome) = self.cached(singer, role, &request) {
             outcome
-        });
+        } else if let Some(retry) = self.renames.retry(singer, role, id, &request) {
+            match retry {
+                Ok(()) => return,
+                Err(reason) => Outcome::Rejected(reason),
+            }
+        } else {
+            let Some(outcome) = self.evaluate(id, singer, role, &request) else {
+                return;
+            };
+            self.remember(singer, request, outcome);
+            outcome
+        };
+        self.reply(id, singer, command_id, outcome);
+    }
+
+    fn remember(&mut self, singer: ClientId, request: ReceiptRequest, outcome: Outcome) {
+        if outcome != Outcome::Rejected(WireRejection::Busy) {
+            let history = self.receipts.entry(singer).or_default();
+            if history.len() == DEDUPE_CAPACITY {
+                history.pop_front();
+            }
+            history.push_back(Receipt { request, outcome });
+        }
+    }
+
+    fn reply(&mut self, id: ConnectionId, singer: ClientId, command_id: u64, outcome: Outcome) {
         let diagnostic = match outcome {
             Outcome::Accepted(revision) => DiagnosticOutcome::Accepted { revision },
             Outcome::Rejected(reason) => DiagnosticOutcome::Rejected { reason },
@@ -346,23 +369,55 @@ impl Session {
             })
     }
 
-    fn evaluate(&mut self, singer: ClientId, role: WireRole, request: &ReceiptRequest) -> Outcome {
+    fn evaluate(
+        &mut self,
+        id: ConnectionId,
+        singer: ClientId,
+        role: WireRole,
+        request: &ReceiptRequest,
+    ) -> Option<Outcome> {
         if role != WireRole::Host && request.command.requires_host() {
-            return Outcome::Rejected(WireRejection::Forbidden);
+            return Some(Outcome::Rejected(WireRejection::Forbidden));
         }
         if request
             .expected_revision
             .is_some_and(|expected| expected != self.state.revision().get())
         {
-            return Outcome::Rejected(WireRejection::Stale);
+            return Some(Outcome::Rejected(WireRejection::Stale));
         }
-        if let Some(outcome) = self.download_command(singer, role.into(), &request.command) {
+        if let Intent::RenameSong { song_id, title } = &request.command {
+            let Some(rename) = SongId::new(song_id.clone())
+                .and_then(|source| karaoke_library::SongRename::new(source, title.clone()))
+            else {
+                return Some(Outcome::Rejected(WireRejection::InvalidCommand));
+            };
+            if let Err(reason) =
+                self.state
+                    .check_song_rename(role.into(), rename.source(), rename.destination())
+            {
+                return Some(Outcome::Rejected(reason.into()));
+            }
+            return match self.start_rename(id, singer, request, rename) {
+                Ok(()) => None,
+                Err(reason) => Some(Outcome::Rejected(reason)),
+            };
+        }
+        Some(self.apply_intent(singer, role, &request.command))
+    }
+
+    fn apply_intent(&mut self, singer: ClientId, role: WireRole, intent: &Intent) -> Outcome {
+        if let Some(outcome) = self.download_command(singer, role.into(), intent) {
             return outcome;
         }
-        let command = match Command::try_from(request.command.clone()) {
+        let command = match Command::try_from(intent.clone()) {
             Ok(command) => command,
             Err(reason) => return Outcome::Rejected(reason),
         };
+        if let Command::AddToQueue(song) = &command
+            && self.renames.reserves(song)
+        {
+            return Outcome::Rejected(WireRejection::Busy);
+        }
         let adding = matches!(command, Command::AddToQueue(_));
         let rescanning = matches!(command, Command::RescanLibrary);
         let entry_id = self.last_entry.checked_add(1).map(EntryId::new);
@@ -417,6 +472,7 @@ impl Session {
                 return true;
             }
             connection.cancelled.cancel();
+            self.renames.disconnect(*id);
             debug!(
                 client_id = connection.singer.get(),
                 connection_id = id.0,
@@ -474,6 +530,7 @@ pub(crate) async fn run_with_library(
             player,
             volume,
             download: None,
+            rename: None,
         },
     )
     .await;
@@ -489,6 +546,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) player: watch::Sender<Desired>,
     pub(crate) volume: Volume,
     pub(crate) download: Option<DownloadChannels>,
+    pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -503,6 +561,9 @@ pub(crate) async fn run_with_workers(
     if let Some(download) = workers.download {
         session.downloads.configure(download.work);
         session.downloads.enable_scans(download.scan_generation);
+    }
+    if let Some(rename) = workers.rename {
+        session.renames.configure(rename);
     }
     mailbox::drive(&mut receiver, &shutdown, session).await;
 }

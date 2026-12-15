@@ -18,6 +18,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Add own request, rename self, remove own pending entry | Allow | Allow |
 | Skip, pause, resume, restart, volume | Allow | Allow |
 | Reorder, remove any pending entry, rescan | Allow | Deny |
+| Rename a library song (Phase 2) | Allow | Deny |
 | Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
 
 ## Queue and playback
@@ -107,3 +108,9 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 ## Phase 2 confirmed queue clear
 
 - **Q03** Both local host pages offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.
+
+## Phase 2 library rename
+
+- **LIB04** The host can rename a catalogued MP4 from either host page. The new title is a filename stem of at most 251 UTF-8 bytes, with visible text and no separators or control characters. Preserve the folder, extension spelling and new title spelling. The new path is the new SongId under D6.
+- **LIB05** Reject edits when either the source or destination is current or pending. While the worker checks and moves the files, reject competing renames and queue additions targeting either ID as Busy. On success, the catalog publishes the new ID and retires the old one before the private command receipt. A repeat of the in-flight command ID waits for the same result.
+- **LIB06** Move same-folder, same-stem `.srt`, `.vtt`, `.ass` and `.ssa` files, including language suffixes such as `.en` and `.zh-Hant`. Preserve the subtitle suffix and extension spelling. Reject ambiguous ownership and occupied paths. Move the video after its companions and restore earlier moves on failure. Keep playback and pending requests intact.

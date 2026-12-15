@@ -28,6 +28,8 @@ const search = pick("search");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
 const songs = pick("songs");
+const renameSongDialog = pick("rename-song-dialog");
+const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
 const more = pick("load-more");
 const songIcon = pick("song-icon");
@@ -124,6 +126,7 @@ function syncControls() {
         action.disabled = downloadUrl.disabled;
     }
     if (!live) {
+        if (renameSongDialog?.open) renameSongDialog.close();
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
     }
 }
@@ -238,9 +241,13 @@ function updateFolders(folders) {
 }
 
 function renderLibrary(page, offset) {
-    const entries = page.songs.map(song => row(song.title, "", [
-        button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
-    ]));
+    const entries = page.songs.map(song => {
+        const actions = [
+            button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
+        ];
+        if (renameSongDialog && member?.role === "host") actions.unshift(renameButton(song));
+        return row(song.title, "", actions);
+    });
     if (offset === 0) songs.replaceChildren(...entries);
     else songs.append(...entries);
     libraryRevision = page.catalog_revision;
@@ -251,6 +258,23 @@ function renderLibrary(page, offset) {
     else if (page.status === "not_configured") write(libraryStatus, "The host has yet to set a song folder.");
     else if (page.warning_count) write(libraryStatus, `${page.warning_count} paths skipped during the scan.`);
     else write(libraryStatus, songs.children.length ? "" : "No songs found.");
+}
+
+function renameButton(song) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.disabled = !live;
+    control.textContent = "Rename";
+    control.setAttribute("aria-label", `Rename ${song.title}`);
+    control.setAttribute("aria-haspopup", "dialog");
+    control.addEventListener("click", () => {
+        renameSongTitle.setCustomValidity("");
+        renameSongTitle.value = song.title;
+        renameSongDialog.dataset.songId = song.song_id;
+        renameSongDialog.showModal();
+        renameSongTitle.select();
+    });
+    return control;
 }
 
 async function browse(offset = 0) {
@@ -435,6 +459,20 @@ downloadForm.addEventListener("submit", event => {
 });
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
+pick("cancel-rename-song")?.addEventListener("click", () => renameSongDialog.close());
+pick("rename-song-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!live || !renameSongDialog.open || member?.role !== "host") return;
+    const title = renameSongTitle.value;
+    if (!title.trim() || new TextEncoder().encode(title).length > 251) {
+        renameSongTitle.setCustomValidity("Enter a shorter, nonempty title.");
+        renameSongTitle.reportValidity();
+        return;
+    }
+    renameSongDialog.close();
+    dispatch({ type: "rename_song", song_id: renameSongDialog.dataset.songId, title });
+});
+renameSongTitle?.addEventListener("input", () => renameSongTitle.setCustomValidity(""));
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
 skip.addEventListener("click", () => dispatch({ type: "skip" }));
 rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
