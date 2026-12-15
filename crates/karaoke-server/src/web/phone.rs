@@ -3,30 +3,35 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
+use karaoke_protocol::WireRole;
 
-const PAGE: &str = include_str!("../../assets/phone.html");
-const STYLESHEET: &str = include_str!("../../assets/karaoke.css");
+const HOST_PAGE: &str = include_str!("../../assets/phone.html");
+const HOST_STYLESHEET: &str = include_str!("../../assets/karaoke.css");
 const PHONE: &str = include_str!("../../assets/phone.mjs");
 const SESSION: &str = include_str!("../../assets/session.mjs");
-const PREVIEW: &str = include_str!("../../assets/phone-preview.html");
-const PREVIEW_STYLESHEET: &str = include_str!("../../assets/phone-preview.css");
+const GUEST_PAGE: &str = include_str!("../../assets/phone-preview.html");
+const GUEST_STYLESHEET: &str = include_str!("../../assets/phone-preview.css");
 const PREVIEW_SCRIPT: &str = include_str!("../../assets/phone-preview.mjs");
 const LIBRARY_HERO: &[u8] = include_bytes!("../../assets/library-hero.webp");
 
 pub(super) fn page() -> Response {
-    asset("text/html; charset=utf-8", PAGE.into())
+    asset("text/html; charset=utf-8", GUEST_PAGE.into())
 }
 
 pub(super) fn host_page() -> Response {
-    let page = PAGE.replace(
+    let page = HOST_PAGE.replace(
         "<!-- host navigation -->",
         r#"<a class="tv-link" href="/tv" target="_blank" rel="noopener">Open TV display</a>"#,
     );
     asset("text/html; charset=utf-8", page.into())
 }
 
-pub(super) fn stylesheet() -> Response {
-    asset("text/css; charset=utf-8", STYLESHEET.into())
+pub(super) fn stylesheet(role: WireRole) -> Response {
+    let css = match role {
+        WireRole::Host => HOST_STYLESHEET,
+        WireRole::Guest => GUEST_STYLESHEET,
+    };
+    asset("text/css; charset=utf-8", css.into())
 }
 
 pub(super) fn script() -> Response {
@@ -35,14 +40,6 @@ pub(super) fn script() -> Response {
 
 pub(super) fn session_script() -> Response {
     asset("text/javascript; charset=utf-8", SESSION.into())
-}
-
-pub(super) fn preview() -> Response {
-    asset("text/html; charset=utf-8", PREVIEW.into())
-}
-
-pub(super) fn preview_stylesheet() -> Response {
-    asset("text/css; charset=utf-8", PREVIEW_STYLESHEET.into())
 }
 
 pub(super) fn preview_script() -> Response {

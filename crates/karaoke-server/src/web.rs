@@ -61,7 +61,10 @@ pub(crate) fn router(listener: Listener) -> Router {
                 }
             }),
         )
-        .route("/assets/karaoke.css", get(|| async { phone::stylesheet() }))
+        .route(
+            "/assets/karaoke.css",
+            get(|State(listener): State<Listener>| async move { phone::stylesheet(listener.role) }),
+        )
         .route("/assets/phone.mjs", get(|| async { phone::script() }))
         .route(
             "/assets/session.mjs",
@@ -72,11 +75,7 @@ pub(crate) fn router(listener: Listener) -> Router {
         .route("/ws", get(upgrade));
     if listener.role == WireRole::Guest {
         router = router
-            .route("/preview", get(|| async { phone::preview() }))
-            .route(
-                "/assets/phone-preview.css",
-                get(|| async { phone::preview_stylesheet() }),
-            )
+            .route("/preview", get(|| async { phone::page() }))
             .route(
                 "/assets/phone-preview.mjs",
                 get(|| async { phone::preview_script() }),

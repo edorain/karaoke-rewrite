@@ -54,7 +54,7 @@ From a guest connection, paste a single YouTube video link while a local song pl
 
 ## Phase 2 guest phone preview
 
-Use the offline TV and two-phone launch above. Run the existing walkthrough first from the TV QR, then add `/preview` to the guest URL on both phones and repeat it. Both URLs use the same session and singer identity on each phone.
+Use the offline TV and two-phone launch above. Scan the TV QR on both phones to open the guest layout. The `/preview` alias uses the same session and singer identity on each phone.
 
 - Switch among Library, Queue, YouTube and Profile while songs are queued. Confirm Now Playing, Up Next, Pause or Resume, and Skip stay reachable on each screen. Use Restart and Volume from Queue, and rename a singer from Profile while they have a pending request.
 - With the phone keyboard open, use Library search and the name form on Profile. Try portrait and landscape. Check that the last row or form action can scroll clear of the player and navigation. Reload on a secondary screen, then disconnect and reconnect one phone during playback. Confirm the screen, singer name, current song and queue match expectations.

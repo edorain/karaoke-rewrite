@@ -89,6 +89,6 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 ## Phase 2 guest phone preview
 
-- **UI01** The guest listener serves the new layout at `/preview` during device verification. The TV join QR continues to open the guest root. Library, Queue, YouTube and Profile share a connection and keep Now Playing, Up Next, Pause or Resume, and Skip visible on every screen. Queue also offers Restart and Volume. Navigation preserves the current screen on reload.
+- **UI01** The guest listener serves the phone layout at `/`, the TV join QR destination. `/preview` also opens the guest layout. Library, Queue, YouTube and Profile share a connection and keep Now Playing, Up Next, Pause or Resume, and Skip visible on every screen. Queue also offers Restart and Volume. Navigation preserves the current screen on reload.
 - **UI02** Render Now Playing, Up Next and the ordered queue from the same server revision. Keep queue ownership, playback availability, singer identity and reconnect behavior from S02, S04, Q01–Q02 and P01. Render elapsed time from the server. Serve all page assets locally.
 - **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Show the requester's outcome in YouTube and apply the quality and caption choices to both download entry points.
