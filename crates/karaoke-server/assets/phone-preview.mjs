@@ -2,6 +2,27 @@ const links = [...document.querySelectorAll(".bottom-nav a")];
 const dock = document.querySelector(".dock");
 const masthead = document.querySelector(".guest-masthead");
 const root = document.documentElement;
+const nextTitle = document.getElementById("next-title");
+const nextWindow = nextTitle.parentElement;
+const nextText = document.createRange();
+
+function updateUpNext() {
+    nextText.selectNodeContents(nextTitle);
+    const width = nextWindow.clientWidth;
+    const distance = Math.ceil(nextText.getBoundingClientRect().width) - width;
+    const overflow = width > 0 && distance > 1;
+    nextWindow.toggleAttribute("data-scroll", overflow);
+    if (overflow) {
+        nextWindow.style.setProperty("--scroll-distance", `${distance}px`);
+        nextWindow.style.setProperty("--scroll-duration", `${Math.max(5, 3 + distance / 25)}s`);
+    }
+}
+
+new ResizeObserver(updateUpNext).observe(nextWindow);
+new MutationObserver(() => {
+    updateUpNext();
+    for (const animation of nextTitle.getAnimations()) animation.currentTime = 0;
+}).observe(nextTitle, { childList: true });
 
 function showPage(moveFocus) {
     const active = links.find(link => link.hash === location.hash) ?? links[0];

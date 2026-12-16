@@ -4,6 +4,10 @@ const pick = id => document.getElementById(id);
 const connection = pick("connection");
 const guestPlayback = pick("guest-playback");
 const guestBrand = document.querySelector(".guest-masthead .brand");
+const guestUpNext = pick("guest-up-next");
+const guestPlaybackLabel = pick("now-playing-label");
+const queueCurrent = pick("queue-current");
+const queueCurrentTitle = pick("queue-current-title");
 const currentTitle = pick("current-title");
 const currentSinger = pick("current-singer");
 const nextTitle = pick("next-title");
@@ -152,12 +156,17 @@ function render(model, identity) {
     write(currentSinger, current ? singerName(current.singer_id) : "");
     write(nextTitle, next?.title ?? "No songs waiting");
     write(nextSinger, next ? singerName(next.singer_id) : "");
-    write(position, view.playback.type === "loading" ? "Loading" : formatPosition(view.playback.position_ms));
+    const loading = view.playback.type === "loading";
+    const paused = view.playback.type === "paused";
+    write(position, loading ? "Loading" : formatPosition(view.playback.position_ms));
     if (guestPlayback) {
         guestPlayback.hidden = !current;
         guestBrand.hidden = Boolean(current);
+        guestUpNext.hidden = !next;
+        write(guestPlaybackLabel, loading ? "Loading" : paused ? "Paused" : "Now playing");
+        queueCurrent.hidden = !current;
+        write(queueCurrentTitle, current?.title ?? "");
     }
-    const paused = view.playback.type === "paused";
     const pauseLabel = paused ? "Resume" : "Pause";
     if (pauseIcon) {
         pause.setAttribute("aria-label", pauseLabel);

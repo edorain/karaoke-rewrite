@@ -36,22 +36,20 @@
             <section class="playback" id="guest-playback" aria-label="Session playback" hidden>
                 <a class="playback-link" href="#queue" aria-labelledby="now-playing-label current-title open-queue-label">
                     <span id="open-queue-label" class="sr-only">Open Queue</span>
-                    <span class="now">
-                        <span class="cover"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg></span>
-                        <span class="track" role="status">
-                            <span id="now-playing-label" class="label">Now playing</span>
-                            <strong id="current-title">Waiting for the session</strong>
+                    <span class="current-track" role="status">
+                        <strong id="current-title">Waiting for the session</strong>
+                        <span class="playback-meta">
+                            <span id="now-playing-label">Now playing</span>
                             <span id="current-singer" class="secondary"></span>
                         </span>
                     </span>
-                    <span class="track" role="status">
-                        <span class="label">Up next</span>
-                        <strong id="next-title">—</strong>
-                        <span id="next-singer" class="secondary"></span>
+                    <span id="guest-up-next" class="up-next" role="status" hidden>
+                        <span class="up-next-label">Up next</span>
+                        <span class="up-next-window"><span id="next-title">—</span></span>
+                        <span id="next-singer" class="sr-only"></span>
                     </span>
-                    <span id="position" class="position" aria-label="Playback position"></span>
                 </a>
-                <button id="pause" class="icon-button primary" type="button" aria-label="Pause" disabled>
+                <button id="pause" class="icon-button" type="button" aria-label="Pause" disabled>
                     <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
                 </button>
                 <button id="skip" class="icon-button" type="button" aria-label="Skip song" disabled>
@@ -92,6 +90,10 @@
                 <h1 id="queue-heading" class="page-heading" tabindex="-1">Queue</h1>
                 <div class="form-card">
                     <h2>Shared playback</h2>
+                    <div id="queue-current" class="queue-current" hidden>
+                        <strong id="queue-current-title"></strong>
+                        <p id="position" class="position" aria-label="Playback position"></p>
+                    </div>
                     <button id="restart" class="restart" type="button" disabled>
                         <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart
                     </button>

@@ -377,6 +377,49 @@ async function checkHostLibraryLayout(host) {
     console.log("PASS host Library titles and actions at narrow and desktop widths");
 }
 
+async function checkGuestPlaybackSummary(guest) {
+    const longTitle = "長い曲名".repeat(16);
+    const viewport = { width: 320, height: 568, deviceScaleFactor: 1, mobile: true };
+    const reducedMotion = value => guest.call("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value }],
+    });
+    await guest.call("Emulation.setDeviceMetricsOverride", viewport);
+    await reducedMotion("no-preference");
+    await guest.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Resume'");
+    await guest.wait(`document.querySelector('#next-title').textContent === '新しい歌'`);
+    assert(await guest.js(`{
+        const selector = id => document.getElementById(id);
+        getComputedStyle(selector('guest-playback')).borderBottomWidth === '0px' &&
+            !selector('connection').getClientRects().length && document.querySelector('.brand').hidden &&
+            selector('now-playing-label').textContent === 'Paused' &&
+            selector('next-title').getAnimations().length === 0 &&
+            selector('position').closest('#queue') !== null;
+    }`), "the compact header displays playback status and keeps elapsed time in Queue");
+    await add(guest, longTitle);
+    await guest.click("#skip");
+    await guest.wait(`document.querySelector('#next-title').textContent === '${longTitle}'`);
+    await guest.wait("document.querySelector('#next-title').getAnimations().length === 1", "long Up Next title scrolls");
+    assert.equal(await guest.js("document.querySelector('#current-title').getAnimations().length"), 0);
+    await reducedMotion("reduce");
+    await guest.wait("document.querySelector('#next-title').getAnimations().length === 0");
+    await reducedMotion("no-preference");
+    await guest.call("Emulation.setDeviceMetricsOverride", { ...viewport, width: 1366, mobile: false });
+    await guest.wait("document.querySelector('#next-title').getAnimations().length === 0", "fitting Up Next title stays still");
+    await guest.call("Emulation.setDeviceMetricsOverride", viewport);
+    await guest.wait("document.querySelector('#next-title').getAnimations().length === 1", "Up Next scrolls again at phone width");
+    await guest.click("#skip");
+    await guest.wait(`document.querySelector('#current-title').textContent === '${longTitle}'`);
+    assert(await guest.js(`{
+        const title = document.querySelector('#current-title');
+        title.scrollWidth > title.clientWidth && title.getAnimations().length === 0 &&
+            document.querySelector('#next-title').getClientRects().length === 0;
+    }`), "a long current title stays still and an empty Up Next row disappears");
+    await guest.click(".playback a[href='#queue']");
+    await guest.wait(`document.querySelector('#queue-current-title').textContent === '${longTitle}' &&
+        document.querySelector('#queue-current-title').getClientRects().length > 0`);
+    console.log("PASS compact guest playback summary, Queue details and overflow-only motion with reduced motion");
+}
+
 let sockets;
 try {
     await mkdir(library);
@@ -538,6 +581,7 @@ exec mpv "$@"
     await checkLibraryRename(maya, host);
     await checkLibraryDelete(maya, host);
     await checkHostLibraryLayout(host);
+    await checkGuestPlaybackSummary(maya);
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

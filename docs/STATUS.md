@@ -54,7 +54,7 @@
 
 ## Sticky guest playback header
 
-- VERIFIED. The guest pages replace the Karaoke header with Now Playing while a song is active. The title area opens Queue, and Pause, Resume and Skip stay accessible while scrolling. The bottom dock carries navigation and notices. The [Chromium regression](../crates/karaoke-server/tests/phone-preview.mjs) covers idle, loading and paused states, sticky positioning at 320 pixels, Queue focus and independent transport controls. All six JavaScript session tests passed. `just check` passed with 103 tests passed and three skipped.
+- VERIFIED on the native server. The approved compact row replaces the Karaoke brand and live indicator during playback. The current title stays still, the Up Next title scrolls only when it overflows, and Queue shows the full current title and elapsed time. The [Chromium regression](../crates/karaoke-server/tests/phone-preview.mjs) covers sticky controls, Queue navigation, overflow after resize and reduced motion. All six JavaScript session tests passed. Physical-phone behavior and deployment of this header in Compose remain UNVERIFIED.
 - UNVERIFIED. Physical phone touch and keyboard behavior, and deployment of this update in Compose.
 
 ## Phase 2 queue management
