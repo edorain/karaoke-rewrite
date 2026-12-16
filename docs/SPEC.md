@@ -107,6 +107,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 - **HOSTUI01** The loopback host listener serves the desktop controls at `/` and redirects `/admin-preview` to `/`. The controls link to `/tv`. The guest listener serves its own layout at `/` and returns 404 for `/admin-preview` and the host stylesheet.
 - **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. Use the host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
+- **HOSTUI03** In the host Library, keep each song title and its actions side by side when the row has room. When space is tight, let the title use the full row width above Add, Rename and Delete. Wrap the actions within the row as needed.
 
 ## Phase 2 confirmed queue clear
 

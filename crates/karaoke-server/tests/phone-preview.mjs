@@ -292,6 +292,40 @@ async function checkLibraryDelete(guest, host) {
     console.log("PASS host library deletion, confirmation, queued song protection and guest catalog refresh");
 }
 
+async function checkHostLibraryLayout(host) {
+    const title = "長い曲名".repeat(16);
+    await copyFile(join(library, "First.mp4"), join(library, title + ".mp4"));
+    await host.click("#rescan");
+    const addSong = `#songs button[aria-label="Add ${title}"]`;
+    await host.wait(`Boolean(document.querySelector('${addSong}'))`);
+
+    for (const width of [240, 280, 320, 430, 1366]) {
+        await host.call("Emulation.setDeviceMetricsOverride", {
+            width, height: 844, deviceScaleFactor: 1, mobile: width < 500,
+        });
+        const layout = await host.js(`(() => {
+            const row = document.querySelector('${addSong}').closest('li');
+            const bounds = row.getBoundingClientRect();
+            const title = row.querySelector('.row-text').getBoundingClientRect();
+            const buttons = [...row.querySelectorAll('button')];
+            return {
+                labels: buttons.map(button => button.textContent).sort(),
+                titleWidth: title.width,
+                stacked: buttons.every(button => button.getBoundingClientRect().top >= title.bottom),
+                fits: buttons.every(button => {
+                    const rect = button.getBoundingClientRect();
+                    return rect.left >= bounds.left && rect.right <= bounds.right && rect.height >= 44;
+                }),
+            };
+        })()`);
+        assert.deepEqual(layout.labels, ["Add", "Delete", "Rename"]);
+        assert(layout.titleWidth >= 160, `host Library title has room at ${width}px`);
+        assert.equal(layout.stacked, width < 500, `host Library actions placement at ${width}px`);
+        assert(layout.fits, `host Library actions fit at ${width}px`);
+    }
+    console.log("PASS host Library titles and actions at narrow and desktop widths");
+}
+
 let sockets;
 try {
     await mkdir(library);
@@ -450,6 +484,7 @@ exec mpv "$@"
     await checkQueueClear(maya, host);
     await checkLibraryRename(maya, host);
     await checkLibraryDelete(maya, host);
+    await checkHostLibraryLayout(host);
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

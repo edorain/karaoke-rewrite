@@ -73,8 +73,8 @@
 .host-workspace #load-more { justify-self: start; margin: 0; }
 .host-workspace #songs { grid-template-columns: minmax(0, 1fr); }
 .host-workspace .row { min-height: 52px; background: var(--background); }
-.queue-panel .row, .youtube-panel .row { flex-wrap: wrap; }
-.queue-panel .row-text, .youtube-panel .row-text { flex: 1 1 10rem; }
+:is(#songs, .queue-panel, .youtube-panel) .row { flex-wrap: wrap; }
+:is(#songs, .queue-panel, .youtube-panel) .row-text { flex: 1 1 10rem; }
 .host-workspace .row-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .host-workspace .row-actions:empty { display: none; }
 .host-workspace .row-actions button { padding-inline: 11px; }
