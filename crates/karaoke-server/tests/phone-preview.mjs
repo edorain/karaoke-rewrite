@@ -168,6 +168,34 @@ async function add(client, title) {
     await client.click(selector);
 }
 
+async function checkGuestPressFeedback(client) {
+    await client.call("DOM.enable");
+    await client.call("CSS.enable");
+    const { root } = await client.call("DOM.getDocument");
+    for (const selector of ["#songs button", '.bottom-nav a[href="#queue"]']) {
+        const style = property => `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`;
+        assert.equal(await client.js(style("webkitTapHighlightColor")), "rgba(0, 0, 0, 0)",
+            `${selector} suppresses the browser tap flash`);
+        const restingStyle = await client.js(`[${style("backgroundColor")}, ${style("filter")}]`);
+        const { nodeId } = await client.call("DOM.querySelector", { nodeId: root.nodeId, selector });
+        await client.call("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+        assert.notDeepEqual(await client.js(`[${style("backgroundColor")}, ${style("filter")}]`), restingStyle,
+            `${selector} changes appearance while pressed`);
+        assert.notEqual(await client.js(style("borderTopLeftRadius")), "0px", `${selector} stays rounded`);
+        await client.call("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+    }
+    await client.js("document.querySelector('.bottom-nav a').focus({ preventScroll: true })");
+    for (const type of ["rawKeyDown", "keyUp"]) {
+        await client.call("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    }
+    assert(await client.js(`{
+        const queue = document.querySelector('.bottom-nav a[href="#queue"]');
+        const outline = getComputedStyle(queue);
+        document.activeElement === queue && queue.matches(':focus-visible') &&
+            outline.outlineStyle === 'solid' && outline.outlineWidth === '2px';
+    }`), "keyboard navigation keeps a visible focus ring");
+}
+
 async function checkDownloads(open, guest, env) {
     const provider = join(workspace, "fixture-yt-dlp");
     await writeFile(provider, `#!/bin/sh
@@ -427,6 +455,7 @@ exec mpv "$@"
     }
     await alex.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
     await alex.wait("document.querySelectorAll('#songs .row').length === 3");
+    await checkGuestPressFeedback(alex);
     assert(await alex.js(`{
         window.scrollTo(0, document.body.scrollHeight);
         document.querySelector('#songs .row:last-child').getBoundingClientRect().bottom <=

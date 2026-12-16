@@ -97,6 +97,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **UI02** Render Now Playing, Up Next and the ordered queue from the same server revision. Keep queue ownership, playback availability, singer identity and reconnect behavior from S02, S04, Q01–Q02 and P01. Render elapsed time from the server. Serve all page assets locally.
 - **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Show the requester's outcome in YouTube and apply the quality and caption choices to both download entry points.
 - **UI04** The guest sticky header and dock have backgrounds that reach both viewport edges. The header stays solid behind playback controls and fades at the lower edge. The playback card and bottom navigation retain their inset layout.
+- **UI05** Guest buttons and links use a pressed state in place of the browser tap highlight. Keyboard focus remains visible.
 
 ## Phase 2 library browsing
 
