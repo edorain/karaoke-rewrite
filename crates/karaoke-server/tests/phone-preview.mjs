@@ -137,6 +137,29 @@ async function singer(client, name) {
     await client.wait(`document.querySelector('#profile-name').textContent === '${name}'`);
 }
 
+async function checkGuestBackgroundWidth(client) {
+    for (const width of [320, 390, 1366]) {
+        await client.call("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: width < 500 });
+        assert(await client.js(`{
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            const viewportWidth = document.documentElement.clientWidth;
+            const spansViewport = rect => Math.abs(rect.left) < 1 && Math.abs(rect.right - viewportWidth) < 1;
+            const dockFade = getComputedStyle(document.querySelector('.dock'), '::before');
+            spansViewport(bounds('.guest-masthead')) && spansViewport(bounds('.dock')) &&
+                dockFade.left === '0px' && dockFade.right === '0px';
+        }`), `guest header and dock backgrounds reach both edges at ${width}px`);
+        assert(await client.js(`{
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            const hero = bounds('.hero');
+            const player = bounds('#guest-playback');
+            const nav = bounds('.bottom-nav');
+            hero.left > 0 && Math.abs(player.left - hero.left) < 1 && Math.abs(player.right - hero.right) < 1 &&
+                nav.left >= hero.left - 1 && nav.right <= hero.right + 1;
+        }`), `guest player and navigation stay within the content margins at ${width}px`);
+    }
+    await client.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+}
+
 async function add(client, title) {
     await page(client, "library");
     await client.fill("#search", title);
@@ -427,6 +450,7 @@ exec mpv "$@"
     await alex.fill("#search", "");
     await alex.wait("document.querySelectorAll('#songs .row').length === 3");
     await alex.wait("document.querySelector('#next-title').textContent === 'Second'");
+    await checkGuestBackgroundWidth(alex);
     assert(await alex.js(`{
         window.scrollTo(0, document.body.scrollHeight);
         const header = document.querySelector('.masthead');
