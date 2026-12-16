@@ -6,6 +6,7 @@
 
 ## Responsive phone layouts
 
+- VERIFIED from the user's 1260-pixel-wide phone screenshot. The guest Library cards, playback card and dock align on 50-pixel side gutters. The opaque sticky-header background ends at those same gutters. The footer fade leaves about 20 pixels of page background visible at either edge. Whether the desired change applies to the backgrounds or to the cards themselves is open.
 - VERIFIED. Host Library titles use the full row above Add, Rename and Delete when space is tight. The [Chromium regression](../crates/karaoke-server/tests/phone-preview.mjs) checks long Unicode titles, action placement and 44-pixel button targets at 240, 280, 320 and 430 CSS pixels, plus the side-by-side layout at 1366 pixels.
 - VERIFIED. At 320–430 CSS pixels the guest Library hero, search, filters and results, Queue card and rows, active playback header, YouTube cards and Profile card fill the content column. Restart and Load more size to their labels. At 240 pixels the YouTube Search and Download buttons wrap below full-width inputs and retain their intrinsic widths on both listeners.
 - VERIFIED. The browser regression passed with headless mpv and the local downloader fixture. All six JavaScript session tests passed. `just check` passed with 103 tests passed and three skipped. Physical phones, other browser engines and the Compose deployment of the layout change remain UNVERIFIED.
