@@ -2,6 +2,10 @@
 
 ## Next development slice
 
+- VERIFIED in Chromium mobile emulation. The host Library row fills its card, but Add, Rename and Delete take about 214 CSS pixels when they fit on one line. In a 320-pixel viewport, the 262-pixel row leaves about 17 pixels for the song title and folder. In a 280-pixel viewport, the text box reaches zero width. Long titles and folder names make these rows unusually tall. A follow-up can give the text its own line at narrow widths, as the host Queue already does when space is tight.
+- VERIFIED. At 320–430 CSS pixels the guest Library hero, search, filters and results, Queue card and rows, active playback header, YouTube cards and Profile card fill the content column. Restart and Load more size to their labels. At 240 pixels the YouTube Search and Download buttons wrap below full-width inputs and retain their intrinsic widths on both listeners.
+- The browser regression passed with headless mpv and the local downloader fixture. `just check` passed with 103 tests passed and three skipped. The reported device, browser and screen are UNVERIFIED.
+
 - Phase 2 host library deletion is implemented, and host drag-and-drop reorder remains deferred. The user auditioned the three CUDA vocal-separation copies. The next implementation slice is open pending a release decision.
 
 - VERIFIED. Compose enables the startup QR by default and accepts an explicit opt-out. Three tests cover configuration, terminal and TV QR parity, and local-only origins. A native startup smoke test decoded the terminal QR to the configured guest URL and verified the local TV link. `just check` passed with 96 tests passed and three skipped. Rebuilt Compose and a physical phone scan remain UNVERIFIED. See [Docker startup and logging](DOCKER.md#build-once-run-offline).
