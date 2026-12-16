@@ -2,7 +2,9 @@
 
 ## Next development slice
 
-- The next implementation slice is open pending the vocal-separation release decision. The user auditioned all three CUDA copies. Host drag-and-drop reorder remains deferred.
+- VERIFIED on 2026-12-16. [Slice 1 prepares requested songs and publishes shared status](SPEC.md#phase-2-requested-instrumental-preparation). The fake-separator scenario covers guest Add, current-song priority after a skip, host reorder, shared work for duplicates, paused playback isolation and status snapshots for both roles. Headless Chromium and mpv with a local fixture helper covered Library and Queue labels, failure, and a guest reconnect with the saved token. `just check` reported 105 passed and three skipped.
+- Next is slice 2, shared audio switching. The native server can opt in to a local helper with `KARAOKE_SEPARATOR_BIN`. A real separator model through this adapter, cache recovery and budgeting, and the attached-TV and Compose workload remain UNVERIFIED.
+- The user auditioned all three CUDA copies. Host drag-and-drop reorder remains deferred.
 
 ## Responsive phone layouts
 

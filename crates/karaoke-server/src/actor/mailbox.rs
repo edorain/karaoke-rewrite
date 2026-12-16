@@ -10,20 +10,19 @@ pub(super) async fn drive(
     mut session: Session,
 ) {
     // mpsc::Receiver::recv and cancellation are both cancel safe.
-    loop {
-        let message = tokio::select! {
-            biased;
-            () = shutdown.cancelled() => break,
-            message = receiver.recv() => message,
-        };
+    while let Some(message) = tokio::select! {
+        biased;
+        () = shutdown.cancelled() => None,
+        message = receiver.recv() => message,
+    } {
         match message {
-            Some(Message::Join {
+            Message::Join {
                 role,
                 token,
                 outbound,
                 cancelled,
                 response,
-            }) => {
+            } => {
                 let joined = session.join(role, token, outbound, cancelled);
                 if response.send(joined).is_err()
                     && let Some(connection) = joined
@@ -31,36 +30,38 @@ pub(super) async fn drive(
                     session.disconnect(connection);
                 }
             }
-            Some(Message::Command {
+            Message::Command {
                 connection,
                 request,
-            }) => session.command(connection, request),
-            Some(Message::Disconnect(connection)) => session.disconnect(connection),
-            Some(Message::Inspect(reply)) => {
+            } => session.command(connection, request),
+            Message::Disconnect(connection) => session.disconnect(connection),
+            Message::Inspect(reply) => {
                 if reply.send(session.diagnostics()).is_err() {
                     debug!("diagnostic requester disconnected");
                 }
             }
             #[cfg(test)]
-            Some(Message::LibraryScanned(scan)) => session.library_scanned(scan),
-            Some(Message::LibraryScannedAt(generation, scan)) => {
+            Message::LibraryScanned(scan) => session.library_scanned(scan),
+            Message::LibraryScannedAt(generation, scan) => {
                 if session.accepts_scan(generation) {
                     session.library_scanned(scan);
                 }
             }
-            Some(Message::RenameFinished(result)) => session.rename_finished(result),
-            Some(Message::DeleteFinished(result)) => session.delete_finished(result),
-            Some(Message::DownloadFinished(id, result)) => match result {
+            Message::RenameFinished(result) => session.rename_finished(result),
+            Message::DeleteFinished(result) => session.delete_finished(result),
+            Message::DownloadFinished(id, result) => match result {
                 Ok(song) => session.download_installed(id, song),
                 Err(status) => session.download_finished(id, status),
             },
-            Some(Message::PlayerObserved(observation)) => session.player_observed(observation),
-            Some(Message::BrowseLibrary { query, reply }) => {
+            Message::InstrumentalFinished(song, ready) => {
+                session.instrumental_finished(song, ready);
+            }
+            Message::PlayerObserved(observation) => session.player_observed(observation),
+            Message::BrowseLibrary { query, reply } => {
                 if reply.send(session.library_page(&query)).is_err() {
                     debug!("library requester disconnected");
                 }
             }
-            None => break,
         }
     }
     for (_, connection) in session.connections {

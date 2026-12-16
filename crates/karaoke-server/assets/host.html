@@ -23,6 +23,7 @@
                     <div class="track" role="status">
                         <h2 class="label">Now playing</h2>
                         <strong id="current-title">Waiting for the session</strong>
+                        <small id="current-instrumental" class="preparation" hidden></small>
                         <span id="current-singer" class="secondary"></span>
                     </div>
                     <div class="track" role="status">
@@ -74,6 +75,7 @@
                             </label>
                         </div>
                         <p id="library-status" class="status" role="status">Waiting for the library</p>
+                        <p id="instrumental-availability" class="status" hidden>Instrumental preparation is unavailable on this host.</p>
                         <ul id="songs" class="rows" aria-label="Song library"></ul>
                         <button id="load-more" type="button" hidden disabled>Load more</button>
                         <dialog id="rename-song-dialog" aria-labelledby="rename-song-heading">

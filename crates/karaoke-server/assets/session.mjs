@@ -141,6 +141,7 @@ export function createSessionClient({
     onNotice = () => {},
     onCatalog = () => {},
     onDownload = () => {},
+    onInstrumental = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -226,6 +227,11 @@ export function createSessionClient({
                     if (update.failure) onNotice(failureText[update.failure] ?? "Playback failed.");
                     break;
                 }
+                case "instrumentals":
+                case "instrumental_changed":
+                    if (!ready) throw new Error("Instrumental update before snapshot");
+                    onInstrumental(frame);
+                    break;
                 case "downloads_available":
                 case "download_status":
                 case "download_queue":

@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 use karaoke_core::{ClientId, Role};
 
 mod downloader;
+mod separator;
 
 pub use downloader::{DownloadWork, Downloader, Transfer, VideoMatch, YtDlp};
+
+pub use separator::{PreparedAudio, Separator};
 
 const MAX_JOBS: usize = 8;
 

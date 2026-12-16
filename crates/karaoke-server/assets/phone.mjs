@@ -39,6 +39,14 @@ const deleteSongTarget = pick("delete-song-target");
 const renameSongDialog = pick("rename-song-dialog");
 const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
+const instrumentalAvailability = pick("instrumental-availability");
+const currentInstrumental = pick("current-instrumental");
+const instrumentalLabels = {
+    waiting: "Waiting to prepare",
+    preparing: "Preparing instrumental",
+    ready: "Instrumental ready",
+    failed: "Couldn’t prepare instrumental",
+};
 const more = pick("load-more");
 const songIcon = pick("song-icon");
 const youtubeAvailability = pick("youtube-availability");
@@ -72,6 +80,7 @@ let member = null;
 let revision = null;
 let nextOffset = null;
 let libraryRevision = null;
+let instrumentals = null;
 let searchTimer = null;
 let browseRequest = null;
 let youtubeRequest = null;
@@ -154,6 +163,8 @@ function render(model, identity) {
     const next = view.pending[0];
     write(currentTitle, current?.title ?? "Pick a song to get started");
     write(currentSinger, current ? singerName(current.singer_id) : "");
+    currentInstrumental.dataset.instrumentalSong = current?.song_id ?? "";
+    renderInstrumental(currentInstrumental);
     write(nextTitle, next?.title ?? "No songs waiting");
     write(nextSinger, next ? singerName(next.singer_id) : "");
     const loading = view.playback.type === "loading";
@@ -202,7 +213,21 @@ function button(label, intent, description = "", extraClass = "") {
     return element;
 }
 
-function row(title, subtitle, actions) {
+function renderInstrumental(element) {
+    const song = element.dataset.instrumentalSong;
+    const status = instrumentals && song ? instrumentals.get(song) ?? "waiting" : "";
+    element.hidden = !status;
+    write(element, instrumentalLabels[status] ?? "");
+}
+
+function refreshInstrumentals(song) {
+    instrumentalAvailability.hidden = !live || instrumentals !== null;
+    for (const element of document.querySelectorAll("[data-instrumental-song]")) {
+        if (song === undefined || song === element.dataset.instrumentalSong) renderInstrumental(element);
+    }
+}
+
+function row(title, subtitle, actions, song) {
     const item = document.createElement("li");
     item.className = "row";
     const text = document.createElement("span");
@@ -212,6 +237,13 @@ function row(title, subtitle, actions) {
         const details = document.createElement("small");
         details.textContent = subtitle;
         text.append(details);
+    }
+    if (song) {
+        const status = document.createElement("small");
+        status.className = "preparation";
+        status.dataset.instrumentalSong = song;
+        renderInstrumental(status);
+        text.append(status);
     }
     const controls = document.createElement("span");
     controls.className = "row-actions";
@@ -241,7 +273,7 @@ function renderQueue() {
                 type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
             }, `Remove ${entry.title}`));
         }
-        return row(entry.title, singerName(entry.singer_id), actions);
+        return row(entry.title, singerName(entry.singer_id), actions, entry.song_id);
     });
     queueRows.replaceChildren(...entries);
     write(queueCount, pending.length ? `(${pending.length})` : "");
@@ -266,7 +298,7 @@ function renderLibrary(page, offset) {
         if (renameSongDialog && member?.role === "host") {
             actions.unshift(renameButton(song), deleteButton(song));
         }
-        return row(song.title, "", actions);
+        return row(song.title, "", actions, song.song_id);
     });
     if (offset === 0) songs.replaceChildren(...entries);
     else songs.append(...entries);
@@ -415,6 +447,7 @@ const session = createSessionClient({
         connection.dataset.live = String(live);
         write(connection, status);
         if (!live) {
+            instrumentals = null;
             browseRequest?.abort();
             youtubeRequest?.abort();
             youtubeRequest = null;
@@ -424,6 +457,7 @@ const session = createSessionClient({
             if (downloadJobs) downloadJobs.hidden = true;
             downloadActive = false;
         }
+        refreshInstrumentals();
         showDownloadForms(live && !downloadForm.hidden);
         syncControls();
     },
@@ -434,6 +468,15 @@ const session = createSessionClient({
             showNotice("The library changed. Review the song before deleting.");
         }
         return browse();
+    },
+    onInstrumental(frame) {
+        if (frame.type === "instrumentals") {
+            instrumentals = new Map(Object.entries(frame.songs));
+            refreshInstrumentals();
+        } else if (instrumentals) {
+            instrumentals.set(frame.song_id, frame.status);
+            refreshInstrumentals(frame.song_id);
+        }
     },
     onDownload(frame) {
         switch (frame.type) {

@@ -5,6 +5,7 @@ pub mod config;
 pub mod download_worker;
 pub mod library_worker;
 pub mod player_worker;
+pub mod separator_worker;
 pub mod web;
 
 #[cfg(test)]
@@ -21,11 +22,12 @@ use std::{
     collections::BTreeSet,
     io::{self, Write as _},
     net::SocketAddr,
+    path::Path,
     sync::Arc,
     time::Duration,
 };
 
-use karaoke_jobs::YtDlp;
+use karaoke_jobs::{Separator, YtDlp};
 use karaoke_library::FileMediaStore;
 use karaoke_protocol::WireRole;
 use thiserror::Error;
@@ -79,12 +81,13 @@ async fn run(config: Config) -> Result<(), RunError> {
     let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
     let mut workers = JoinSet::new();
     let downloader = checked_downloader(&config).await;
+    let separator = checked_separator(&config).await;
     start_actor(
         &mut workers,
         &shutdown,
         (tx.clone(), rx),
         &config,
-        downloader.clone(),
+        (downloader.clone(), separator),
     );
     let search_permits = Arc::new(Semaphore::new(2));
     for (listener, endpoint, role) in [
@@ -159,14 +162,29 @@ async fn checked_downloader(config: &Config) -> Option<Arc<YtDlp>> {
         .map(Arc::new)
 }
 
+async fn checked_separator(config: &Config) -> Option<Separator> {
+    let (root, executable) = config
+        .library_root
+        .as_ref()
+        .zip(config.separator.as_ref())?;
+    match Separator::check(executable.clone(), Path::new(root)).await {
+        Ok(separator) => Some(separator),
+        Err(error) => {
+            tracing::warn!(%error, "vocal separator unavailable");
+            None
+        }
+    }
+}
+
 fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     mailbox: (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
     config: &Config,
-    downloader: Option<Arc<YtDlp>>,
+    adapters: (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
     let (tx, rx) = mailbox;
+    let (downloader, separator) = adapters;
     let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
         let (playback, desired) = watch::channel(player_worker::Desired::default());
@@ -188,6 +206,15 @@ fn start_actor(
                 scan_generation: generation,
             }
         });
+        let separator = separator.map(|separator| {
+            separator_worker::start(
+                workers,
+                separator,
+                store.clone(),
+                tx.clone(),
+                shutdown.clone(),
+            )
+        });
         let options = config.mpv.clone();
         let volume = config.volume;
         let player_shutdown = shutdown.clone();
@@ -203,6 +230,7 @@ fn start_actor(
                     player: playback,
                     volume,
                     download,
+                    separator,
                     rename: Some(library.renames),
                     delete: Some(library.deletes),
                 },

@@ -18,10 +18,16 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use crate::{download_worker::DownloadTask, library_worker::Scanned, player_worker::Desired};
+use crate::{
+    download_worker::DownloadTask, library_worker::Scanned, player_worker::Desired,
+    separator_worker::Preparation,
+};
 
 mod downloads;
 mod edits;
+#[cfg(test)]
+mod instrumental_tests;
+mod instrumentals;
 mod library;
 mod mailbox;
 #[cfg(test)]
@@ -29,6 +35,7 @@ mod player_tests;
 mod recent;
 use downloads::Downloads;
 use edits::{Edits, Renames};
+use instrumentals::Instrumentals;
 use library::Library;
 use recent::Recent;
 
@@ -69,6 +76,7 @@ pub(crate) enum Message {
     DeleteFinished(io::Result<()>),
     PlayerObserved(PlaybackObservation),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
+    InstrumentalFinished(SongId, Preparation),
     BrowseLibrary {
         query: LibraryQuery,
         reply: oneshot::Sender<LibraryPage>,
@@ -104,6 +112,7 @@ pub(crate) struct Session {
     renames: Renames,
     edits: Edits,
     downloads: Downloads,
+    instrumentals: Instrumentals,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -127,6 +136,7 @@ impl Session {
             renames: Renames::default(),
             edits: Edits::default(),
             downloads: Downloads::default(),
+            instrumentals: Instrumentals::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -194,6 +204,9 @@ impl Session {
         });
         drop(initial);
         self.send_download_state(&outbound, role, singer)?;
+        if let Some(frame) = self.instrumentals.snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
         self.connections.insert(
             id,
             Connection {
@@ -445,6 +458,7 @@ impl Session {
         if applied.events.is_empty() {
             return;
         }
+        let catalog_changed = self.state.catalog_revision() != applied.state.catalog_revision();
         self.state = applied.state;
         if let Some(player) = &self.player {
             let desired = Desired::from(&self.state);
@@ -476,6 +490,10 @@ impl Session {
             );
             false
         });
+        if catalog_changed {
+            self.reconcile_instrumentals();
+        }
+        self.schedule_instrumental();
     }
 
     pub(crate) fn diagnostics(&self) -> Diagnostics {
@@ -527,6 +545,7 @@ pub(crate) async fn run_with_library(
             download: None,
             rename: None,
             delete: None,
+            separator: None,
         },
     )
     .await;
@@ -542,6 +561,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) player: watch::Sender<Desired>,
     pub(crate) volume: Volume,
     pub(crate) download: Option<DownloadChannels>,
+    pub(crate) separator: Option<mpsc::Sender<SongId>>,
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
 }
@@ -555,6 +575,9 @@ pub(crate) async fn run_with_workers(
     let mut session = Session::from_state(state);
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
+    if let Some(separator) = workers.separator {
+        session.configure_separator(separator);
+    }
     if let Some(download) = workers.download {
         session.downloads.configure(download.work);
         session.downloads.enable_scans(download.scan_generation);

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use karaoke_core::{Rejection, Role};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -137,6 +139,18 @@ pub struct WireDownloadCopy {
     pub captions: bool,
 }
 
+/// Shared instrumental preparation status for a library song.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireInstrumentalStatus {
+    /// The separator is processing this song.
+    Preparing,
+    /// The worker published the instrumental.
+    Ready,
+    /// The worker could not prepare the song.
+    Failed,
+}
+
 /// A versioned server-to-client application message.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -215,6 +229,22 @@ pub enum ServerMessage {
         job_id: u64,
         /// State of the job.
         status: WireDownloadStatus,
+    },
+    /// Shared preparation snapshot. Presence also advertises the separator.
+    Instrumentals {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Song statuses that differ from Waiting.
+        songs: BTreeMap<String, WireInstrumentalStatus>,
+    },
+    /// A preparation update independent of the playback revision.
+    InstrumentalChanged {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Exact relative song ID.
+        song_id: String,
+        /// Latest preparation status.
+        status: WireInstrumentalStatus,
     },
     /// Reply to an application ping.
     Pong {

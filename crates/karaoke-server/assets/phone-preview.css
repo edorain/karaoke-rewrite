@@ -163,7 +163,7 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 .row:nth-child(3n + 2) .cover { background: linear-gradient(145deg, #633655, #362138); color: #ffd0e9; }
 .row:nth-child(3n) .cover { background: linear-gradient(145deg, #334c76, #202a4c); color: #d0e4ff; }
 .row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
-.row-text small { display: block; color: var(--muted); font-weight: 400; }
+.row-text small:not([hidden]), .preparation:not([hidden]) { display: block; color: var(--muted); font-weight: 400; }
 .row-actions:empty { display: none; }
 
 button {

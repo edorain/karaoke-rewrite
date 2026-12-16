@@ -316,6 +316,12 @@ impl State {
         self.catalog_revision
     }
 
+    /// Returns whether a song belongs to the currently published catalog.
+    #[must_use]
+    pub fn has_song(&self, song: &SongId) -> bool {
+        self.catalog.contains_key(song)
+    }
+
     /// Checks whether the host may rename a catalogued song to the given ID.
     ///
     /// # Errors

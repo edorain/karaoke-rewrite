@@ -27,6 +27,7 @@ pub(crate) struct Config {
     pub(crate) library_root: Option<String>,
     pub(crate) mpv: MpvOptions,
     pub(crate) volume: Volume,
+    pub(crate) separator: Option<PathBuf>,
     pub(crate) yt_dlp: Option<String>,
 }
 
@@ -60,6 +61,8 @@ pub(crate) enum ConfigError {
     MpvScreen,
     #[error("KARAOKE_YT_DLP_BIN must be a nonempty executable name or path")]
     DownloadExecutable,
+    #[error("KARAOKE_SEPARATOR_BIN must be an absolute executable path")]
+    SeparatorExecutable,
     #[error("KARAOKE_VOLUME must be a whole percentage from zero to 100")]
     Volume,
 }
@@ -78,6 +81,7 @@ struct Raw {
     mpv_screen: Option<String>,
     volume: Option<String>,
     yt_dlp: Option<String>,
+    separator: Option<String>,
 }
 
 impl Config {
@@ -126,6 +130,7 @@ impl Raw {
             "KARAOKE_MPV_BIN" => Some(&mut self.mpv_executable),
             "KARAOKE_MPV_HEADLESS" => Some(&mut self.mpv_headless),
             "KARAOKE_MPV_SCREEN" => Some(&mut self.mpv_screen),
+            "KARAOKE_SEPARATOR_BIN" => Some(&mut self.separator),
             "KARAOKE_YT_DLP_BIN" => Some(&mut self.yt_dlp),
             "KARAOKE_VOLUME" => Some(&mut self.volume),
             _ => None,
@@ -146,6 +151,7 @@ impl Raw {
             "KARAOKE_MPV_SCREEN",
             "KARAOKE_VOLUME",
             "KARAOKE_YT_DLP_BIN",
+            "KARAOKE_SEPARATOR_BIN",
         ] {
             if let (Some(value), Some(slot)) = (env::var_os(key), self.slot(key)) {
                 *slot = Some(
@@ -198,6 +204,10 @@ impl Raw {
         if self.yt_dlp.as_ref().is_some_and(String::is_empty) {
             return Err(ConfigError::DownloadExecutable);
         }
+        let separator = self.separator.map(PathBuf::from);
+        if separator.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err(ConfigError::SeparatorExecutable);
+        }
         Ok(Config {
             guest,
             host,
@@ -205,6 +215,7 @@ impl Raw {
             startup_qr,
             library_root: self.library_root,
             yt_dlp: self.yt_dlp,
+            separator,
             mpv: mpv_options(
                 self.mpv_executable,
                 self.mpv_headless.as_deref(),

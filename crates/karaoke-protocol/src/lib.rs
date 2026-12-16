@@ -13,6 +13,8 @@ mod download_options_tests;
 #[cfg(test)]
 mod download_tests;
 #[cfg(test)]
+mod instrumental_tests;
+#[cfg(test)]
 mod tests;
 
 use serde::{Deserialize, Serialize};
@@ -27,8 +29,8 @@ pub use library::{
     LibraryWarningReason, encode_library,
 };
 pub use server::{
-    ErrorCode, ServerMessage, WireDownloadCopy, WireDownloadJob, WireDownloadStatus, WireRejection,
-    WireRole, decode_server, encode_server,
+    ErrorCode, ServerMessage, WireDownloadCopy, WireDownloadJob, WireDownloadStatus,
+    WireInstrumentalStatus, WireRejection, WireRole, decode_server, encode_server,
 };
 pub use token::{InvalidToken, SessionToken};
 pub use view::{EntryView, PlaybackView, PublicState, SingerView, WireEvent, WireFailure};
