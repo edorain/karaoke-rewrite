@@ -19,13 +19,9 @@ impl Engine {
             };
             let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
             let original = self.audio_id().await?;
-            // The primary MP4 is already open under the forced MOV demuxer.
-            self.exchange(json!([
-                "set_property",
-                "options/demuxer-lavf-format",
-                "flac"
-            ]))
-            .await?;
+            // The primary MP4 is already open. Let libavformat probe the cache file.
+            self.exchange(json!(["set_property", "options/demuxer-lavf-format", ""]))
+                .await?;
             self.exchange(json!(["audio-add", path, "auto"])).await?;
             let tracks = self.exchange(json!(["get_property", "track-list"])).await?;
             let instrumental = tracks
@@ -34,6 +30,7 @@ impl Engine {
                 .flatten()
                 .find(|track| {
                     track.get("type").and_then(Value::as_str) == Some("audio")
+                        && track.get("codec").and_then(Value::as_str) == Some("flac")
                         && track.get("external-filename").and_then(Value::as_str) == Some(path)
                 })
                 .and_then(|track| track.get("id").and_then(Value::as_u64))

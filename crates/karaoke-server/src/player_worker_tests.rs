@@ -177,3 +177,78 @@ async fn real_mpv_plays_checked_mp4_to_headless_eof() {
         .expect("mpv test task was spawned")
         .expect("mpv test task succeeds");
 }
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_rejects_invalid_instrumental_and_can_retry_on_the_same_load() {
+    let runtime = tokio::runtime::Handle::current();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || exercise_audio_fallback(runtime));
+    timeout(Duration::from_secs(25), tasks.join_next())
+        .await
+        .expect("headless playback and cleanup are bounded")
+        .expect("mpv test task was spawned")
+        .expect("mpv test task succeeds");
+}
+
+fn exercise_audio_fallback(runtime: tokio::runtime::Handle) {
+    use karaoke_core::PlayToken;
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+
+    let root = tempfile::tempdir().expect("isolated audio fixture");
+    let video = root.path().join("song.mp4");
+    let audio = root.path().join("instrumental.mp4");
+    let output = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=160x90:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+        ])
+        .arg(&video)
+        .output()
+        .expect("FFmpeg starts");
+    assert!(output.status.success(), "{output:?}");
+    fs::write(&audio, b"not a FLAC").expect("unreadable audio fixture");
+
+    let mut player = MpvPlayer::new(
+        runtime,
+        MpvOptions {
+            output: MpvOutput::Headless,
+            ..MpvOptions::default()
+        },
+    );
+    let token = PlayToken::new(1);
+    player.load(&video, token).expect("mpv loads the MP4");
+    assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+    assert!(player.select_audio(Some(&audio)).is_err());
+    assert_eq!(player.active_token(), Some(token));
+
+    let output = std::process::Command::new("ffmpeg")
+        .args(["-y", "-v", "error", "-i"])
+        .arg(&video)
+        .args(["-map", "0:a:0", "-f", "flac"])
+        .arg(&audio)
+        .output()
+        .expect("FFmpeg starts");
+    assert!(output.status.success(), "{output:?}");
+    player
+        .select_audio(Some(&audio))
+        .expect("a validated FLAC can be selected on the same load");
+    player
+        .select_audio(None)
+        .expect("Original is still available");
+    player.stop().expect("process is reaped");
+}

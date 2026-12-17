@@ -101,7 +101,6 @@ cargo +nightly fuzz run filename fuzz/corpus/filename fuzz/seeds/filename -- -se
 
 Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directories before the fuzz runs. The separate fuzz workspace keeps the sanitizer toolchain and libFuzzer out of the application dependency graph.
 
-
 ## Phase 2 shared audio selection
 
 1. Start the native server with a configured separator and a library MP4 with a known audio offset and lyric track. Open the host page and two guest sessions.
