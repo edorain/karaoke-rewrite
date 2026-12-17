@@ -74,6 +74,7 @@ const downloadStatus = pick("download-status");
 const downloadVideo = pick("download-video");
 const downloadAnnouncement = pick("download-announcement");
 const openDownloadDetails = pick("open-download-details");
+const dismissDownload = pick("dismiss-download");
 const downloadDetails = pick("download-details");
 const downloadDescription = pick("download-description");
 const retryDownload = pick("retry-download");
@@ -113,6 +114,13 @@ let downloadProgress = null;
 let downloadCopy = null;
 let rejectedDownload = null;
 let downloadRetryIntent = null;
+const dismissedDownloadKey = "karaoke.dismissedDownload";
+let dismissedDownload = null;
+try {
+    dismissedDownload = sessionStorage.getItem(dismissedDownloadKey);
+} catch {
+    // Keep dismissal in memory when browser storage is unavailable.
+}
 
 function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -161,6 +169,8 @@ function renderDownload() {
     const message = rejectedDownload?.message ?? downloadMessages[status] ?? "";
     const copy = rejectedDownload?.copy ?? downloadCopy;
     const hasIssue = Boolean(rejectedDownload || downloadIssues.has(status));
+    const succeeded = !rejectedDownload && status === "succeeded";
+    const dismissed = succeeded && dismissedDownload === String(downloadProgress.job_id);
     downloadRetryIntent = rejectedDownload ? rejectedDownload.retry : null;
     if (!rejectedDownload && copy && (status === "failed" || status === "timed_out")) {
         downloadRetryIntent = {
@@ -170,16 +180,27 @@ function renderDownload() {
             captions: copy.captions,
         };
     }
-    downloadBanner.hidden = !message;
+    downloadBanner.hidden = !message || dismissed;
     openDownloadDetails.hidden = !hasIssue;
+    dismissDownload.hidden = !succeeded || dismissed;
     downloadVideo.hidden = !copy?.video_id;
     write(downloadStatus, message);
-    write(downloadAnnouncement, message);
+    write(downloadAnnouncement, dismissed ? "" : message);
     write(downloadVideo, copy?.video_id ? `YouTube video ${copy.video_id}` : "");
     write(downloadDescription, copy ? `${message} ${describeDownloadCopy(copy)}` : message);
     retryDownload.hidden = !downloadRetryIntent;
     if (!hasIssue && downloadDetails.open) downloadDetails.close();
     syncDownloadControls();
+}
+
+function rememberDownloadDismissal(jobId) {
+    dismissedDownload = jobId;
+    try {
+        if (jobId === null) sessionStorage.removeItem(dismissedDownloadKey);
+        else sessionStorage.setItem(dismissedDownloadKey, jobId);
+    } catch {
+        // The current page can still hide the banner.
+    }
 }
 
 function syncDownloadControls() {
@@ -591,6 +612,7 @@ const session = createSessionClient({
     },
     onNotice: showNotice,
     onNewSession() {
+        rememberDownloadDismissal(null);
         downloadProgress = null;
         downloadCopy = null;
         rejectedDownload = null;
@@ -717,6 +739,16 @@ downloadForm.addEventListener("submit", event => {
 });
 
 openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());
+dismissDownload.addEventListener("click", () => {
+    if (rejectedDownload || downloadProgress?.status !== "succeeded") return;
+    const hadFocus = document.activeElement === dismissDownload;
+    rememberDownloadDismissal(String(downloadProgress.job_id));
+    renderDownload();
+    if (hadFocus) {
+        document.querySelector('.bottom-nav [aria-current="page"], .host-navigation a[href="#youtube"]')
+            ?.focus({ preventScroll: true });
+    }
+});
 retryDownload.addEventListener("click", () => {
     if (downloadRetryIntent && dispatch(downloadRetryIntent)) downloadDetails.close();
 });

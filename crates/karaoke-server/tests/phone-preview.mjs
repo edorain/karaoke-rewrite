@@ -91,8 +91,8 @@ function browser(chrome) {
         });
     }
 
-    return async function open(url) {
-        const { browserContextId } = await send("Target.createBrowserContext");
+    return async function open(url, context) {
+        const { browserContextId } = context ?? await send("Target.createBrowserContext");
         const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
         const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
         const call = (method, params) => send(method, params, sessionId);
@@ -109,6 +109,7 @@ function browser(chrome) {
         return {
             call,
             js,
+            openTab: url => open(url, { browserContextId }),
             sessionId,
             wait: (expression, label = expression) => until(async () => {
                 assert.deepEqual(errors, []);
@@ -259,6 +260,7 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij0 360p cc\]/);
     assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij1 720p\]/);
     await checkDownloadFeedback(open, guest, `http://${env.KARAOKE_HOST_BIND}`);
+    await checkDownloadDismissal(open, guest, `http://${env.KARAOKE_HOST_BIND}`);
     assert.match(diagnostics.join(""), /private fixture diagnostic/);
     assert.doesNotMatch(diagnostics.join(""), /diagnostic limit sentinel/);
 }
@@ -325,6 +327,74 @@ async function checkDownloadFeedback(open, guest, host) {
     await hostRequester.click("#open-download-details");
     assert(await hostRequester.js("document.querySelector('#retry-download').hidden"),
         "invalid links need correction before resubmission");
+}
+
+async function checkDownloadDismissal(open, guest, host) {
+    const live = "document.querySelector('#connection')?.textContent === 'Live'";
+    const enabled = "!document.querySelector('#download-submit').disabled";
+    const hidden = "document.querySelector('#download-banner').hidden";
+    const dismiss = "#dismiss-download";
+    const buttonHidden = `document.querySelector('${dismiss}').hidden`;
+
+    async function submit(client, video) {
+        await client.wait(enabled);
+        await client.fill("#download-url", `https://youtu.be/${video}`);
+        await client.click("#download-submit");
+    }
+
+    async function success(client, video) {
+        await client.wait(`!(${hidden}) &&
+            document.querySelector('#download-status').textContent === 'Download added to the song library.'`);
+        assert((await readdir(library)).includes(`Acquired song [${video}].mp4`));
+        assert(await client.js(`Boolean(document.querySelector('${dismiss}'))`), "success has a dismiss button");
+        assert.equal(await client.js(buttonHidden), false);
+    }
+
+    for (const [origin, first, second] of [
+        [guest, "dismiss0001", "dismiss0002"],
+        [host, "dismiss0003", "dismiss0004"],
+    ]) {
+        const client = await open(origin + "/#youtube");
+        await client.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+        await client.wait(live);
+        await submit(client, first);
+        await success(client, first);
+        await client.js(`document.querySelector('${dismiss}').focus()`);
+        await client.click(dismiss);
+        assert.equal(await client.js(hidden), true);
+        assert(await client.js("document.activeElement.matches('nav a')"), "dismissal returns keyboard focus to navigation");
+        assert.equal(await client.js("document.querySelector('#download-announcement').textContent"), "");
+        if (origin === guest) {
+            const otherTab = await client.openTab(origin + "/");
+            await success(otherTab, first);
+            await page(client, "queue");
+        } else {
+            await client.click('.host-navigation a[href="#pending-queue"]');
+            await client.wait("location.hash === '#pending-queue'");
+        }
+        assert.equal(await client.js(hidden), true);
+        await client.fill("#download-url", "https://youtu.be/reconnect00");
+        closedSockets.delete(client.sessionId);
+        await client.js("window.dispatchEvent(new Event('online'))");
+        await until(() => closedSockets.has(client.sessionId), "download requester reconnects");
+        // Replayed success clears the URL field, even when the banner stays dismissed.
+        await client.wait(`${live} && ${enabled} && document.querySelector('#download-url').value === ''`);
+        assert.equal(await client.js(hidden), true);
+        await client.call("Page.reload", {});
+        // The replayed outcome still updates the status inside the hidden banner.
+        await client.wait(`${live} && document.querySelector('#download-status').textContent === 'Download added to the song library.'`);
+        assert.equal(await client.js(hidden), true);
+        if (origin === guest) await page(client, "youtube");
+        await submit(client, second);
+        await success(client, second);
+        await client.click(dismiss);
+        await submit(client, "failure0002");
+        await client.wait(`!(${hidden}) && document.querySelector('#download-status').textContent === 'Download failed.'`);
+        assert.equal(await client.js(buttonHidden), true);
+        await client.click("#open-download-details");
+        await client.wait("document.querySelector('#download-details').open && !document.querySelector('#retry-download').hidden");
+    }
+    console.log("PASS guest and host download success dismissal, reconnect, reload and subsequent outcomes");
 }
 
 async function checkQueueClear(guest, host) {

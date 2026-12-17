@@ -99,6 +99,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWF01** Guest and host pages show a sticky banner for the requester's latest download. The banner stays within the viewport while scrolling search results or viewing Queue. Failures include a Details button. A live region announces status and errors without moving focus.
 - **DWF02** Distinguish a time limit, full download queue, busy requester, unavailable downloader and invalid link. Show a generic message for other failures. Keep a bounded excerpt of failed subprocess output in server logs.
 - **DWF03** Show the video identifier and selected quality and captions in failure details when available. Restore terminal job details privately to the same identity after reconnect. Retry a failed or timed-out job with the original video and settings. A temporary admission rejection can be retried from the same tab with the attempted settings.
+- **DWF04** Guests and the host can dismiss their latest download success banner. Keep that success hidden during navigation, reconnect and reload in the same tab. Show the next download outcome as usual, including failure details and retry.
 - **Acceptance.** Chromium with a local downloader fixture exercises a failure from the last search result and another while viewing Queue at 320 CSS pixels. Check status visibility, playback control access, stable focus, requester privacy, reconnect, and retry with the same settings. The actor scenarios exercise timeout details and the queue-full rejection.
 
 ## Phase 2 download and queue follow-ups
