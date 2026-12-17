@@ -4,6 +4,9 @@
 
 - VERIFIED on 2026-12-16. [Slice 1 prepares requested songs and publishes shared status](SPEC.md#phase-2-requested-instrumental-preparation). The fake-separator scenario covers guest Add, current-song priority after a skip, host reorder, shared work for duplicates, paused playback isolation and status snapshots for both roles. Headless Chromium and mpv with a local fixture helper covered Library and Queue labels, failure, and a guest reconnect with the saved token. `just check` reported 105 passed and three skipped.
 - Next is slice 2, shared audio switching. The native server can opt in to a local helper with `KARAOKE_SEPARATOR_BIN`. A real separator model through this adapter, cache recovery and budgeting, and the attached-TV and Compose workload remain UNVERIFIED.
+- Start slice 2 with the headless mpv switching spike from the plan. Use a prepared FLAC and an MP4 with a nonzero audio offset, embedded subtitles and an external subtitle file. Check same-position switching while playing and paused before wiring the server and phone controls.
+- VERIFIED on 2026-12-16. The deployed guest page served the slice 1 status UI. In default Compose, “Instrumental preparation is unavailable on this host” is expected. The image includes FFmpeg, and Compose leaves `KARAOKE_SEPARATOR_BIN` unset. The feasibility study’s local Demucs executable is a Python entry point that requires a wrapper to meet the [helper contract](SPEC.md#local-separator-helper).
+- Slice 3 includes delivering a compatible wrapper, making the Demucs runtime and local model available inside the container, and configuring `KARAOKE_SEPARATOR_BIN` to the wrapper’s absolute container path. Verify a guest request reaches **Instrumental ready** on a cold offline Compose start. The real backend and GPU and attached-TV checks remain open.
 - The user auditioned all three CUDA copies. Host drag-and-drop reorder remains deferred.
 
 ## Responsive phone layouts
