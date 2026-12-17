@@ -176,6 +176,27 @@ async fn checked_separator(config: &Config) -> Option<Separator> {
     }
 }
 
+fn start_download_worker(
+    workers: &mut JoinSet<io::Result<()>>,
+    shutdown: &CancellationToken,
+    tx: &mpsc::Sender<actor::Message>,
+    downloader: Arc<YtDlp>,
+    scan_generation: watch::Sender<u64>,
+) -> actor::DownloadChannels {
+    let (jobs, work) = mpsc::channel(1);
+    let download_tx = tx.clone();
+    let stop = shutdown.clone();
+    let runtime = tokio::runtime::Handle::current();
+    workers.spawn_blocking(move || {
+        download_worker::run(downloader.as_ref(), work, &download_tx, &stop, &runtime);
+        Ok(())
+    });
+    actor::DownloadChannels {
+        work: jobs,
+        scan_generation,
+    }
+}
+
 fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
@@ -193,33 +214,28 @@ fn start_actor(
         let (generation, seen) = watch::channel(0);
         let library = start_library_worker(workers, shutdown, &tx, &store, seen);
         let download = downloader.map(|downloader| {
-            let (jobs, work) = mpsc::channel(1);
-            let download_tx = tx.clone();
-            let stop = shutdown.clone();
-            let runtime = tokio::runtime::Handle::current();
-            workers.spawn_blocking(move || {
-                download_worker::run(downloader.as_ref(), work, &download_tx, &stop, &runtime);
-                Ok(())
-            });
-            actor::DownloadChannels {
-                work: jobs,
-                scan_generation: generation,
-            }
+            start_download_worker(workers, shutdown, &tx, downloader, generation)
         });
-        let separator = separator.map(|separator| {
-            separator_worker::start(
-                workers,
-                separator,
-                store.clone(),
-                tx.clone(),
-                shutdown.clone(),
-            )
-        });
+        let (preparation, audio) = separator
+            .map(|separator| {
+                separator_worker::start(
+                    workers,
+                    separator,
+                    store.clone(),
+                    tx.clone(),
+                    shutdown.clone(),
+                )
+            })
+            .unzip();
         let options = config.mpv.clone();
         let volume = config.volume;
         let player_shutdown = shutdown.clone();
         workers.spawn_blocking(move || {
-            player_worker::run(&store, options, desired, &tx, &player_shutdown)
+            let sources = player_worker::Sources {
+                store: &store,
+                audio,
+            };
+            player_worker::run_with_audio(sources, options, desired, &tx, &player_shutdown)
         });
         workers.spawn(async move {
             actor::run_with_workers(
@@ -230,7 +246,7 @@ fn start_actor(
                     player: playback,
                     volume,
                     download,
-                    separator,
+                    separator: preparation,
                     rename: Some(library.renames),
                     delete: Some(library.deletes),
                 },

@@ -1,9 +1,9 @@
-use karaoke_core::{Command, DisplayName, EntryId, SongId, Volume};
+use karaoke_core::{Command, DisplayName, EntryId, PlayToken, SongId, Volume};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::{MAX_INBOUND_BYTES, ProtocolVersion, SessionToken, WireRejection};
+use crate::{MAX_INBOUND_BYTES, ProtocolVersion, SessionToken, WireAudioMode, WireRejection};
 
 /// A versioned client-to-server application message.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -124,6 +124,13 @@ pub enum Intent {
     Pause,
     /// Resume playback.
     Resume,
+    /// Select the shared audio for the current load.
+    SelectAudio {
+        /// Generation supplied by the server.
+        play_token: u64,
+        /// Requested audio track.
+        mode: WireAudioMode,
+    },
     /// Set the playback volume.
     SetVolume {
         /// Whole percentage from zero to 100.
@@ -152,6 +159,7 @@ impl Intent {
             | Self::Restart
             | Self::Pause
             | Self::Resume
+            | Self::SelectAudio { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -174,6 +182,7 @@ impl Intent {
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
             | Self::RenameSelf { .. }
+            | Self::SelectAudio { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -214,6 +223,7 @@ impl TryFrom<Intent> for Command {
             Intent::Restart => Self::Restart,
             Intent::Pause => Self::Pause,
             Intent::Resume => Self::Resume,
+            Intent::SelectAudio { play_token, .. } => Self::SelectAudio(PlayToken::new(play_token)),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
     }

@@ -1,12 +1,14 @@
 //! Supervised execution of the actor's desired playback state.
 
-use std::{io, time::Duration};
+use std::{fs::File, io, path::PathBuf, sync::Arc, time::Duration};
 
 use karaoke_core::{
     EntryId, PlayToken, Playback, PlaybackFailure, PlaybackObservation, SongId, State, Volume,
 };
+use karaoke_jobs::Separator;
 use karaoke_library::FileMediaStore;
 use karaoke_player::{MpvOptions, MpvPlayer, Player, PlayerEvent};
+use karaoke_protocol::WireAudioMode;
 use tokio::{
     runtime::Handle,
     sync::{mpsc, watch},
@@ -60,6 +62,7 @@ impl From<&State> for Desired {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn run(
     store: &FileMediaStore,
     options: MpvOptions,
@@ -67,15 +70,48 @@ pub(crate) fn run(
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
+    run_with_audio(
+        Sources { store, audio: None },
+        options,
+        desired,
+        actor,
+        shutdown,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AudioRequest {
+    pub(crate) token: PlayToken,
+    pub(crate) mode: WireAudioMode,
+}
+
+pub(crate) struct AudioInput {
+    separator: Arc<Separator>,
+    requests: mpsc::Receiver<AudioRequest>,
+    source: Option<(File, PathBuf)>,
+}
+
+pub(crate) struct Sources<'a> {
+    pub(crate) store: &'a FileMediaStore,
+    pub(crate) audio: Option<AudioInput>,
+}
+
+pub(crate) fn run_with_audio(
+    sources: Sources<'_>,
+    options: MpvOptions,
+    desired: watch::Receiver<Desired>,
+    actor: &mpsc::Sender<Message>,
+    shutdown: &CancellationToken,
+) -> io::Result<()> {
     let runtime = Handle::current();
     let mut player = MpvPlayer::new(runtime, options);
-    follow(&mut player, store, desired, actor, shutdown);
+    follow(&mut player, sources, desired, actor, shutdown);
     player.stop()
 }
 
 fn follow(
     player: &mut MpvPlayer,
-    store: &FileMediaStore,
+    mut sources: Sources<'_>,
     mut desired: watch::Receiver<Desired>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
@@ -84,13 +120,20 @@ fn follow(
     let mut previous = Desired::default();
     while !shutdown.is_cancelled() {
         let next = desired.borrow_and_update().clone();
-        let result = reconcile(player, store, &previous, &next);
+        let result = reconcile(player, &mut sources, &previous, &next);
         previous = next;
         if let Err(failure) = result {
             if !report_failure(player, actor, previous.track.as_ref(), &failure) {
                 break;
             }
-        } else if let Some(token) = player.active_token() {
+            continue;
+        }
+        if let Some(input) = &mut sources.audio
+            && !service_audio(player, actor, &desired, input)
+        {
+            break;
+        }
+        if let Some(token) = player.active_token() {
             if !poll(player, actor, token) {
                 break;
             }
@@ -125,7 +168,7 @@ impl From<io::Error> for Failure {
 
 fn reconcile(
     player: &mut MpvPlayer,
-    store: &FileMediaStore,
+    sources: &mut Sources<'_>,
     previous: &Desired,
     next: &Desired,
 ) -> Result<(), Failure> {
@@ -135,19 +178,28 @@ fn reconcile(
     let new_token = new.map(|track| track.token);
     if old_token != new_token {
         player.stop()?;
+        if let Some(input) = &mut sources.audio {
+            input.source = None;
+        }
         if let Some(track) = new {
             if let Some(volume) = next.volume {
                 player.set_volume(volume)?;
             }
-            let media = store.open_song(&track.song).map_err(|error| Failure {
-                reason: PlaybackFailure::SourceUnavailable,
-                error,
-            })?;
+            let media = sources
+                .store
+                .open_song(&track.song)
+                .map_err(|error| Failure {
+                    reason: PlaybackFailure::SourceUnavailable,
+                    error,
+                })?;
             debug!(
                 entry_id = track.entry.get(),
                 play_token = track.token.get(),
                 "loading media into mpv"
             );
+            if let Some(input) = &mut sources.audio {
+                input.capture_source(&media, &track.song);
+            }
             player.load_file(media, track.token)?;
         }
         return Ok(());
@@ -169,6 +221,84 @@ fn reconcile(
         }
     }
     Ok(())
+}
+
+impl AudioInput {
+    pub(crate) const fn new(
+        separator: Arc<Separator>,
+        requests: mpsc::Receiver<AudioRequest>,
+    ) -> Self {
+        Self {
+            separator,
+            requests,
+            source: None,
+        }
+    }
+
+    fn capture_source(&mut self, media: &File, song: &SongId) {
+        let source = media.metadata().and_then(|version| {
+            let path = self.separator.prepared_path(song, &version);
+            Ok((media.try_clone()?, path))
+        });
+        self.source = match source {
+            Ok(source) => Some(source),
+            Err(error) => {
+                warn!(song_id = song.as_str(), %error, "could not identify source for audio switching");
+                None
+            }
+        };
+    }
+
+    fn select(&self, player: &mut MpvPlayer, song: &SongId, mode: WireAudioMode) -> io::Result<()> {
+        match mode {
+            WireAudioMode::Original => player.select_audio(None),
+            WireAudioMode::Instrumental => {
+                let (source, path) = self.source.as_ref().ok_or(io::ErrorKind::NotFound)?;
+                if self.separator.prepared_path(song, &source.metadata()?) != *path {
+                    return Err(io::Error::other("the loaded source changed"));
+                }
+                if !path.try_exists()? {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "instrumental does not match the loaded source",
+                    ));
+                }
+                player.select_audio(Some(path))
+            }
+        }
+    }
+}
+
+fn service_audio(
+    player: &mut MpvPlayer,
+    actor: &mpsc::Sender<Message>,
+    desired: &watch::Receiver<Desired>,
+    input: &mut AudioInput,
+) -> bool {
+    let Ok(request) = input.requests.try_recv() else {
+        return true;
+    };
+    let track = desired.borrow().track.clone();
+    let Some(track) = track.filter(|track| {
+        track.token == request.token && player.active_token() == Some(request.token)
+    }) else {
+        debug!(
+            play_token = request.token.get(),
+            "discarding stale audio request"
+        );
+        return true;
+    };
+    let result = input.select(player, &track.song, request.mode);
+    if let Err(error) = &result {
+        warn!(play_token = request.token.get(), song_id = track.song.as_str(), %error, "audio switch failed");
+    }
+    actor
+        .blocking_send(Message::AudioFinished(
+            request.token,
+            request.mode,
+            result.is_ok(),
+        ))
+        .is_ok()
 }
 
 fn poll(player: &mut MpvPlayer, actor: &mpsc::Sender<Message>, token: PlayToken) -> bool {

@@ -60,6 +60,8 @@ pub enum WireRejection {
     LibraryDeleteFailed,
     /// The download adapter is unavailable.
     DownloadUnavailable,
+    /// The requested audio or its playback worker is unavailable.
+    AudioUnavailable,
     /// This client already has a different outstanding download request.
     DownloadClientBusy,
     /// The download job does not exist or has already ended.
@@ -76,6 +78,7 @@ impl From<Rejection> for WireRejection {
             Rejection::SongInUse => Self::SongInUse,
             Rejection::EntryNotPending => Self::EntryNotPending,
             Rejection::SelfAnchor => Self::SelfAnchor,
+            Rejection::StalePlayback => Self::Stale,
             Rejection::InvalidPlaybackState => Self::InvalidPlaybackState,
             Rejection::UnknownClient
             | Rejection::ClientAlreadyRegistered
@@ -137,6 +140,17 @@ pub struct WireDownloadCopy {
     pub quality: WireDownloadQuality,
     /// Whether the job will include available creator captions.
     pub captions: bool,
+}
+
+/// Audio heard by everyone for one player load.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireAudioMode {
+    /// The original media audio.
+    #[default]
+    Original,
+    /// The prepared accompaniment.
+    Instrumental,
 }
 
 /// Shared instrumental preparation status for a library song.
@@ -245,6 +259,24 @@ pub enum ServerMessage {
         song_id: String,
         /// Latest preparation status.
         status: WireInstrumentalStatus,
+    },
+    /// Confirmed audio selection for the current player generation.
+    AudioSelection {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The load that owns this selection.
+        play_token: u64,
+        /// Audio confirmed by the player.
+        mode: WireAudioMode,
+        /// The player is processing an audio request.
+        switching: bool,
+    },
+    /// Private notice that the player could not switch audio.
+    AudioSwitchFailed {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The load for which selection failed.
+        play_token: u64,
     },
     /// Reply to an application ping.
     Pong {

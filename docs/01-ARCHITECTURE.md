@@ -55,6 +55,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | Pause / Resume | yes | yes |
 | Restart | yes | yes |
 | Volume | yes | yes |
+| SelectAudio (Phase 2) | yes | yes |
 | RenameSelf | yes | yes |
 | ClearQueue | yes | no |
 | RescanLibrary | yes | no |

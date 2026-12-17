@@ -58,7 +58,10 @@ impl IpcEvents {
                     kind: io::ErrorKind::BrokenPipe,
                 })
             }
-            None if value.get("request_id").and_then(Value::as_u64).is_some()
+            None if value
+                .get("request_id")
+                .and_then(Value::as_u64)
+                .is_some_and(|id| id % 2 == 0)
                 && value
                     .get("error")
                     .and_then(Value::as_str)

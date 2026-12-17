@@ -1,6 +1,6 @@
 //! Runs local vocal preparation independently of the playback worker.
 
-use std::{fs::Metadata, io, os::unix::fs::MetadataExt as _};
+use std::{io, sync::Arc};
 
 use karaoke_core::SongId;
 use karaoke_jobs::Separator;
@@ -8,7 +8,10 @@ use karaoke_library::FileMediaStore;
 use tokio::{runtime::Handle, sync::mpsc, task::JoinSet};
 use tokio_util::sync::CancellationToken;
 
-use crate::actor::Message;
+use crate::{
+    actor::{Message, SeparatorChannels},
+    player_worker::AudioInput,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Preparation {
@@ -22,13 +25,16 @@ pub(crate) fn start(
     store: FileMediaStore,
     actor: mpsc::Sender<Message>,
     shutdown: CancellationToken,
-) -> mpsc::Sender<SongId> {
-    let (jobs, work) = mpsc::channel(1);
+) -> (SeparatorChannels, AudioInput) {
+    let separator = Arc::new(separator);
+    let (prepare, work) = mpsc::channel(1);
+    let (audio, requests) = mpsc::channel(1);
+    let player = AudioInput::new(Arc::clone(&separator), requests);
     workers.spawn_blocking(move || {
         run(&separator, &store, work, &actor, &shutdown);
         Ok(())
     });
-    jobs
+    (SeparatorChannels { prepare, audio }, player)
 }
 
 fn run(
@@ -70,20 +76,8 @@ async fn prepare(
     let version = source.metadata()?;
     let audio = separator.prepare(source, shutdown).await?;
     let current = store.open_song(song)?.metadata()?;
-    if fingerprint(&version) != fingerprint(&current) {
+    if separator.prepared_path(song, &version) != separator.prepared_path(song, &current) {
         return Err(io::Error::other("source changed during preparation"));
     }
-    audio.publish(song)
-}
-
-fn fingerprint(metadata: &Metadata) -> (u64, u64, u64, i64, i64, i64, i64) {
-    (
-        metadata.dev(),
-        metadata.ino(),
-        metadata.len(),
-        metadata.mtime(),
-        metadata.mtime_nsec(),
-        metadata.ctime(),
-        metadata.ctime_nsec(),
-    )
+    audio.publish(song, &version)
 }

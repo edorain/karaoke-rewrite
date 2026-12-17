@@ -21,6 +21,10 @@ struct Running {
 }
 
 impl Instrumentals {
+    pub(super) fn ready(&self, song: &SongId) -> bool {
+        self.statuses.get(song) == Some(&WireInstrumentalStatus::Ready)
+    }
+
     pub(super) fn snapshot(&self) -> Option<ServerMessage> {
         self.worker.as_ref()?;
         Some(ServerMessage::Instrumentals {
@@ -124,7 +128,7 @@ impl Session {
         self.broadcast_instrumental(&frame);
     }
 
-    fn broadcast_instrumental(&mut self, frame: &ServerMessage) {
+    pub(super) fn broadcast_instrumental(&mut self, frame: &ServerMessage) {
         let dropped: Vec<_> = self
             .connections
             .iter()

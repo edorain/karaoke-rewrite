@@ -15,56 +15,63 @@ pub(super) async fn drive(
         () = shutdown.cancelled() => None,
         message = receiver.recv() => message,
     } {
-        match message {
-            Message::Join {
-                role,
-                token,
-                outbound,
-                cancelled,
-                response,
-            } => {
-                let joined = session.join(role, token, outbound, cancelled);
-                if response.send(joined).is_err()
-                    && let Some(connection) = joined
-                {
-                    session.disconnect(connection);
-                }
-            }
-            Message::Command {
-                connection,
-                request,
-            } => session.command(connection, request),
-            Message::Disconnect(connection) => session.disconnect(connection),
-            Message::Inspect(reply) => {
-                if reply.send(session.diagnostics()).is_err() {
-                    debug!("diagnostic requester disconnected");
-                }
-            }
-            #[cfg(test)]
-            Message::LibraryScanned(scan) => session.library_scanned(scan),
-            Message::LibraryScannedAt(generation, scan) => {
-                if session.accepts_scan(generation) {
-                    session.library_scanned(scan);
-                }
-            }
-            Message::RenameFinished(result) => session.rename_finished(result),
-            Message::DeleteFinished(result) => session.delete_finished(result),
-            Message::DownloadFinished(id, result) => match result {
-                Ok(song) => session.download_installed(id, song),
-                Err(status) => session.download_finished(id, status),
-            },
-            Message::InstrumentalFinished(song, ready) => {
-                session.instrumental_finished(song, ready);
-            }
-            Message::PlayerObserved(observation) => session.player_observed(observation),
-            Message::BrowseLibrary { query, reply } => {
-                if reply.send(session.library_page(&query)).is_err() {
-                    debug!("library requester disconnected");
-                }
-            }
-        }
+        dispatch(&mut session, message);
     }
     for (_, connection) in session.connections {
         connection.cancelled.cancel();
+    }
+}
+
+fn dispatch(session: &mut Session, message: Message) {
+    match message {
+        Message::Join {
+            role,
+            token,
+            outbound,
+            cancelled,
+            response,
+        } => {
+            let joined = session.join(role, token, outbound, cancelled);
+            if response.send(joined).is_err()
+                && let Some(connection) = joined
+            {
+                session.disconnect(connection);
+            }
+        }
+        Message::Command {
+            connection,
+            request,
+        } => session.command(connection, request),
+        Message::Disconnect(connection) => session.disconnect(connection),
+        Message::Inspect(reply) => {
+            if reply.send(session.diagnostics()).is_err() {
+                debug!("diagnostic requester disconnected");
+            }
+        }
+        #[cfg(test)]
+        Message::LibraryScanned(scan) => session.library_scanned(scan),
+        Message::LibraryScannedAt(generation, scan) => {
+            if session.accepts_scan(generation) {
+                session.library_scanned(scan);
+            }
+        }
+        Message::RenameFinished(result) => session.rename_finished(result),
+        Message::DeleteFinished(result) => session.delete_finished(result),
+        Message::DownloadFinished(id, result) => match result {
+            Ok(song) => session.download_installed(id, song),
+            Err(status) => session.download_finished(id, status),
+        },
+        Message::InstrumentalFinished(song, ready) => {
+            session.instrumental_finished(song, ready);
+        }
+        Message::PlayerObserved(observation) => session.player_observed(observation),
+        Message::AudioFinished(token, mode, success) => {
+            session.audio_finished(token, mode, success);
+        }
+        Message::BrowseLibrary { query, reply } => {
+            if reply.send(session.library_page(&query)).is_err() {
+                debug!("library requester disconnected");
+            }
+        }
     }
 }

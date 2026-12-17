@@ -29,7 +29,7 @@ pub use library::{
     LibraryWarningReason, encode_library,
 };
 pub use server::{
-    ErrorCode, ServerMessage, WireDownloadCopy, WireDownloadJob, WireDownloadStatus,
+    ErrorCode, ServerMessage, WireAudioMode, WireDownloadCopy, WireDownloadJob, WireDownloadStatus,
     WireInstrumentalStatus, WireRejection, WireRole, decode_server, encode_server,
 };
 pub use token::{InvalidToken, SessionToken};

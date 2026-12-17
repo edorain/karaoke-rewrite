@@ -6,23 +6,27 @@ use std::{
 };
 
 use karaoke_core::{
-    Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlaybackObservation, SongId, State,
-    Volume, apply, apply_player_event, register_singer,
+    Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlayToken, PlaybackObservation, SongId,
+    State, Volume, apply, apply_player_event, register_singer,
 };
 use karaoke_jobs::JobId;
 use karaoke_protocol::{
     DiagnosticOutcome, DiagnosticRecord, Diagnostics, ErrorCode, Intent, LibraryPage, LibraryQuery,
-    PublicState, ServerMessage, SessionToken, VERSION, WireEvent, WireRejection, WireRole,
+    PublicState, ServerMessage, SessionToken, VERSION, WireAudioMode, WireEvent, WireRejection,
+    WireRole,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use crate::{
-    download_worker::DownloadTask, library_worker::Scanned, player_worker::Desired,
+    download_worker::DownloadTask,
+    library_worker::Scanned,
+    player_worker::{AudioRequest, Desired},
     separator_worker::Preparation,
 };
 
+mod audio;
 mod downloads;
 mod edits;
 #[cfg(test)]
@@ -33,6 +37,7 @@ mod mailbox;
 #[cfg(test)]
 mod player_tests;
 mod recent;
+use audio::Audio;
 use downloads::Downloads;
 use edits::{Edits, Renames};
 use instrumentals::Instrumentals;
@@ -75,6 +80,7 @@ pub(crate) enum Message {
     RenameFinished(io::Result<()>),
     DeleteFinished(io::Result<()>),
     PlayerObserved(PlaybackObservation),
+    AudioFinished(PlayToken, WireAudioMode, bool),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     BrowseLibrary {
@@ -113,6 +119,7 @@ pub(crate) struct Session {
     edits: Edits,
     downloads: Downloads,
     instrumentals: Instrumentals,
+    audio: Audio,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -137,6 +144,7 @@ impl Session {
             edits: Edits::default(),
             downloads: Downloads::default(),
             instrumentals: Instrumentals::default(),
+            audio: Audio::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -203,10 +211,7 @@ impl Session {
             state: PublicState::from(&self.state),
         });
         drop(initial);
-        self.send_download_state(&outbound, role, singer)?;
-        if let Some(frame) = self.instrumentals.snapshot() {
-            outbound.try_send(frame).ok()?;
-        }
+        self.send_feature_state(&outbound, role, singer)?;
         self.connections.insert(
             id,
             Connection {
@@ -226,7 +231,7 @@ impl Session {
         Some(id)
     }
 
-    fn send_download_state(
+    fn send_feature_state(
         &self,
         outbound: &mpsc::Sender<ServerMessage>,
         role: WireRole,
@@ -244,6 +249,12 @@ impl Session {
         }
         if let Some(status) = self.downloads.latest(singer) {
             outbound.try_send(status).ok()?;
+        }
+        if let Some(frame) = self.instrumentals.snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.audio_snapshot() {
+            outbound.try_send(frame).ok()?;
         }
         Some(())
     }
@@ -410,10 +421,16 @@ impl Session {
                 .err()
                 .map(Outcome::Rejected);
         }
-        Some(self.apply_intent(singer, role, &request.command))
+        Some(self.apply_intent(id, singer, role, &request.command))
     }
 
-    fn apply_intent(&mut self, singer: ClientId, role: WireRole, intent: &Intent) -> Outcome {
+    fn apply_intent(
+        &mut self,
+        id: ConnectionId,
+        singer: ClientId,
+        role: WireRole,
+        intent: &Intent,
+    ) -> Outcome {
         if let Some(outcome) = self.download_command(singer, role.into(), intent) {
             return outcome;
         }
@@ -440,6 +457,11 @@ impl Session {
         );
         match applied {
             Ok(applied) => {
+                if let Intent::SelectAudio { play_token, mode } = *intent
+                    && let Err(reason) = self.request_audio(id, PlayToken::new(play_token), mode)
+                {
+                    return Outcome::Rejected(reason);
+                }
                 if rescanning && let Err(reason) = self.library.request() {
                     return Outcome::Rejected(reason);
                 }
@@ -459,6 +481,8 @@ impl Session {
             return;
         }
         let catalog_changed = self.state.catalog_revision() != applied.state.catalog_revision();
+        let token = |state: &State| state.current().map(|current| current.play_token);
+        let load_changed = token(&self.state) != token(&applied.state);
         self.state = applied.state;
         if let Some(player) = &self.player {
             let desired = Desired::from(&self.state);
@@ -490,6 +514,9 @@ impl Session {
             );
             false
         });
+        if load_changed {
+            self.reset_audio();
+        }
         if catalog_changed {
             self.reconcile_instrumentals();
         }
@@ -556,12 +583,17 @@ pub(crate) struct DownloadChannels {
     pub(crate) scan_generation: watch::Sender<u64>,
 }
 
+pub(crate) struct SeparatorChannels {
+    pub(crate) prepare: mpsc::Sender<SongId>,
+    pub(crate) audio: mpsc::Sender<AudioRequest>,
+}
+
 pub(crate) struct LibraryWorkers {
     pub(crate) requests: mpsc::Sender<()>,
     pub(crate) player: watch::Sender<Desired>,
     pub(crate) volume: Volume,
     pub(crate) download: Option<DownloadChannels>,
-    pub(crate) separator: Option<mpsc::Sender<SongId>>,
+    pub(crate) separator: Option<SeparatorChannels>,
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
 }
@@ -576,7 +608,8 @@ pub(crate) async fn run_with_workers(
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
     if let Some(separator) = workers.separator {
-        session.configure_separator(separator);
+        session.configure_separator(separator.prepare);
+        session.configure_audio(separator.audio);
     }
     if let Some(download) = workers.download {
         session.downloads.configure(download.work);

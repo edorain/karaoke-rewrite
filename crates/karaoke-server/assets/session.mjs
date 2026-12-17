@@ -103,6 +103,7 @@ const rejectionText = {
     unknown_song: "That song is no longer in the library.",
     entry_not_pending: "That request is no longer in the queue.",
     self_anchor: "That request cannot move to its own position.",
+    audio_unavailable: "The requested audio is unavailable for this song.",
     invalid_playback_state: "That control is unavailable right now.",
     download_unavailable: "Downloads are unavailable.",
     download_client_busy: "Wait for your current download to finish.",
@@ -142,6 +143,7 @@ export function createSessionClient({
     onCatalog = () => {},
     onDownload = () => {},
     onInstrumental = () => {},
+    onAudio = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -227,6 +229,10 @@ export function createSessionClient({
                     if (update.failure) onNotice(failureText[update.failure] ?? "Playback failed.");
                     break;
                 }
+                case "audio_selection":
+                case "audio_switch_failed":
+                    if (ready) onAudio(frame);
+                    break;
                 case "instrumentals":
                 case "instrumental_changed":
                     if (!ready) throw new Error("Instrumental update before snapshot");

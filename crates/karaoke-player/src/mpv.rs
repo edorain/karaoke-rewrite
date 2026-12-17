@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     fs::File,
     io,
     os::{fd::OwnedFd, unix::net::UnixStream as SocketPair},
@@ -20,7 +20,9 @@ use tokio::{
 
 use crate::{Player, PlayerCaps, PlayerEvent};
 
+mod audio;
 mod events;
+use audio::AudioTracks;
 use events::IpcEvents;
 
 #[cfg(test)]
@@ -124,6 +126,18 @@ impl MpvPlayer {
         self.runtime.block_on(engine.poll_event(interval))
     }
 
+    /// Selects an audio-only cache file, or restores the original audio.
+    ///
+    /// # Errors
+    /// Returns an error if mpv cannot attach or select the requested audio.
+    pub fn select_audio(&mut self, instrumental: Option<&Path>) -> io::Result<()> {
+        let engine = self
+            .active
+            .as_mut()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "no mpv process"))?;
+        self.runtime.block_on(engine.select_audio(instrumental))
+    }
+
     fn send(&mut self, command: Value) -> io::Result<()> {
         let engine = self
             .active
@@ -182,6 +196,8 @@ struct Engine {
     token: PlayToken,
     request: u64,
     started: Instant,
+    audio_tracks: Option<AudioTracks>,
+    queued: VecDeque<PlayerEvent>,
 }
 
 impl Engine {
@@ -203,6 +219,8 @@ impl Engine {
             token,
             request: 0,
             started: Instant::now(),
+            audio_tracks: None,
+            queued: VecDeque::new(),
         };
         if let Err(error) = engine.begin_load().await {
             engine.stop().await?;
@@ -218,16 +236,25 @@ impl Engine {
     }
 
     async fn send(&mut self, command: Value) -> io::Result<()> {
+        self.write_command(command, false).await.map(|_| ())
+    }
+
+    async fn write_command(&mut self, command: Value, audio: bool) -> io::Result<u64> {
         self.request = self
             .request
-            .checked_add(1)
+            .checked_add(2)
             .ok_or_else(|| io::Error::other("mpv request IDs exhausted"))?;
-        let mut frame = serde_json::to_vec(&json!({"command":command,"request_id":self.request}))
+        // Audio IPC handles its own errors. Odd IDs keep delayed replies out of playback events.
+        let request = self.request | u64::from(audio);
+        let mut frame = serde_json::to_vec(&json!({"command":command,"request_id":request}))
             .map_err(io::Error::other)?;
         frame.push(b'\n');
         timeout(IPC_WRITE_LIMIT, self.ipc.get_mut().write_all(&frame))
             .await
-            .map_err(|_error| io::Error::new(io::ErrorKind::TimedOut, "mpv IPC write timed out"))?
+            .map_err(|_error| {
+                io::Error::new(io::ErrorKind::TimedOut, "mpv IPC write timed out")
+            })??;
+        Ok(request)
     }
 
     async fn poll_event(&mut self, interval: Duration) -> io::Result<Option<PlayerEvent>> {
@@ -239,6 +266,9 @@ impl Engine {
                 io::ErrorKind::TimedOut,
                 "mpv did not load the file",
             ));
+        }
+        if let Some(event) = self.queued.pop_front() {
+            return Ok(Some(event));
         }
         let read = timeout(interval, read_frame(&mut self.ipc, &mut self.partial)).await;
         match read {

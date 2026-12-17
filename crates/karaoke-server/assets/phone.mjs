@@ -41,6 +41,9 @@ const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
 const instrumentalAvailability = pick("instrumental-availability");
 const currentInstrumental = pick("current-instrumental");
+const audioControls = pick("audio-selection");
+const originalAudio = pick("audio-original");
+const instrumentalAudio = pick("audio-instrumental");
 const instrumentalLabels = {
     waiting: "Waiting to prepare",
     preparing: "Preparing instrumental",
@@ -81,6 +84,7 @@ let revision = null;
 let nextOffset = null;
 let libraryRevision = null;
 let instrumentals = null;
+let audioSelection = null;
 let searchTimer = null;
 let browseRequest = null;
 let youtubeRequest = null;
@@ -118,6 +122,7 @@ function formatPosition(milliseconds) {
 
 function syncControls() {
     const phase = view?.playback.type;
+    renderAudio();
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
     skip.disabled = restart.disabled;
@@ -220,8 +225,28 @@ function renderInstrumental(element) {
     write(element, instrumentalLabels[status] ?? "");
 }
 
+function renderAudio() {
+    const current = view?.playback.entry;
+    const mode = audioSelection?.mode ?? "original";
+    const ready = current && instrumentals?.get(current.song_id) === "ready";
+    const available = view?.playback.type === "playing" || view?.playback.type === "paused";
+    const disabled = !live || !available || !audioSelection || audioSelection.switching;
+    audioControls.hidden = !live || !current || instrumentals === null;
+    originalAudio.disabled = disabled;
+    instrumentalAudio.disabled = disabled || !ready;
+    originalAudio.setAttribute("aria-pressed", String(mode === "original"));
+    instrumentalAudio.setAttribute("aria-pressed", String(mode === "instrumental"));
+}
+
+function selectAudio(mode) {
+    if (audioSelection && audioSelection.mode !== mode) {
+        dispatch({ type: "select_audio", mode, play_token: audioSelection.play_token });
+    }
+}
+
 function refreshInstrumentals(song) {
     instrumentalAvailability.hidden = !live || instrumentals !== null;
+    renderAudio();
     for (const element of document.querySelectorAll("[data-instrumental-song]")) {
         if (song === undefined || song === element.dataset.instrumentalSong) renderInstrumental(element);
     }
@@ -448,6 +473,7 @@ const session = createSessionClient({
         write(connection, status);
         if (!live) {
             instrumentals = null;
+            audioSelection = null;
             browseRequest?.abort();
             youtubeRequest?.abort();
             youtubeRequest = null;
@@ -468,6 +494,14 @@ const session = createSessionClient({
             showNotice("The library changed. Review the song before deleting.");
         }
         return browse();
+    },
+    onAudio(frame) {
+        if (frame.type === "audio_selection") {
+            audioSelection = frame;
+            renderAudio();
+        } else if (frame.play_token === audioSelection?.play_token) {
+            showNotice("Couldn’t switch the shared audio.");
+        }
     },
     onInstrumental(frame) {
         if (frame.type === "instrumentals") {
@@ -507,6 +541,9 @@ const session = createSessionClient({
         }
     },
 });
+
+originalAudio.addEventListener("click", () => selectAudio("original"));
+instrumentalAudio.addEventListener("click", () => selectAudio("instrumental"));
 
 search.addEventListener("input", () => {
     clearTimeout(searchTimer);

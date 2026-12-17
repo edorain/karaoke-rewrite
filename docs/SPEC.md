@@ -67,7 +67,7 @@ VERIFIED in-process and over loopback WebSockets. The actor orders Welcome, Snap
 
 ## Scope boundary
 
-Phase 2 introduces downloads, library management and confirmed clearing. Phase 3 adds pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback, voice input, vocal separation and restart persistence. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.
+Phase 2 introduces downloads, library management, confirmed clearing and vocal separation. Phase 3 adds pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback and restart persistence. Voice input is out of scope. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.
 
 ## Phase 2 first slice: pasted URL downloads
 
@@ -135,6 +135,12 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 ### Local separator helper
 
-Set `KARAOKE_SEPARATOR_BIN` to an absolute executable path to opt in. The helper must exit successfully for `--check` when its local model and runtime are ready. With no arguments, it reads the original MP4 from seekable standard input and writes a single FLAC audio stream to standard output. For tools that require a seekable path on Linux, use `/proc/self/fd/0`. The helper runs on the host and should use local model files. The server also needs `ffmpeg` to decode and validate the output. A failed startup check leaves preparation unavailable.
+Set `KARAOKE_SEPARATOR_BIN` to an absolute executable path to opt in. The helper must exit successfully for `--check` when its local model and runtime are ready. With no arguments, it reads the original MP4 from seekable standard input and writes a single FLAC audio stream to standard output. The helper must align its output with the original video timeline, preserving stream timing through separation. For example, a primary audio stream that starts after video needs the corresponding leading silence in the FLAC. For tools that require a seekable path on Linux, use `/proc/self/fd/0`. The helper runs on the host and should use local model files. The server also needs `ffmpeg` to decode and validate the output. A failed startup check leaves preparation unavailable.
 
-The worker stages and publishes audio in a private temporary directory outside the catalog. Files in the published directory use the original song ID as their cache path and contain FLAC audio. The cache lasts for the server process. Persistent reuse, cache budgeting, model packaging, and retry controls are later work.
+The worker stages and publishes audio in a private temporary directory outside the catalog. Published paths include the original song ID and a fingerprint of the opened source file. The player uses the same fingerprint for the current load. The cache lasts for the server process. Persistent reuse, cache budgeting, model packaging, and retry controls are later work.
+
+## Phase 2 shared audio selection
+
+- **VOC04** With a separator configured, Now Playing offers Original and Instrumental to the host and guests. Each new load starts on Original, including Restart. An instrumental that becomes ready mid-song enables selection. The selected track changes only on request.
+- **VOC05** The server accepts a selection for the current playing or paused load. Each request carries its play token. A switch in progress returns Busy to a competing request. The actor publishes the confirmed choice to all connected clients and includes it on reconnect. A skip or restart discards results for the old generation.
+- **VOC06** The player switches audio in the same mpv process. It preserves position, pause state, video and the selected subtitles. A failed switch reports the error to the requester and keeps the previous selection. This covers embedded subtitles and any external subtitle track already loaded in mpv.

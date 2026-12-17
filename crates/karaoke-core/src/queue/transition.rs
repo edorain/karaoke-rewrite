@@ -4,7 +4,7 @@ use super::{
     Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, QueueEntry, Rejection, Role,
     State,
 };
-use crate::SongId;
+use crate::{Playback, SongId};
 
 mod playback;
 pub use playback::apply_player_event;
@@ -37,6 +37,21 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
         Command::Resume => playback::resume(&mut next)?,
+        Command::SelectAudio(token) => {
+            if next
+                .current()
+                .is_none_or(|current| current.play_token != token)
+            {
+                return Err(Rejection::StalePlayback);
+            }
+            if !matches!(
+                next.playback(),
+                Playback::Playing { .. } | Playback::Paused { .. }
+            ) {
+                return Err(Rejection::InvalidPlaybackState);
+            }
+            Vec::new()
+        }
         Command::SetVolume(volume) => playback::set_volume(&mut next, volume),
     };
     commit(next, events)
@@ -101,6 +116,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Restart
         | Command::Pause
         | Command::Resume
+        | Command::SelectAudio(_)
         | Command::SetVolume(_) => false,
     }
 }

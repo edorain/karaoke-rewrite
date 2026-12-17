@@ -156,6 +156,8 @@ pub enum Command {
     Pause,
     /// Resumes paused media.
     Resume,
+    /// Requests audio selection for a loaded generation.
+    SelectAudio(PlayToken),
     /// Sets the shared volume to a validated percentage.
     SetVolume(Volume),
 }
@@ -250,6 +252,9 @@ pub enum Rejection {
     /// The requested transport control is invalid in the current phase.
     #[error("the playback control is not available in the current state")]
     InvalidPlaybackState,
+    /// The command targets a player load that is no longer current.
+    #[error("the playback generation changed")]
+    StalePlayback,
     /// No revision can be allocated for a state change.
     #[error("the session has run out of revisions")]
     RevisionExhausted,

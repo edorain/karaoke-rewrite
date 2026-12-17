@@ -193,3 +193,153 @@ fn assert_reconnect(
             .collect()
     );
 }
+
+#[test]
+fn shared_audio_requires_readiness_and_confirmation_for_the_current_load() {
+    use karaoke_protocol::{
+        WireAudioMode::{Instrumental, Original},
+        WireRejection,
+    };
+
+    let song = SongId::new("A.mp4".to_owned()).expect("fixture");
+    let mut session = Session::new(std::iter::once(song.clone()).collect());
+    let (work, mut jobs) = mpsc::channel(1);
+    session.configure_separator(work);
+    let (audio, mut switches) = mpsc::channel(1);
+    session.configure_audio(audio);
+    let (guest, token, mut guest_frames) = connect(&mut session, WireRole::Guest, None);
+    let (other, _, mut other_frames) = connect(&mut session, WireRole::Guest, None);
+    let (host, _, mut host_frames) = connect(&mut session, WireRole::Host, None);
+    add(&mut session, guest, 1, "A.mp4");
+    add(&mut session, guest, 2, "A.mp4");
+    let generation = session.state.current().expect("first load").play_token;
+    let select = |mode| Intent::SelectAudio {
+        play_token: generation.get(),
+        mode,
+    };
+    session.player_observed(PlaybackObservation::Loaded(generation));
+    send(&mut session, guest, 3, Intent::Pause);
+    assert_audio(&mut guest_frames, generation.get(), Original, false);
+    send(&mut session, guest, 4, select(Instrumental));
+    assert_rejected(&mut guest_frames, 4, WireRejection::AudioUnavailable);
+
+    assert_eq!(jobs.try_recv().expect("job"), song);
+    session.instrumental_finished(song, Preparation::Ready);
+    assert!(switches.try_recv().is_err());
+
+    send(&mut session, guest, 5, select(Instrumental));
+    send(&mut session, other, 1, select(Original));
+    assert_rejected(&mut other_frames, 1, WireRejection::Busy);
+    assert_audio(&mut guest_frames, generation.get(), Original, true);
+    assert_eq!(switches.try_recv().expect("one switch").mode, Instrumental);
+    let paused = session.state.clone();
+    session.audio_finished(generation, Instrumental, false);
+    assert_audio(&mut other_frames, generation.get(), Original, false);
+    assert!(std::iter::from_fn(|| guest_frames.try_recv().ok()).any(|frame| matches!(
+        frame, ServerMessage::AudioSwitchFailed { play_token, .. } if play_token == generation.get()
+    )));
+    assert_eq!(session.state, paused);
+
+    send(&mut session, other, 2, select(Instrumental));
+    assert_eq!(switches.try_recv().expect("retry").mode, Instrumental);
+    session.audio_finished(generation, Instrumental, true);
+    assert_audio(&mut guest_frames, generation.get(), Instrumental, false);
+    assert_audio(&mut host_frames, generation.get(), Instrumental, false);
+    let (_, _, mut reconnected) = connect(&mut session, WireRole::Guest, token);
+    assert_audio(&mut reconnected, generation.get(), Instrumental, false);
+    assert_eq!(session.state, paused);
+
+    send(&mut session, host, 1, select(Original));
+    assert_eq!(switches.try_recv().expect("host switch").mode, Original);
+    session.audio_finished(generation, Original, true);
+    assert_audio(&mut guest_frames, generation.get(), Original, false);
+
+    assert_new_load_resets_audio(
+        &mut session,
+        (guest, host),
+        generation,
+        &mut switches,
+        (&mut guest_frames, &mut other_frames),
+    );
+}
+
+fn assert_new_load_resets_audio(
+    session: &mut Session,
+    (guest, host): (ConnectionId, ConnectionId),
+    generation: karaoke_core::PlayToken,
+    switches: &mut mpsc::Receiver<crate::player_worker::AudioRequest>,
+    (guest_frames, other_frames): (
+        &mut mpsc::Receiver<ServerMessage>,
+        &mut mpsc::Receiver<ServerMessage>,
+    ),
+) {
+    use karaoke_protocol::{
+        WireAudioMode::{Instrumental, Original},
+        WireRejection,
+    };
+
+    let select = |mode| Intent::SelectAudio {
+        play_token: generation.get(),
+        mode,
+    };
+    send(session, guest, 6, select(Instrumental));
+    assert_eq!(switches.try_recv().expect("in flight").token, generation);
+    send(session, host, 2, Intent::Restart);
+    let restarted = session.state.current().expect("restarted load").play_token;
+    session.audio_finished(generation, Instrumental, true);
+    session.player_observed(PlaybackObservation::Loaded(restarted));
+    send(session, guest, 7, select(Instrumental));
+    assert_rejected(guest_frames, 7, WireRejection::Stale);
+    assert_audio(other_frames, restarted.get(), Original, false);
+    assert!(switches.try_recv().is_err());
+
+    send(
+        session,
+        guest,
+        8,
+        Intent::SelectAudio {
+            play_token: restarted.get(),
+            mode: Instrumental,
+        },
+    );
+    assert_eq!(switches.try_recv().expect("in flight").token, restarted);
+    send(session, host, 3, Intent::Skip);
+    let skipped = session.state.current().expect("second entry").play_token;
+    session.audio_finished(restarted, Instrumental, true);
+    assert_audio(other_frames, skipped.get(), Original, false);
+    assert!(switches.try_recv().is_err());
+}
+
+fn assert_rejected(
+    frames: &mut mpsc::Receiver<ServerMessage>,
+    id: u64,
+    expected: karaoke_protocol::WireRejection,
+) {
+    assert!(std::iter::from_fn(|| frames.try_recv().ok()).any(|frame| matches!(
+        frame, ServerMessage::Rejected { command_id, reason, .. } if command_id == id && reason == expected
+    )));
+}
+
+fn assert_audio(
+    frames: &mut mpsc::Receiver<ServerMessage>,
+    token: u64,
+    expected: karaoke_protocol::WireAudioMode,
+    pending: bool,
+) {
+    let audio = std::iter::from_fn(|| frames.try_recv().ok())
+        .filter_map(|frame| {
+            if let ServerMessage::AudioSelection {
+                play_token,
+                mode,
+                switching,
+                ..
+            } = frame
+            {
+                Some((play_token, mode, switching))
+            } else {
+                None
+            }
+        })
+        .last();
+    assert_eq!(audio, Some((token, expected, pending)));
+}

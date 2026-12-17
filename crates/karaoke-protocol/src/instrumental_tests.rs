@@ -24,3 +24,51 @@ fn instrumental_snapshot_and_update_keep_exact_song_identity() {
     );
     assert_eq!(decode_server(&update_json).expect("decode update"), update);
 }
+
+#[test]
+fn audio_selection_frames_are_versioned_and_generation_bound() {
+    use crate::{ClientMessage, Intent, WireAudioMode, decode_client, encode_client};
+
+    let command = ClientMessage::Command {
+        protocol_version: VERSION,
+        command_id: 10,
+        expected_revision: None,
+        command: Intent::SelectAudio {
+            play_token: 7,
+            mode: WireAudioMode::Instrumental,
+        },
+    };
+    let json = encode_client(&command).expect("encode selection");
+    insta::assert_snapshot!(json, @r#"{"type":"command","protocol_version":1,"command_id":10,"expected_revision":null,"command":{"type":"select_audio","play_token":7,"mode":"instrumental"}}"#);
+    assert_eq!(decode_client(&json).expect("decode selection"), command);
+    for invalid in [
+        json.replace(r#","play_token":7"#, ""),
+        json.replace(
+            r#""play_token":7"#,
+            r#""play_token":7,"path":"/tmp/input.flac""#,
+        ),
+        json.replace(r#""mode":"instrumental""#, r#""mode":"unknown""#),
+    ] {
+        assert!(decode_client(&invalid).is_err());
+    }
+
+    let audio = ServerMessage::AudioSelection {
+        protocol_version: VERSION,
+        play_token: 7,
+        mode: WireAudioMode::Original,
+        switching: true,
+    };
+    let failure = ServerMessage::AudioSwitchFailed {
+        protocol_version: VERSION,
+        play_token: 7,
+    };
+    let audio_json = encode_server(&audio).expect("encode audio");
+    let failure_json = encode_server(&failure).expect("encode failure");
+    insta::assert_snapshot!(audio_json, @r#"{"type":"audio_selection","protocol_version":1,"play_token":7,"mode":"original","switching":true}"#);
+    insta::assert_snapshot!(failure_json, @r#"{"type":"audio_switch_failed","protocol_version":1,"play_token":7}"#);
+    assert_eq!(decode_server(&audio_json).expect("decode audio"), audio);
+    assert_eq!(
+        decode_server(&failure_json).expect("decode failure"),
+        failure
+    );
+}

@@ -140,6 +140,7 @@ impl Session {
             | Intent::Restart
             | Intent::Pause
             | Intent::Resume
+            | Intent::SelectAudio { .. }
             | Intent::SetVolume { .. } => return None,
         };
         match outcome {

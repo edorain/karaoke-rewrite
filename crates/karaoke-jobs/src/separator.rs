@@ -1,6 +1,7 @@
 use std::{
-    fs::{self, File},
+    fs::{self, File, Metadata},
     io,
+    os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -61,6 +62,12 @@ impl Separator {
         Ok(Self { executable, cache })
     }
 
+    /// Returns the private cache path for this exact source version.
+    #[must_use]
+    pub fn prepared_path(&self, song: &SongId, version: &Metadata) -> PathBuf {
+        prepared_path(self.cache.path(), song, version)
+    }
+
     /// Prepares and validates audio in a private staging directory.
     ///
     /// # Errors
@@ -115,19 +122,32 @@ impl PreparedAudio {
     ///
     /// # Errors
     /// Returns an error if the cache path cannot be created or the output cannot be renamed.
-    pub fn publish(self, song: &SongId) -> io::Result<()> {
-        let destination = self
+    pub fn publish(self, song: &SongId, version: &Metadata) -> io::Result<()> {
+        let cache = self
             .staging
             .path()
             .parent()
-            .ok_or_else(|| io::Error::other("instrumental cache directory is missing"))?
-            .join("prepared")
-            .join(song.as_str());
+            .ok_or_else(|| io::Error::other("instrumental cache directory is missing"))?;
+        let destination = prepared_path(cache, song, version);
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)?;
         }
         fs::rename(self.payload, destination)
     }
+}
+
+fn prepared_path(cache: &Path, song: &SongId, version: &Metadata) -> PathBuf {
+    let version = format!(
+        "{}-{}-{}-{}-{}-{}-{}",
+        version.dev(),
+        version.ino(),
+        version.len(),
+        version.mtime(),
+        version.mtime_nsec(),
+        version.ctime(),
+        version.ctime_nsec(),
+    );
+    cache.join("prepared").join(version).join(song.as_str())
 }
 
 async fn run_command(
