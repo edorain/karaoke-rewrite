@@ -1,6 +1,6 @@
 services:
   karaoke:
-    image: karaoke:instrumentals
+    image: &instrumental-image karaoke:instrumentals
     build:
       target: instrumentals
       args:
@@ -17,3 +17,9 @@ services:
         target: /instrumentals
         bind:
           create_host_path: false
+
+  guest-socket:
+    image: *instrumental-image
+
+  guest-publish:
+    image: *instrumental-image

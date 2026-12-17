@@ -24,6 +24,22 @@ def services(*overrides):
 
 
 class InstrumentalConfiguration(unittest.TestCase):
+    def test_each_preset_builds_the_image_used_by_all_services(self):
+        instrumental = "compose.instrumentals.yaml"
+        presets = (
+            ((), "karaoke:local", None),
+            ((instrumental,), "karaoke:instrumentals", "instrumentals"),
+            ((instrumental, "compose.instrumentals.cpu.yaml"), "karaoke:instrumentals", "instrumentals"),
+        )
+        for overrides, image, target in presets:
+            with self.subTest(overrides=overrides):
+                configured = services(*overrides)
+                self.assertEqual(configured["karaoke"]["build"].get("target"), target)
+                for name in ("karaoke", "guest-socket", "guest-publish"):
+                    self.assertEqual(configured[name]["image"], image, name)
+                    self.assertEqual(configured[name]["pull_policy"], "never", name)
+                    self.assertEqual("build" in configured[name], name == "karaoke", name)
+
     def test_default_instrumental_service_requests_cuda(self):
         configured = services("compose.instrumentals.yaml")
         karaoke = configured["karaoke"]

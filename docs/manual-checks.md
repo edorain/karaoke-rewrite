@@ -112,7 +112,7 @@ Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directorie
 
 Leave the internet and LAN Wi-Fi on. Offline startup, preparation and cache reuse already have a separate headless check with container networking disabled. This walkthrough checks the physical playback and controls.
 
-Run `python3 deploy/docker/check-instrumentals.py` to verify the Compose GPU and CPU presets and the helper's device selection without starting containers. Keep the same Compose files for each step of the walkthrough, including the CPU override if you use it.
+Run `python3 deploy/docker/check-instrumentals.py` to verify that each Compose preset builds the image used by all three services and that the instrumental presets select the expected backend. Keep the same Compose files for each step of the walkthrough, including the CPU override if you use it.
 
 1. Start the [instrumental Compose build](DOCKER.md#enable-offline-instrumental-preparation). Join on one guest phone and open the host controls on the TV computer. Use local songs, including one with lyrics and clearly audible vocals. If Library says **Instrumental preparation is unavailable on this host**, check that the stack started with both Compose files.
 2. Queue the song from the phone while its instrumental is pending or preparing, if the cache is fresh. Confirm Original plays on the TV while the worker runs. Check for stuttering and audio dropouts while this song or another song is preparing.

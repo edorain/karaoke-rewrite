@@ -46,11 +46,10 @@ Plain `docker compose up -d --build` uses `compose.yaml` and builds `karaoke:loc
 The instrumental build defaults to CUDA 12.6 and requests GPU access. Use Docker Compose with `gpus` support and a Docker Engine configured for the NVIDIA Container Toolkit. Create a writable cache directory outside the song library and set `KARAOKE_SEPARATOR_CACHE_DIR` in `.env` to its absolute host path. The configured container UID and GID need write access there. Run the combined configuration when playback is idle. Compose replaces the karaoke container, which resets the live queue. Keep the host's internet connection on for the build and the phone and TV walkthrough.
 
 ```bash
-docker compose -f compose.yaml build karaoke
 docker compose -f compose.yaml -f compose.instrumentals.yaml up -d --build
 ```
 
-The first build supplies `karaoke:local` to the guest relay services on a fresh host.
+This command builds `karaoke:instrumentals` for the karaoke service and both guest relays, including on a fresh host.
 
 Use the same `-f` arguments for later starts and restarts. To confirm the running container can see the GPU, run the command below. The CUDA build disables instrumental preparation if PyTorch cannot access CUDA.
 
@@ -59,7 +58,13 @@ docker compose -f compose.yaml -f compose.instrumentals.yaml exec -T karaoke \
   /opt/karaoke-demucs/bin/python -c 'import torch; print(torch.cuda.get_device_name())'
 ```
 
-For an explicit CPU deployment, append `-f compose.instrumentals.cpu.yaml` after the instrumental file when building, starting or restarting. The CPU preset uses four math threads at lower scheduling priority than playback. The [phone and TV walkthrough](manual-checks.md#phase-2-instrumental-preparation-on-the-tv-and-phone) checks the running deployment.
+For an explicit CPU deployment, include the CPU override after the instrumental file when building, starting or restarting. The CPU preset uses four math threads at lower scheduling priority than playback.
+
+```bash
+docker compose -f compose.yaml -f compose.instrumentals.yaml -f compose.instrumentals.cpu.yaml up -d --build
+```
+
+The [phone and TV walkthrough](manual-checks.md#phase-2-instrumental-preparation-on-the-tv-and-phone) checks the running deployment.
 
 The worker starts preparing the library on startup and gives the current and queued songs first chance at the next open slot. To set a different FLAC storage budget, specify `KARAOKE_SEPARATOR_CACHE_BYTES` in `.env`. The default is 2 GiB. Allow up to 1 GiB more for the helper’s temporary PCM files while a job runs. The cache retains ready tracks when the limit is reached. Host **Rescan** retries failed songs and checks whether space has opened. The first scan after a model or settings change retires the previous model's cached results.
 
