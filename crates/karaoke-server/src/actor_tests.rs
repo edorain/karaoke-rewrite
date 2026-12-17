@@ -14,8 +14,9 @@ fn song() -> SongId {
 }
 
 fn session() -> Session {
-    Session::with_token_source(BTreeSet::from([song()]), |id| {
-        Ok(SessionToken::new(u128::from(id).to_be_bytes()))
+    Session::with_join_randomness(BTreeSet::from([song()]), |id| {
+        let name_seed = u8::from(id >= 3);
+        Ok((SessionToken::new(u128::from(id).to_be_bytes()), name_seed))
     })
 }
 
@@ -93,6 +94,85 @@ fn expect_event(rx: &mut mpsc::Receiver<ServerMessage>) -> u64 {
         panic!("expected event");
     };
     revision
+}
+
+fn snapshot_name(client: &Client) -> &str {
+    &client
+        .snapshot
+        .singers
+        .iter()
+        .find(|singer| singer.client_id == client.singer)
+        .expect("snapshot contains the singer")
+        .name
+}
+
+#[test]
+fn generated_guest_name_survives_reconnect_and_can_be_edited() {
+    let mut session = session();
+    let first = join(&mut session, WireRole::Guest, None, 64);
+    assert_eq!(snapshot_name(&first), "Otter", "guest gets a curated name");
+
+    session.disconnect(first.id);
+    let mut resumed = join(&mut session, WireRole::Guest, first.token, 64);
+    assert_eq!(resumed.singer, first.singer, "the token restores identity");
+    assert_eq!(
+        snapshot_name(&resumed),
+        snapshot_name(&first),
+        "reconnecting preserves the generated name"
+    );
+    session.command(
+        resumed.id,
+        request(
+            1,
+            None,
+            Intent::RenameSelf {
+                name: "Mélanie".to_owned(),
+            },
+        ),
+    );
+    let revision = expect_event(&mut resumed.rx);
+    assert!(
+        matches!(
+            resumed.rx.try_recv().expect("rename receipt"),
+            ServerMessage::Accepted { command_id: 1, .. }
+        ),
+        "the guest can replace the generated name"
+    );
+
+    let other_tab = join(&mut session, WireRole::Guest, first.token, 64);
+    assert_eq!(
+        other_tab.revision, revision,
+        "reusing a token changes nothing"
+    );
+    assert_eq!(snapshot_name(&other_tab), "Mélanie", "tabs share edits");
+    session.disconnect(resumed.id);
+    session.disconnect(other_tab.id);
+    let reconnected = join(&mut session, WireRole::Guest, first.token, 64);
+    assert_eq!(
+        snapshot_name(&reconnected),
+        "Mélanie",
+        "reconnect keeps edits"
+    );
+}
+
+#[test]
+fn generated_names_can_coincide_without_sharing_guest_identity() {
+    let mut session = session();
+    let first = join(&mut session, WireRole::Guest, None, 64);
+    let second = join(&mut session, WireRole::Guest, None, 64);
+    assert_eq!(snapshot_name(&first), "Otter", "first guest gets an animal");
+    assert_eq!(snapshot_name(&second), "Otter", "names may coincide");
+    assert_ne!(first.singer, second.singer, "identity remains distinct");
+    assert_ne!(first.token, second.token, "tokens remain distinct");
+
+    let host = join(&mut session, WireRole::Host, None, 64);
+    assert_eq!(snapshot_name(&host), "Singer 3", "host keeps its default");
+    let third = join(&mut session, WireRole::Guest, None, 64);
+    assert_eq!(
+        snapshot_name(&third),
+        "Panda",
+        "the random draw selects the name"
+    );
 }
 
 #[test]

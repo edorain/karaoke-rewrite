@@ -2,6 +2,7 @@
 
 ## Next development slice
 
+- VERIFIED. [Generated guest singer names](SPEC.md#session-and-library) use a bundled animal list. Two actor regressions cover name selection, duplicates, host defaults, profile edits and same-token reconnects. Chromium verified the initial Profile name, reload, editing and a second tab without remote requests. `just check` reported 127 passed and six skipped. Physical phones and Compose remain UNVERIFIED.
 - VERIFIED. [Download success dismissal](SPEC.md#phase-2-private-download-feedback) works on the guest and host pages. Chromium at 320 CSS pixels verified keyboard focus, navigation, reconnect, reload, a second tab with the same identity, and later success and failure outcomes with retry. All seven JavaScript session tests passed. The working-tree `just check` reported 125 passed and six skipped. Physical phones, assistive technology and Compose remain UNVERIFIED.
 - VERIFIED. [Phase 3 host seek](SPEC.md#phase-3-host-seek) lets the host seek within the active load while playing or paused. Guests receive the player-confirmed position. Actor, core and protocol tests cover authority, invalid ranges, stale loads, request replay, shared position and reconnect. Headless mpv verified forward and backward seeking while paused. Chromium at 320 CSS pixels verified pointer seeking during playback, keyboard seeking while paused, shared guest position and host reconnect. The working-tree `just check` reported 125 passed and six skipped. Attached TV, physical phones and Compose remain UNVERIFIED.
 
