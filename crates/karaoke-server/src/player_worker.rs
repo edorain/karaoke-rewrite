@@ -42,6 +42,7 @@ pub(crate) struct Selection {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Mode {
     Loading,
+    LoadingInstrumental,
     Playing,
     Paused,
 }
@@ -138,8 +139,12 @@ fn follow(
         {
             break;
         }
-        if let Some(token) = player.active_token() {
-            if !poll(player, actor, token) {
+        if let Some(track) = previous
+            .track
+            .as_ref()
+            .filter(|track| player.active_token() == Some(track.token))
+        {
+            if !poll(player, actor, track, sources.audio.as_ref()) {
                 break;
             }
         } else {
@@ -222,7 +227,7 @@ fn reconcile(
         match new.map(|track| track.mode) {
             Some(Mode::Playing) => player.resume()?,
             Some(Mode::Paused) => player.pause()?,
-            Some(Mode::Loading) | None => {}
+            Some(Mode::Loading | Mode::LoadingInstrumental) | None => {}
         }
     }
     Ok(())
@@ -306,9 +311,22 @@ fn service_audio(
         .is_ok()
 }
 
-fn poll(player: &mut MpvPlayer, actor: &mpsc::Sender<Message>, token: PlayToken) -> bool {
+fn poll(
+    player: &mut MpvPlayer,
+    actor: &mpsc::Sender<Message>,
+    track: &Selection,
+    input: Option<&AudioInput>,
+) -> bool {
+    let token = track.token;
     let observation = match player.poll_event(POLL_INTERVAL) {
         Ok(None) => return true,
+        Ok(Some(PlayerEvent::Loaded(token))) if track.mode == Mode::LoadingInstrumental => {
+            // mpv starts paused. Settle audio before telling the actor it can resume.
+            let mode = startup_audio(input, player, track);
+            return actor
+                .blocking_send(Message::StartupAudioLoaded(token, mode))
+                .is_ok();
+        }
         Ok(Some(PlayerEvent::Loaded(token))) => PlaybackObservation::Loaded(token),
         Ok(Some(PlayerEvent::Position { token, elapsed })) => {
             PlaybackObservation::Position { token, elapsed }
@@ -334,6 +352,23 @@ fn poll(player: &mut MpvPlayer, actor: &mpsc::Sender<Message>, token: PlayToken)
     actor
         .blocking_send(Message::PlayerObserved(observation))
         .is_ok()
+}
+
+fn startup_audio(
+    input: Option<&AudioInput>,
+    player: &mut MpvPlayer,
+    track: &Selection,
+) -> WireAudioMode {
+    let result = input
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))
+        .and_then(|input| input.select(player, WireAudioMode::Instrumental));
+    match result {
+        Ok(()) => WireAudioMode::Instrumental,
+        Err(error) => {
+            warn!(play_token = track.token.get(), song_id = track.song.as_str(), %error, "starting playback with original audio");
+            WireAudioMode::Original
+        }
+    }
 }
 
 fn report_failure(

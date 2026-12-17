@@ -252,3 +252,128 @@ fn exercise_audio_fallback(runtime: tokio::runtime::Handle) {
         .expect("Original is still available");
     player.stop().expect("process is reaped");
 }
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_resolves_preferred_audio_before_playback() {
+    use std::sync::Arc;
+
+    use karaoke_core::PlayToken;
+    use karaoke_jobs::Separator;
+    use karaoke_protocol::WireAudioMode::{Instrumental, Original};
+
+    use crate::player_worker::{AudioInput, Sources, run_with_audio};
+
+    let root = tempfile::tempdir().expect("isolated library");
+    let video = root.path().join("song.mp4");
+    make_audio_video(&video);
+    let separator = Separator::check("/usr/bin/true".into(), root.path(), None, 1 << 20)
+        .await
+        .expect("separator cache available");
+    let instrumental = separator.prepared_path(&fs::metadata(&video).expect("source metadata"));
+    let store = FileMediaStore::new(root.path().to_str().expect("UTF-8 root").into());
+    let (desired, watch) = watch::channel(Desired::default());
+    let (actor, mut mailbox) = mpsc::channel(16);
+    let (_requests, audio) = mpsc::channel(1);
+    let stop = CancellationToken::new();
+    let worker_stop = stop.clone();
+    let mut workers = JoinSet::new();
+    workers.spawn_blocking(move || {
+        run_with_audio(
+            Sources {
+                store: &store,
+                audio: Some(AudioInput::new(Arc::new(separator), audio)),
+            },
+            MpvOptions {
+                output: MpvOutput::Headless,
+                ..MpvOptions::default()
+            },
+            watch,
+            &actor,
+            &worker_stop,
+        )
+    });
+    for (generation, expected) in [(1, Original), (2, Instrumental)] {
+        if expected == Instrumental {
+            write_instrumental(&video, &instrumental);
+        }
+        let token = PlayToken::new(generation);
+        desired.send_replace(Desired {
+            track: Some(Selection {
+                entry: EntryId::new(generation),
+                song: SongId::new("song.mp4".into()).expect("relative ID"),
+                token,
+                mode: Mode::LoadingInstrumental,
+            }),
+            volume: None,
+        });
+        assert_eq!(startup_audio_result(&mut mailbox).await, (token, expected));
+    }
+    stop.cancel();
+    drop(desired);
+    timeout(Duration::from_secs(3), workers.join_next())
+        .await
+        .expect("worker shuts down")
+        .expect("worker exists")
+        .expect("worker joins")
+        .expect("mpv cleanup succeeds");
+}
+
+fn make_audio_video(video: &std::path::Path) {
+    let output = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=s=160x90:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+        ])
+        .arg(video)
+        .output()
+        .expect("FFmpeg starts");
+    assert!(output.status.success(), "{output:?}");
+}
+
+fn write_instrumental(video: &std::path::Path, instrumental: &std::path::Path) {
+    let output = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(video)
+        .args(["-map", "0:a:0", "-f", "flac"])
+        .arg(instrumental)
+        .output()
+        .expect("FFmpeg starts");
+    assert!(output.status.success(), "{output:?}");
+}
+
+async fn startup_audio_result(
+    mailbox: &mut mpsc::Receiver<Message>,
+) -> (karaoke_core::PlayToken, karaoke_protocol::WireAudioMode) {
+    timeout(Duration::from_secs(6), async {
+        loop {
+            let message = mailbox.recv().await.expect("worker observation");
+            if let Message::StartupAudioLoaded(token, mode) = message {
+                return (token, mode);
+            }
+            assert!(
+                matches!(
+                    message,
+                    Message::PlayerObserved(PlaybackObservation::Position { .. })
+                ),
+                "expected audio resolution before playback starts",
+            );
+        }
+    })
+    .await
+    .expect("mpv resolves startup audio promptly")
+}

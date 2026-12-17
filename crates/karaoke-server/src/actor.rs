@@ -80,6 +80,7 @@ pub(crate) enum Message {
     RenameFinished(io::Result<()>),
     DeleteFinished(io::Result<()>),
     PlayerObserved(PlaybackObservation),
+    StartupAudioLoaded(PlayToken, WireAudioMode),
     AudioFinished(PlayToken, WireAudioMode, bool),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
@@ -488,8 +489,16 @@ impl Session {
         let token = |state: &State| state.current().map(|current| current.play_token);
         let load_changed = token(&self.state) != token(&applied.state);
         self.state = applied.state;
+        if load_changed {
+            self.reset_audio();
+        }
         if let Some(player) = &self.player {
-            let desired = Desired::from(&self.state);
+            let mut desired = Desired::from(&self.state);
+            if self.audio.starting_instrumental
+                && let Some(track) = &mut desired.track
+            {
+                track.mode = crate::player_worker::Mode::LoadingInstrumental;
+            }
             player.send_if_modified(|previous| {
                 if *previous == desired {
                     return false;
@@ -519,7 +528,7 @@ impl Session {
             false
         });
         if load_changed {
-            self.reset_audio();
+            self.publish_audio();
         }
         if catalog_changed {
             self.reconcile_instrumentals();

@@ -141,7 +141,7 @@ The worker stages and publishes audio in a private cache outside the catalog. By
 
 ## Phase 2 shared audio selection
 
-- **VOC04** With a separator configured, Now Playing offers Original and Instrumental to the host and guests. Each new load starts on Original, including Restart. An instrumental that becomes ready mid-song enables selection. The selected track changes only on request.
+- **VOC04** With a separator configured, Now Playing offers Original and Instrumental to the host and guests. A server session begins with Original as the shared preference. A confirmed selection sets the preference for subsequent loads, including Restart. When Instrumental is preferred, select it before playback starts if it is ready and can be opened. Otherwise start on Original and retain Instrumental for the next ready load. An instrumental that becomes ready mid-song enables manual selection. Selecting Original while fallback Original is already playing sets Original as the preference.
 - **VOC05** The server accepts a selection for the current playing or paused load. Each request carries its play token. A switch in progress returns Busy to a competing request. The actor publishes the confirmed choice to all connected clients and includes it on reconnect. A skip or restart discards results for the old generation.
 - **VOC06** The player switches audio in the same mpv process. It preserves position, pause state, video and the selected subtitles. A failed switch reports the error to the requester and keeps the previous selection. This covers embedded subtitles and any external subtitle track already loaded in mpv.
 

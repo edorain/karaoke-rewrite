@@ -239,7 +239,7 @@ function renderAudio() {
 }
 
 function selectAudio(mode) {
-    if (audioSelection && audioSelection.mode !== mode) {
+    if (audioSelection && (mode === "original" || audioSelection.mode !== mode)) {
         dispatch({ type: "select_audio", mode, play_token: audioSelection.play_token });
     }
 }

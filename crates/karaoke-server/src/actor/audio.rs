@@ -1,4 +1,4 @@
-use karaoke_core::{PlayToken, SongId};
+use karaoke_core::{PlayToken, PlaybackObservation, SongId};
 use karaoke_protocol::{ServerMessage, VERSION, WireAudioMode, WireRejection};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
@@ -10,6 +10,8 @@ use crate::player_worker::AudioRequest;
 pub(super) struct Audio {
     worker: Option<mpsc::Sender<AudioRequest>>,
     mode: WireAudioMode,
+    preference: WireAudioMode,
+    pub(super) starting_instrumental: bool,
     pending: Option<(ConnectionId, WireAudioMode)>,
 }
 
@@ -31,7 +33,31 @@ impl Session {
     pub(super) fn reset_audio(&mut self) {
         self.audio.mode = WireAudioMode::Original;
         self.audio.pending = None;
+        self.audio.starting_instrumental = self.audio.preference == WireAudioMode::Instrumental
+            && self
+                .state
+                .current()
+                .is_some_and(|current| self.instrumentals.ready(&current.entry.song));
+    }
+
+    pub(super) fn startup_audio_loaded(&mut self, token: PlayToken, mode: WireAudioMode) {
+        if !self.audio.starting_instrumental
+            || self
+                .state
+                .current()
+                .is_none_or(|current| current.play_token != token)
+        {
+            debug!(
+                play_token = token.get(),
+                ?mode,
+                "discarding stale startup audio result"
+            );
+            return;
+        }
+        self.audio.starting_instrumental = false;
+        self.audio.mode = mode;
         self.publish_audio();
+        self.player_observed(PlaybackObservation::Loaded(token));
     }
 
     pub(super) fn request_audio(
@@ -49,6 +75,7 @@ impl Session {
             return Err(WireRejection::Busy);
         }
         if mode == self.audio.mode {
+            self.audio.preference = mode;
             return Ok(());
         }
         let current = self.state.current().ok_or(WireRejection::Stale)?;
@@ -84,6 +111,7 @@ impl Session {
         self.audio.pending = None;
         if success {
             self.audio.mode = mode;
+            self.audio.preference = mode;
         }
         debug!(
             play_token = token.get(),
@@ -111,7 +139,7 @@ impl Session {
         }
     }
 
-    fn publish_audio(&mut self) {
+    pub(super) fn publish_audio(&mut self) {
         if let Some(frame) = self.audio_snapshot() {
             self.broadcast_instrumental(&frame);
         }

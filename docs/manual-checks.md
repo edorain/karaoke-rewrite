@@ -106,7 +106,7 @@ Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directorie
 1. Start the native server with a configured separator and a library MP4 with a known audio offset and lyric track. Open the host page and two guest sessions.
 2. Add the song from a guest session. Confirm it plays Original while preparation runs. When Instrumental becomes available, leave it untouched and verify Original continues.
 3. Select Instrumental from one guest while the song plays. Verify the video and lyrics continue at the same point and both other views show Instrumental. Pause, switch to Original from the host, and confirm playback remains paused at the same position.
-4. Reconnect the second guest and confirm its selection matches the player. Select Instrumental again, then restart and confirm the new load starts on Original. Repeat with Skip while a switch is in progress.
+4. Reconnect the second guest and confirm its selection matches the player. Select Instrumental again, then restart and confirm the new load starts on Instrumental. Skip to an unprepared song, then to another ready song, and confirm that the first plays Original and the second starts on Instrumental. On an unprepared song, explicitly select Original and confirm the next ready song starts on Original. Repeat Skip while a manual switch is in progress to check that the old switch cannot affect the new load.
 
 ## Phase 2 instrumental preparation on the TV and phone
 

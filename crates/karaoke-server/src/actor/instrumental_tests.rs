@@ -195,6 +195,110 @@ fn assert_reconnect(
 }
 
 #[test]
+fn shared_audio_preference_survives_an_unready_song() {
+    use crate::player_worker::Mode;
+    use karaoke_protocol::WireAudioMode::{Instrumental, Original};
+
+    let a = SongId::new("A.mp4".to_owned()).expect("fixture");
+    let mut session = Session::new([a, SongId::new("B.mp4".into()).expect("fixture")].into());
+    let (work, jobs) = mpsc::channel(1);
+    let mut separator = FakeSeparator(jobs);
+    session.configure_separator(work);
+    let (audio, mut switches) = mpsc::channel(1);
+    session.configure_audio(audio);
+    let (desired, player) = watch::channel(Desired::default());
+    session.player = Some(desired);
+    let (guest, _, mut frames) = connect(&mut session, WireRole::Guest, None);
+    let track = || player.borrow().track.clone().expect("desired load");
+
+    add(&mut session, guest, 1, "A.mp4");
+    assert_eq!(track().mode, Mode::Loading);
+    let first = track().token;
+    session.instrumental_finished(separator.take("A.mp4"), Preparation::Ready);
+    session.player_observed(PlaybackObservation::Loaded(first));
+    send(
+        &mut session,
+        guest,
+        2,
+        Intent::SelectAudio {
+            play_token: first.get(),
+            mode: Instrumental,
+        },
+    );
+    assert_eq!(
+        switches.try_recv().expect("manual switch").mode,
+        Instrumental
+    );
+    session.audio_finished(first, Instrumental, true);
+
+    add(&mut session, guest, 3, "B.mp4");
+    add(&mut session, guest, 4, "A.mp4");
+    session.player_observed(PlaybackObservation::Ended(first));
+    assert_eq!(track().mode, Mode::Loading);
+    let fallback = track().token;
+    session.instrumental_finished(separator.take("B.mp4"), Preparation::Ready);
+    assert_eq!(
+        track().mode,
+        Mode::Loading,
+        "late readiness must not change this load"
+    );
+    session.player_observed(PlaybackObservation::Loaded(fallback));
+    assert_audio(&mut frames, fallback.get(), Original, false);
+    session.player_observed(PlaybackObservation::Ended(fallback));
+    let ready = track().token;
+    assert_eq!(track().mode, Mode::LoadingInstrumental);
+    session.startup_audio_loaded(fallback, Instrumental);
+    assert_eq!(
+        track().mode,
+        Mode::LoadingInstrumental,
+        "stale result cannot start the new load"
+    );
+    session.startup_audio_loaded(ready, Instrumental);
+    assert_eq!(track().mode, Mode::Playing);
+    assert_audio(&mut frames, ready.get(), Instrumental, false);
+    let (_, _, mut reconnected) = connect(&mut session, WireRole::Host, None);
+    assert_audio(&mut reconnected, ready.get(), Instrumental, false);
+
+    assert_original_startup_fallback_can_reset_preference(&mut session, guest, &track);
+}
+
+fn assert_original_startup_fallback_can_reset_preference(
+    session: &mut Session,
+    guest: ConnectionId,
+    track: &impl Fn() -> crate::player_worker::Selection,
+) {
+    use crate::player_worker::Mode;
+    use karaoke_protocol::WireAudioMode::Original;
+
+    send(session, guest, 5, Intent::Restart);
+    assert_eq!(track().mode, Mode::LoadingInstrumental);
+    session.startup_audio_loaded(track().token, Original);
+    send(session, guest, 6, Intent::Restart);
+    assert_eq!(
+        track().mode,
+        Mode::LoadingInstrumental,
+        "cache failure retains the preference"
+    );
+    let restarted = track().token;
+    session.startup_audio_loaded(restarted, Original);
+    send(
+        session,
+        guest,
+        7,
+        Intent::SelectAudio {
+            play_token: restarted.get(),
+            mode: Original,
+        },
+    );
+    send(session, guest, 8, Intent::Restart);
+    assert_eq!(
+        track().mode,
+        Mode::Loading,
+        "explicit Original replaces the preference"
+    );
+}
+
+#[test]
 fn shared_audio_requires_readiness_and_confirmation_for_the_current_load() {
     use karaoke_protocol::{
         WireAudioMode::{Instrumental, Original},
