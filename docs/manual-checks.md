@@ -108,9 +108,14 @@ Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directorie
 3. Select Instrumental from one guest while the song plays. Verify the video and lyrics continue at the same point and both other views show Instrumental. Pause, switch to Original from the host, and confirm playback remains paused at the same position.
 4. Reconnect the second guest and confirm its selection matches the player. Select Instrumental again, then restart and confirm the new load starts on Original. Repeat with Skip while a switch is in progress.
 
-## Phase 2 offline instrumental preparation
+## Phase 2 instrumental preparation on the TV and phone
 
-1. Build the [instrumental Compose image](DOCKER.md#enable-offline-instrumental-preparation). Stop the stack and disconnect the internet uplink while keeping LAN Wi-Fi running. Start with an empty instrumental cache and at least two local songs.
-2. Join from a guest phone, queue a song, and check that Original plays while its instrumental is prepared. Confirm both views show **Instrumental ready** and that the guest can switch audio while the video and lyrics continue.
-3. While preparation runs for other songs, check for stuttering or TV audio dropouts. Repeat with the enabled CUDA backend if applicable. Restart the stack offline and check that the ready songs return without another preparation job.
-4. In a disposable test library, rename a ready song, replace another source and rescan, then delete an unused ready song. Confirm the rename keeps its result, the replacement is prepared again, and deleting the unused song frees its cached space.
+Leave the internet and LAN Wi-Fi on. Offline startup, preparation and cache reuse already have a separate headless check with container networking disabled. This walkthrough checks the physical playback and controls.
+
+Run `python3 deploy/docker/check-instrumentals.py` to verify the Compose GPU and CPU presets and the helper's device selection without starting containers. Keep the same Compose files for each step of the walkthrough, including the CPU override if you use it.
+
+1. Start the [instrumental Compose build](DOCKER.md#enable-offline-instrumental-preparation). Join on one guest phone and open the host controls on the TV computer. Use local songs, including one with lyrics and clearly audible vocals. If Library says **Instrumental preparation is unavailable on this host**, check that the stack started with both Compose files.
+2. Queue the song from the phone while its instrumental is pending or preparing, if the cache is fresh. Confirm Original plays on the TV while the worker runs. Check for stuttering and audio dropouts while this song or another song is preparing.
+3. When Library shows **Instrumental ready**, open Queue on the phone and select **Instrumental** during playback. Replay the song if preparation took longer than playback. Check that the vocals drop, the video and lyrics keep their place, and the host Queue shows the same selection. Switch back to **Original** and check that the vocals return. This switch test also works with an already prepared song.
+4. For a cache check, wait for **Instrumental ready**, then run `docker compose -f compose.yaml -f compose.instrumentals.yaml restart karaoke` when playback is idle. Reopen Library and confirm the song returns to **Instrumental ready** without going through **Preparing instrumental** again.
+5. If checking file changes, use a disposable test library. Rename a ready song, replace another source and rescan, then delete an unused ready song. Confirm the rename keeps its result, the replacement is prepared again, and deleting the unused song frees its cached space.

@@ -1,2 +1,9 @@
 /target/
+/fuzz/target/
+/output/
 /.env
+/.env.*
+!/.env.example
+/karaoke-songs/
+/karaoke-instrumentals/
+/separator_cache/

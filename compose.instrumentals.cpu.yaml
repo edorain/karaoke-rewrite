@@ -1,0 +1,8 @@
+services:
+  karaoke:
+    build:
+      args:
+        KARAOKE_TORCH_VARIANT: cpu
+    gpus: !reset []
+    environment:
+      KARAOKE_SEPARATOR_CACHE_KEY: htdemucs_8726e21a_torch28_cpu_v1

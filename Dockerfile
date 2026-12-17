@@ -18,7 +18,7 @@ RUN chmod 0555 /usr/local/bin/karaoke-tv-player
 ENTRYPOINT ["/usr/local/bin/karaoke-server"]
 
 FROM runtime AS instrumentals
-ARG KARAOKE_TORCH_VARIANT=cpu
+ARG KARAOKE_TORCH_VARIANT=cu126
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl python3-venv \
     && rm -rf /var/lib/apt/lists/* \
@@ -36,6 +36,7 @@ RUN apt-get update \
         | sha256sum --check
 COPY --chmod=0555 deploy/docker/karaoke-demucs.py /usr/local/bin/karaoke-demucs
 RUN /usr/local/bin/karaoke-demucs --check
+ENV KARAOKE_DEMUCS_VARIANT=${KARAOKE_TORCH_VARIANT}
 COPY --from=build /build/target/release/karaoke-server /usr/local/bin/karaoke-server
 COPY --from=build --chmod=0555 /build/yt-dlp /usr/local/bin/yt-dlp
 

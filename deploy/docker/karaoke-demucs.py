@@ -37,7 +37,18 @@ def extract(destination):
     )
 
 
-def separate(model, source, destination):
+def select_device(torch):
+    variant = os.environ.get("KARAOKE_DEMUCS_VARIANT")
+    if variant == "cpu":
+        return "cpu"
+    if torch.cuda.is_available():
+        return "cuda"
+    if variant is not None:
+        raise RuntimeError("CUDA is unavailable to the Demucs container")
+    return "cpu"
+
+
+def separate(model, source, destination, device):
     import soundfile
     import torch
     from demucs.apply import apply_model
@@ -48,9 +59,8 @@ def separate(model, source, destination):
     center, scale = reference.mean(), reference.std()
     # Constant or silent input has no vocals to separate.
     if scale.isfinite() and scale > 1e-8:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
         with torch.inference_mode():
-            stems = apply_model(model, ((mix - center) / scale)[None], shifts=0, device=device)[0]
+            stems = apply_model(model, ((mix - center) / scale)[None], shifts=0, device=device)[0].cpu()
         vocals = model.sources.index("vocals")
         mix = sum(stem for index, stem in enumerate(stems) if index != vocals) * scale + center
     peak = mix.abs().max().clamp(min=1.0)
@@ -73,6 +83,7 @@ def main():
     import torch
     from demucs.states import load_model
 
+    device = select_device(torch)
     torch.set_num_threads(THREADS)
     model_dir = Path(os.environ.get("KARAOKE_DEMUCS_MODEL_DIR", "/opt/karaoke-demucs/model"))
     with (model_dir / MODEL_FILE).open("rb") as checkpoint:
@@ -91,7 +102,7 @@ def main():
         source = Path(directory) / "source.wav"
         accompaniment = Path(directory) / "accompaniment.wav"
         extract(source)
-        separate(model, source, accompaniment)
+        separate(model, source, accompaniment, device)
         subprocess.run(
             ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(accompaniment),
              "-map", "0:a:0", "-f", "flac", "pipe:1"],
