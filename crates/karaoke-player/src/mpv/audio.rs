@@ -80,7 +80,7 @@ impl Engine {
         Ok(())
     }
 
-    async fn exchange(&mut self, command: Value) -> io::Result<Value> {
+    pub(super) async fn exchange(&mut self, command: Value) -> io::Result<Value> {
         let request = self.write_command(command, true).await?;
         timeout(IPC_WRITE_LIMIT, self.receive_reply(request))
             .await
@@ -94,7 +94,7 @@ impl Engine {
             if frame.get("request_id").and_then(Value::as_u64) == Some(request) {
                 if frame.get("error").and_then(Value::as_str) != Some("success") {
                     return Err(io::Error::other(format!(
-                        "mpv audio request failed: {:?}",
+                        "mpv request failed: {:?}",
                         frame.get("error")
                     )));
                 }

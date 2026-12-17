@@ -21,7 +21,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use crate::actor::Message;
+use crate::actor::{ConnectionId, Message};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
 
@@ -102,6 +102,7 @@ pub(crate) struct Sources<'a> {
     pub(crate) audio: Option<AudioInput>,
 }
 
+#[cfg(test)]
 pub(crate) fn run_with_audio(
     sources: Sources<'_>,
     options: MpvOptions,
@@ -109,20 +110,55 @@ pub(crate) fn run_with_audio(
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
+    run_with_controls(
+        sources,
+        options,
+        Controls {
+            desired,
+            seeks: None,
+        },
+        actor,
+        shutdown,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SeekRequest {
+    pub(crate) connection: ConnectionId,
+    pub(crate) token: PlayToken,
+    pub(crate) position: Duration,
+}
+
+pub(crate) struct Controls {
+    pub(crate) desired: watch::Receiver<Desired>,
+    pub(crate) seeks: Option<mpsc::Receiver<SeekRequest>>,
+}
+
+pub(crate) fn run_with_controls(
+    sources: Sources<'_>,
+    options: MpvOptions,
+    controls: Controls,
+    actor: &mpsc::Sender<Message>,
+    shutdown: &CancellationToken,
+) -> io::Result<()> {
     let runtime = Handle::current();
     let mut player = MpvPlayer::new(runtime, options);
-    follow(&mut player, sources, desired, actor, shutdown);
+    follow(&mut player, sources, controls, actor, shutdown);
     player.stop()
 }
 
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    mut desired: watch::Receiver<Desired>,
+    controls: Controls,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
     let runtime = Handle::current();
+    let Controls {
+        mut desired,
+        mut seeks,
+    } = controls;
     let mut previous = Desired::default();
     while !shutdown.is_cancelled() {
         let next = desired.borrow_and_update().clone();
@@ -139,12 +175,17 @@ fn follow(
         {
             break;
         }
+        if let Some(request) = seeks.as_mut().and_then(|requests| requests.try_recv().ok())
+            && !service_seek(player, actor, &desired, request)
+        {
+            break;
+        }
         if let Some(track) = previous
             .track
             .as_ref()
             .filter(|track| player.active_token() == Some(track.token))
         {
-            if !poll(player, actor, track, sources.audio.as_ref()) {
+            if !poll(player, actor, track, &sources, seeks.is_some()) {
                 break;
             }
         } else {
@@ -311,23 +352,51 @@ fn service_audio(
         .is_ok()
 }
 
+fn service_seek(
+    player: &mut MpvPlayer,
+    actor: &mpsc::Sender<Message>,
+    desired: &watch::Receiver<Desired>,
+    request: SeekRequest,
+) -> bool {
+    let token = request.token;
+    if player.active_token() != Some(token)
+        || !desired.borrow().track.as_ref().is_some_and(|track| {
+            track.token == token && matches!(track.mode, Mode::Playing | Mode::Paused)
+        })
+    {
+        debug!(play_token = token.get(), "discarding stale seek request");
+        return true;
+    }
+    if let Err(error) = player.seek(request.position) {
+        warn!(play_token = token.get(), %error, "seek failed");
+        return actor.blocking_send(Message::SeekFailed(request)).is_ok();
+    }
+    true
+}
+
 fn poll(
     player: &mut MpvPlayer,
     actor: &mpsc::Sender<Message>,
     track: &Selection,
-    input: Option<&AudioInput>,
+    sources: &Sources<'_>,
+    seeks_enabled: bool,
 ) -> bool {
     let token = track.token;
     let observation = match player.poll_event(POLL_INTERVAL) {
-        Ok(None) => return true,
         Ok(Some(PlayerEvent::Loaded(token))) if track.mode == Mode::LoadingInstrumental => {
             // mpv starts paused. Settle audio before telling the actor it can resume.
-            let mode = startup_audio(input, player, track);
+            let mode = startup_audio(sources.audio.as_ref(), player, track);
             return actor
                 .blocking_send(Message::StartupAudioLoaded(token, mode))
                 .is_ok();
         }
         Ok(Some(PlayerEvent::Loaded(token))) => PlaybackObservation::Loaded(token),
+        Ok(Some(PlayerEvent::Duration { token, length })) if seeks_enabled => {
+            return actor
+                .blocking_send(Message::SeekDuration(token, length))
+                .is_ok();
+        }
+        Ok(None | Some(PlayerEvent::Duration { .. })) => return true,
         Ok(Some(PlayerEvent::Position { token, elapsed })) => {
             PlaybackObservation::Position { token, elapsed }
         }

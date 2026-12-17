@@ -220,6 +220,7 @@ fn start_actor(
     let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
         let (playback, desired) = watch::channel(player_worker::Desired::default());
+        let (seeks, seek_requests) = mpsc::channel(8);
         let store = FileMediaStore::new(root.into());
         // Both workers independently open paths relative to this configured root.
         let (generation, seen) = watch::channel(0);
@@ -238,15 +239,18 @@ fn start_actor(
                 )
             })
             .unzip();
-        let options = config.mpv.clone();
-        let volume = config.volume;
+        let (options, volume) = (config.mpv.clone(), config.volume);
         let player_shutdown = shutdown.clone();
         workers.spawn_blocking(move || {
             let sources = player_worker::Sources {
                 store: &store,
                 audio,
             };
-            player_worker::run_with_audio(sources, options, desired, &tx, &player_shutdown)
+            let controls = player_worker::Controls {
+                desired,
+                seeks: Some(seek_requests),
+            };
+            player_worker::run_with_controls(sources, options, controls, &tx, &player_shutdown)
         });
         workers.spawn(async move {
             actor::run_with_workers(
@@ -261,6 +265,7 @@ fn start_actor(
                     rename: Some(library.renames),
                     delete: Some(library.deletes),
                 },
+                Some(seeks),
             )
             .await;
             Ok(())

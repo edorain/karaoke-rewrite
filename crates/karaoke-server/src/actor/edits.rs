@@ -125,6 +125,7 @@ impl Session {
             | Intent::Restart
             | Intent::Pause
             | Intent::Resume
+            | Intent::Seek { .. }
             | Intent::SelectAudio { .. }
             | Intent::SetVolume { .. } => return Err(invalid),
         };

@@ -30,6 +30,13 @@ pub enum PlayerEvent {
     Loaded(PlayToken),
     /// The source reached its end.
     Ended(PlayToken),
+    /// The source's duration is known.
+    Duration {
+        /// Generation of the loaded source.
+        token: PlayToken,
+        /// Duration of the source.
+        length: Duration,
+    },
     /// The source's playback position changed.
     Position {
         /// Generation of the loaded source.

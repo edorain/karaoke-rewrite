@@ -377,3 +377,73 @@ async fn startup_audio_result(
     .await
     .expect("mpv resolves startup audio promptly")
 }
+
+fn exercise_mpv_seek(runtime: tokio::runtime::Handle) {
+    use karaoke_core::PlayToken;
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+
+    let root = tempfile::tempdir().unwrap();
+    let video = root.path().join("sample.mp4");
+    make_audio_video(&video);
+    let mut player = MpvPlayer::new(
+        runtime,
+        MpvOptions {
+            output: MpvOutput::Headless,
+            ..MpvOptions::default()
+        },
+    );
+    let token = PlayToken::new(1);
+    player.load(&video, token).unwrap();
+    assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+
+    let started = tokio::time::Instant::now();
+    loop {
+        assert!(
+            started.elapsed() < Duration::from_secs(6),
+            "mpv reports duration"
+        );
+        if let PlayerEvent::Duration {
+            token: reported,
+            length,
+        } = next_engine_event(&mut player)
+        {
+            assert_eq!(reported, token);
+            assert_eq!(length, Duration::from_secs(2));
+            break;
+        }
+    }
+    for millis in [1400, 400] {
+        let target = Duration::from_millis(millis);
+        player.seek(target).unwrap();
+        let started = tokio::time::Instant::now();
+        loop {
+            assert!(
+                started.elapsed() < Duration::from_secs(6),
+                "mpv reports seek position"
+            );
+            if let PlayerEvent::Position {
+                token: reported,
+                elapsed,
+            } = next_engine_event(&mut player)
+                && elapsed.abs_diff(target) < Duration::from_millis(110)
+            {
+                assert_eq!(reported, token);
+                break;
+            }
+        }
+    }
+    player.stop().unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_seek_reports_forward_and_backward_positions_while_paused() {
+    let runtime = tokio::runtime::Handle::current();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || exercise_mpv_seek(runtime));
+    timeout(Duration::from_secs(25), tasks.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}

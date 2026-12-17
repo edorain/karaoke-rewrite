@@ -13,6 +13,9 @@ const currentSinger = pick("current-singer");
 const nextTitle = pick("next-title");
 const nextSinger = pick("next-singer");
 const position = pick("position");
+const seek = pick("seek");
+const seekControl = pick("seek-control");
+const seekDuration = pick("seek-duration");
 const pause = pick("pause");
 const pauseIcon = pause.querySelector("use");
 const restart = pick("restart");
@@ -100,6 +103,8 @@ let nextOffset = null;
 let libraryRevision = null;
 let instrumentals = null;
 let audioSelection = null;
+let seekRange = null;
+let seekGesture = null;
 let searchTimer = null;
 let browseRequest = null;
 let youtubeRequest = null;
@@ -226,6 +231,23 @@ function syncControls() {
     }
 }
 
+function renderSeek() {
+    if (!seek) return;
+    const active = live && seekRange && ["playing", "paused"].includes(view?.playback.type);
+    seek.disabled = !active;
+    seekControl.hidden = !active;
+    if (!active) return;
+
+    const max = seekRange.duration_ms - 1;
+    seek.step = max >= 1000 ? "1000" : "1";
+    seek.max = String(max);
+    write(seekDuration, formatPosition(seekRange.duration_ms));
+    if (seekGesture === null) {
+        seek.value = String(view.playback.position_ms);
+        seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
+    }
+}
+
 function render(model, identity) {
     const previous = view;
     const previousMember = member;
@@ -247,6 +269,8 @@ function render(model, identity) {
     const loading = view.playback.type === "loading";
     const paused = view.playback.type === "paused";
     write(position, loading ? "Loading" : formatPosition(view.playback.position_ms));
+    if (!current || (loading && previous?.playback !== view.playback)) seekRange = null;
+    renderSeek();
     if (guestPlayback) {
         guestPlayback.hidden = !current;
         guestBrand.hidden = Boolean(current);
@@ -551,6 +575,9 @@ const session = createSessionClient({
         if (!live) {
             instrumentals = null;
             audioSelection = null;
+            seekRange = null;
+            seekGesture = null;
+            renderSeek();
             browseRequest?.abort();
             youtubeRequest?.abort();
             youtubeRequest = null;
@@ -570,6 +597,7 @@ const session = createSessionClient({
         renderDownload();
     },
     onRejected(reason, intent) {
+        if (intent?.type === "seek") renderSeek();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
             message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
@@ -585,6 +613,15 @@ const session = createSessionClient({
             showNotice("The library changed. Review the song before deleting.");
         }
         return browse();
+    },
+    onSeek(frame) {
+        if (frame.type === "seek_range") {
+            seekRange = frame;
+            renderSeek();
+        } else if (frame.play_token === seekRange?.play_token) {
+            renderSeek();
+            showNotice("Couldn’t seek in the current song.");
+        }
     },
     onAudio(frame) {
         if (frame.type === "audio_selection") {
@@ -690,6 +727,30 @@ if (hostSessionControls) {
         document.documentElement.style.setProperty("--host-controls-height", `${hostSessionControls.offsetHeight}px`);
     }).observe(hostSessionControls);
 }
+
+seek?.addEventListener("pointerdown", () => { seekGesture = seekRange?.play_token ?? null; });
+seek?.addEventListener("pointercancel", () => { seekGesture = null; renderSeek(); });
+seek?.addEventListener("pointerup", () => {
+    // Native ranges may fire change after pointerup.
+    requestAnimationFrame(() => {
+        if (seekGesture === null) return;
+        seekGesture = null;
+        renderSeek();
+    });
+});
+seek?.addEventListener("keydown", () => { seekGesture = null; });
+seek?.addEventListener("input", () => {
+    seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
+});
+seek?.addEventListener("change", () => {
+    const token = seekGesture ?? seekRange?.play_token;
+    const target = seek.valueAsNumber;
+    seekGesture = null;
+    if (!seek.disabled && token === seekRange?.play_token) {
+        if (dispatch({ type: "seek", play_token: token, position_ms: target })) return;
+    }
+    renderSeek();
+});
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
 pick("confirm-delete-song")?.addEventListener("click", () => {

@@ -47,6 +47,15 @@ main:has(.download-banner:not([hidden])) .host-stack > section {
 .player-card .track strong { font-size: 1.05rem; }
 .player-card .track .secondary { font-size: .85rem; }
 .player-card .position { grid-column: 1 / 3; margin: 0; }
+.seek:not([hidden]) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .5rem;
+}
+.seek input { width: 100%; min-height: 44px; }
+
 .player-actions { grid-column: 3; grid-row: 1 / span 2; }
 .session-controls .notice { justify-self: stretch; }
 .host-navigation { margin-block: 10px; }

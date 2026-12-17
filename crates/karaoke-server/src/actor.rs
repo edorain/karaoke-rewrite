@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io,
+    time::Duration,
 };
 
 use karaoke_core::{
@@ -22,7 +23,7 @@ use tracing::{debug, warn};
 use crate::{
     download_worker::DownloadTask,
     library_worker::Scanned,
-    player_worker::{AudioRequest, Desired},
+    player_worker::{AudioRequest, Desired, SeekRequest},
     separator_worker::{CatalogUpdate, Preparation, Reconciled},
 };
 
@@ -37,6 +38,7 @@ mod mailbox;
 #[cfg(test)]
 mod player_tests;
 mod recent;
+mod seek;
 use audio::Audio;
 use downloads::Downloads;
 use edits::{Edits, Renames};
@@ -82,6 +84,8 @@ pub(crate) enum Message {
     PlayerObserved(PlaybackObservation),
     StartupAudioLoaded(PlayToken, WireAudioMode),
     AudioFinished(PlayToken, WireAudioMode, bool),
+    SeekDuration(PlayToken, Duration),
+    SeekFailed(SeekRequest),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     InstrumentalsReconciled(Reconciled),
@@ -122,6 +126,7 @@ pub(crate) struct Session {
     downloads: Downloads,
     instrumentals: Instrumentals,
     audio: Audio,
+    seek: seek::Seek,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -147,6 +152,7 @@ impl Session {
             downloads: Downloads::default(),
             instrumentals: Instrumentals::default(),
             audio: Audio::default(),
+            seek: seek::Seek::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -248,6 +254,11 @@ impl Session {
             if role == WireRole::Host {
                 outbound.try_send(self.downloads.host_queue()).ok()?;
             }
+        }
+        if role == WireRole::Host
+            && let Some(frame) = self.seek_snapshot()
+        {
+            outbound.try_send(frame).ok()?;
         }
         for status in self.downloads.latest(singer) {
             outbound.try_send(status).ok()?;
@@ -459,6 +470,16 @@ impl Session {
         );
         match applied {
             Ok(applied) => {
+                if let Intent::Seek {
+                    play_token,
+                    position_ms,
+                } = *intent
+                {
+                    return match self.request_seek(id, PlayToken::new(play_token), position_ms) {
+                        Ok(()) => Outcome::Accepted(self.state.revision().get()),
+                        Err(reason) => Outcome::Rejected(reason),
+                    };
+                }
                 if let Intent::SelectAudio { play_token, mode } = *intent
                     && let Err(reason) = self.request_audio(id, PlayToken::new(play_token), mode)
                 {
@@ -588,6 +609,7 @@ pub(crate) async fn run_with_library(
             delete: None,
             separator: None,
         },
+        None,
     )
     .await;
 }
@@ -617,11 +639,13 @@ pub(crate) async fn run_with_workers(
     mut receiver: mpsc::Receiver<Message>,
     shutdown: CancellationToken,
     workers: LibraryWorkers,
+    seeks: Option<mpsc::Sender<SeekRequest>>,
 ) {
     let state = State::new_with_volume(BTreeSet::new(), BTreeMap::new(), workers.volume);
     let mut session = Session::from_state(state);
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
+    session.seek.worker = seeks;
     if let Some(separator) = workers.separator {
         session.configure_separator(separator.prepare);
         session.enable_background_preparation(separator.catalog);

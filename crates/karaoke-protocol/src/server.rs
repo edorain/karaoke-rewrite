@@ -287,6 +287,22 @@ pub enum ServerMessage {
         /// The load for which selection failed.
         play_token: u64,
     },
+    /// Current seek range, sent to host connections.
+    SeekRange {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Generation for the displayed range.
+        play_token: u64,
+        /// Duration in milliseconds.
+        duration_ms: u64,
+    },
+    /// Private notice that the engine refused a seek.
+    SeekFailed {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Generation affected by the failed seek.
+        play_token: u64,
+    },
     /// Reply to an application ping.
     Pong {
         /// Protocol version.

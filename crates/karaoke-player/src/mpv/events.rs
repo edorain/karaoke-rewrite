@@ -50,7 +50,7 @@ impl IpcEvents {
                     Some(self.failed())
                 }
             }
-            Some("property-change") if self.ready => self.position(&value),
+            Some("property-change") if self.ready => self.timing(&value),
             Some("shutdown") => {
                 self.terminal = true;
                 Some(PlayerEvent::Error {
@@ -75,16 +75,20 @@ impl IpcEvents {
         Ok(observed)
     }
 
-    fn position(&self, value: &Value) -> Option<PlayerEvent> {
-        if value.get("name").and_then(Value::as_str) != Some("playback-time") {
-            return None;
-        }
+    fn timing(&self, value: &Value) -> Option<PlayerEvent> {
         let seconds = value.get("data").and_then(Value::as_f64)?;
         let elapsed = Duration::try_from_secs_f64(seconds).ok()?;
-        Some(PlayerEvent::Position {
-            token: self.token,
-            elapsed,
-        })
+        match value.get("name").and_then(Value::as_str)? {
+            "duration" => Some(PlayerEvent::Duration {
+                token: self.token,
+                length: elapsed,
+            }),
+            "playback-time" => Some(PlayerEvent::Position {
+                token: self.token,
+                elapsed,
+            }),
+            _ => None,
+        }
     }
 
     const fn failed(&self) -> PlayerEvent {

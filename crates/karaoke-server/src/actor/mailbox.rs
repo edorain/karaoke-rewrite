@@ -70,6 +70,8 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::AudioFinished(token, mode, success) => {
             session.audio_finished(token, mode, success);
         }
+        Message::SeekDuration(token, duration) => session.seek_duration(token, duration),
+        Message::SeekFailed(request) => session.seek_failed(request),
         Message::BrowseLibrary { query, reply } => {
             if reply.send(session.library_page(&query)).is_err() {
                 debug!("library requester disconnected");

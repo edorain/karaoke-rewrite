@@ -20,6 +20,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Add own request, rename self, remove own pending entry | Allow | Allow |
 | Skip, pause, resume, restart, volume | Allow | Allow |
 | Reorder, remove any pending entry, rescan | Allow | Deny |
+| Seek (Phase 3) | Allow | Deny |
 | Rename a library song (Phase 2) | Allow | Deny |
 | Delete a library song (Phase 2) | Allow | Deny |
 | Download and queue (Phase 2) | Allow | Allow |
@@ -41,6 +42,7 @@ VERIFIED in core and in-process server tests. Q01 and Q02 cover request attribut
 | Restart | Reject | Reload | Reload | Reload |
 | Pause | Reject | Reject | Pause → Paused | No change |
 | Resume | Reject | Reject | No change | Resume → Playing |
+| Seek to a position within the current load (Phase 3) | Reject | Reject | Seek, remain Playing | Seek, remain Paused |
 | Set volume (integer 0–100) | Store for next load | Set | Set | Set |
 | Loaded, current token | Ignore | Play → Playing | Ignore | Ignore |
 | Ended, current token | Ignore | Advance | Advance | Advance |
@@ -68,7 +70,7 @@ VERIFIED in-process and over loopback WebSockets. The actor orders Welcome, Snap
 
 ## Scope boundary
 
-Phase 2 introduces downloads, library management, confirmed clearing and vocal separation. Phase 3 adds pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback and restart persistence. Voice input is out of scope. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.
+Phase 2 introduces downloads, library management, confirmed clearing and vocal separation. Phase 3 adds seek, pitch, tempo, delay, subtitle controls and formats. Defer browser TV playback and restart persistence. Voice input is out of scope. The Phase 1 tests cover the queue-clear domain rule without exposing a Phase 1 clear button.
 
 ## Phase 2 first slice: pasted URL downloads
 
@@ -165,3 +167,10 @@ The worker stages and publishes audio in a private cache outside the catalog. By
 - **VOC07** After a catalog update, reconcile instrumental status and fill the single worker slot from the current song, then pending songs in playback order, then the remaining songs in ascending library order. Keep working on the active song when priorities change. Share repeated requests for the same source. New downloads and newly scanned songs join the same sweep.
 - **VOC08** Restore cached audio after restart and reuse it when a song is renamed on the same filesystem. A replaced source gets a new result. Remove retired results after a catalog update and remove incomplete staging files at startup. Recheck the opened source before publishing, and accept reconciliation results only for the latest catalog revision. Both phone views use the same status and allow Add while preparation waits.
 - **VOC09** Keep existing instrumentals when the cache fills. Bound the staged output by the free cache budget and wait for space after a catalog update or host Rescan. Retry a timed-out or temporarily unavailable operation once after a short backoff. Keep other preparation failures visible for that source until the host chooses Rescan. Original playback proceeds during preparation, reconciliation and failure.
+
+## Phase 3 host seek
+
+- **SEEK01** Show a Seek slider with elapsed time and duration in the host's playback controls when the current MP4 is playing or paused and the engine has reported a positive duration. Support pointer and keyboard input. Restore the current position and range when the host reconnects.
+- **SEEK02** Accept an absolute position in whole milliseconds from zero up to, but excluding, the confirmed duration. Require host authority and the current load token. Restart and skip invalidate the old token. A repeated command ID must issue at most one seek. The worker checks the desired and active load before seeking.
+- **SEEK03** Keep the phase and queue intact while seeking. Publish the position received from the player through the existing shared playback updates. Send playback seek failures privately to the requesting connection.
+- **Acceptance.** Check permissions, loading and unknown duration, out-of-range positions, duplicate requests, stale loads, confirmed position on both roles, and the restored range on reconnect. Exercise forward and backward seeking with headless mpv and verify the host control and guest position in Chromium.

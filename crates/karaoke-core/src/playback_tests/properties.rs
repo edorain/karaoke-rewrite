@@ -89,3 +89,37 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(0x5345_454b),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn seek_admission_preserves_state_and_requires_host_current_generation(
+        host in any::<bool>(),
+        fresh in any::<bool>(),
+        paused in any::<bool>(),
+    ) {
+        use crate::Rejection;
+
+        let loading = enqueue(&idle(), 1);
+        let generation = token(&loading);
+        let loaded = apply_player_event(&loading, PlaybackObservation::Loaded(generation)).unwrap().state;
+        let state = if paused { command(&loaded, Command::Pause, Role::Host) } else { loaded };
+        let role = if host { Role::Host } else { Role::Guest };
+        let target = if fresh { generation } else { PlayToken::new(0) };
+        match apply(&state, Command::Seek(target), &context(role, 2)) {
+            Ok(applied) => {
+                prop_assert!(host && fresh);
+                prop_assert_eq!(applied.state, state);
+                prop_assert!(applied.events.is_empty());
+            }
+            Err(reason) => {
+                prop_assert!(!host || !fresh);
+                prop_assert_eq!(reason, if host { Rejection::StalePlayback } else { Rejection::Forbidden });
+            }
+        }
+    }
+}

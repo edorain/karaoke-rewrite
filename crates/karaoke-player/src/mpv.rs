@@ -169,7 +169,13 @@ impl Player for MpvPlayer {
     }
 
     fn seek(&mut self, elapsed: Duration) -> io::Result<()> {
-        self.send(json!(["seek", elapsed.as_secs_f64(), "absolute"]))
+        let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        self.runtime.block_on(engine.exchange(json!([
+            "seek",
+            elapsed.as_secs_f64(),
+            "absolute+exact"
+        ])))?;
+        Ok(())
     }
 
     fn set_volume(&mut self, volume: Volume) -> io::Result<()> {
@@ -232,6 +238,8 @@ impl Engine {
     async fn begin_load(&mut self) -> io::Result<()> {
         self.send(json!(["observe_property", 1_u8, "playback-time"]))
             .await?;
+        self.send(json!(["observe_property", 2_u8, "duration"]))
+            .await?;
         self.send(json!(["loadfile", "fd://0", "replace"])).await
     }
 
@@ -239,13 +247,13 @@ impl Engine {
         self.write_command(command, false).await.map(|_| ())
     }
 
-    async fn write_command(&mut self, command: Value, audio: bool) -> io::Result<u64> {
+    async fn write_command(&mut self, command: Value, await_reply: bool) -> io::Result<u64> {
         self.request = self
             .request
             .checked_add(2)
             .ok_or_else(|| io::Error::other("mpv request IDs exhausted"))?;
-        // Audio IPC handles its own errors. Odd IDs keep delayed replies out of playback events.
-        let request = self.request | u64::from(audio);
+        // Odd IDs keep delayed replies to synchronous requests out of playback events.
+        let request = self.request | u64::from(await_reply);
         let mut frame = serde_json::to_vec(&json!({"command":command,"request_id":request}))
             .map_err(io::Error::other)?;
         frame.push(b'\n');

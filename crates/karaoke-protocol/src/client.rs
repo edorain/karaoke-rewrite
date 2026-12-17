@@ -140,6 +140,13 @@ pub enum Intent {
         /// Requested audio track.
         mode: WireAudioMode,
     },
+    /// Seeks to an absolute position in the current load.
+    Seek {
+        /// Generation presented by the server.
+        play_token: u64,
+        /// Target position in milliseconds.
+        position_ms: u64,
+    },
     /// Set the playback volume.
     SetVolume {
         /// Whole percentage from zero to 100.
@@ -158,7 +165,8 @@ impl Intent {
             | Self::RescanLibrary
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
-            | Self::CancelDownload { .. } => true,
+            | Self::CancelDownload { .. }
+            | Self::Seek { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
             | Self::RequestDownloadAndQueue { .. }
@@ -194,6 +202,7 @@ impl Intent {
             | Self::DeleteSong { .. }
             | Self::RenameSelf { .. }
             | Self::SelectAudio { .. }
+            | Self::Seek { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -235,6 +244,7 @@ impl TryFrom<Intent> for Command {
             Intent::Restart => Self::Restart,
             Intent::Pause => Self::Pause,
             Intent::Resume => Self::Resume,
+            Intent::Seek { play_token, .. } => Self::Seek(PlayToken::new(play_token)),
             Intent::SelectAudio { play_token, .. } => Self::SelectAudio(PlayToken::new(play_token)),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })

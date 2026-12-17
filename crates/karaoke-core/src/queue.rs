@@ -175,6 +175,8 @@ pub enum Command {
     Resume,
     /// Requests audio selection for a loaded generation.
     SelectAudio(PlayToken),
+    /// Requests a seek within a loaded generation.
+    Seek(PlayToken),
     /// Sets the shared volume to a validated percentage.
     SetVolume(Volume),
 }

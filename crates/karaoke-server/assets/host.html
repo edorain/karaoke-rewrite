@@ -46,6 +46,11 @@
                             <output id="volume-value" for="volume">100%</output>
                         </label>
                     </div>
+                    <label class="seek" id="seek-control" for="seek" hidden>
+                        <span>Seek</span>
+                        <input id="seek" type="range" min="0" max="0" value="0" disabled>
+                        <span id="seek-duration"></span>
+                    </label>
                     <p id="position" class="position" aria-label="Playback position"></p>
                 </section>
                 <p id="notice" class="notice" role="status" hidden></p>

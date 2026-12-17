@@ -153,6 +153,7 @@ export function createSessionClient({
     onDownload = () => {},
     onInstrumental = () => {},
     onAudio = () => {},
+    onSeek = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -244,6 +245,10 @@ export function createSessionClient({
                 case "audio_selection":
                 case "audio_switch_failed":
                     if (ready) onAudio(frame);
+                    break;
+                case "seek_range":
+                case "seek_failed":
+                    if (ready) onSeek(frame);
                     break;
                 case "instrumentals":
                 case "instrumental_changed":

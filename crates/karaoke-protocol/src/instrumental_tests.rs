@@ -72,3 +72,41 @@ fn audio_selection_frames_are_versioned_and_generation_bound() {
         failure
     );
 }
+
+#[test]
+fn seek_frames_address_one_load_and_accept_only_integer_positions() {
+    use crate::{ClientMessage, Intent, decode_client, encode_client};
+
+    let command = ClientMessage::Command {
+        protocol_version: VERSION,
+        command_id: 10,
+        expected_revision: None,
+        command: Intent::Seek {
+            play_token: 7,
+            position_ms: 5000,
+        },
+    };
+    let json = encode_client(&command).unwrap();
+    insta::assert_snapshot!(json, @r#"{"type":"command","protocol_version":1,"command_id":10,"expected_revision":null,"command":{"type":"seek","play_token":7,"position_ms":5000}}"#);
+    assert_eq!(decode_client(&json).unwrap(), command);
+    for value in ["-1", "1.5", "null"] {
+        assert!(decode_client(&json.replace("5000", value)).is_err());
+    }
+    assert!(decode_client(&json.replace(r#","play_token":7"#, "")).is_err());
+
+    let range = ServerMessage::SeekRange {
+        protocol_version: VERSION,
+        play_token: 7,
+        duration_ms: 20000,
+    };
+    let failure = ServerMessage::SeekFailed {
+        protocol_version: VERSION,
+        play_token: 7,
+    };
+    let range_json = encode_server(&range).unwrap();
+    let failure_json = encode_server(&failure).unwrap();
+    insta::assert_snapshot!(range_json, @r#"{"type":"seek_range","protocol_version":1,"play_token":7,"duration_ms":20000}"#);
+    insta::assert_snapshot!(failure_json, @r#"{"type":"seek_failed","protocol_version":1,"play_token":7}"#);
+    assert_eq!(decode_server(&range_json).unwrap(), range);
+    assert_eq!(decode_server(&failure_json).unwrap(), failure);
+}

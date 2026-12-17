@@ -119,3 +119,9 @@ Run `python3 deploy/docker/check-instrumentals.py` to verify that each Compose p
 3. When Library shows **Instrumental ready**, open Queue on the phone and select **Instrumental** during playback. Replay the song if preparation took longer than playback. Check that the vocals drop, the video and lyrics keep their place, and the host Queue shows the same selection. Switch back to **Original** and check that the vocals return. This switch test also works with an already prepared song.
 4. For a cache check, wait for **Instrumental ready**, then run `docker compose -f compose.yaml -f compose.instrumentals.yaml restart karaoke` when playback is idle. Reopen Library and confirm the song returns to **Instrumental ready** without going through **Preparing instrumental** again.
 5. If checking file changes, use a disposable test library. Rename a ready song, replace another source and rescan, then delete an unused ready song. Confirm the rename keeps its result, the replacement is prepared again, and deleting the unused song frees its cached space.
+
+## Phase 3 host seek on the attached TV
+
+Run the headless engine check with `cargo test --locked -p karaoke-server real_mpv_seek_reports_forward_and_backward_positions_while_paused -- --ignored`.
+
+Play a local MP4 from the host's Queue. Drag Seek forward while it plays, then pause and use the arrow keys to seek backward. Check that the TV and guest elapsed time follow the new position, that the TV stays paused, and that the next queued song stays in place. Reload the host page and check that the range and position return. Restart or skip and check that the slider follows the new load.
