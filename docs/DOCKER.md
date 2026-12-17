@@ -39,6 +39,19 @@ sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 
 Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the browser step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
 
+## Enable offline instrumental preparation
+
+Choose an existing writable directory outside the song library and set `KARAOKE_SEPARATOR_CACHE_DIR` in `.env` to its absolute host path. The configured container UID and GID need write access there. The optional Compose file builds a separate image with the Demucs runtime, the pinned HTDemucs checkpoint and the separator helper. Build with internet access, then start with the same files offline.
+
+```bash
+docker compose -f compose.yaml -f compose.instrumentals.yaml build karaoke
+docker compose -f compose.yaml -f compose.instrumentals.yaml up --no-build
+```
+
+The worker starts preparing the library on startup and gives the current and queued songs first chance at the next open slot. To set a different FLAC storage budget, specify `KARAOKE_SEPARATOR_CACHE_BYTES` in `.env`. The default is 2 GiB. Allow up to 1 GiB more for the helper’s temporary PCM files while a job runs. The cache retains ready tracks when the limit is reached. Host **Rescan** retries failed songs and checks whether space has opened. The first scan after a model or settings change retires the previous model's cached results.
+
+The optional image defaults to CPU PyTorch and runs one separator process using four math threads at lower scheduling priority than playback. For an NVIDIA runtime configured to expose a GPU to Docker, set `KARAOKE_TORCH_VARIANT=cu126` before building and add `gpus: all` to the karaoke service in a local Compose override. The helper selects CUDA when PyTorch can use the GPU and uses CPU otherwise. Run the [offline instrumental walkthrough](manual-checks.md#phase-2-offline-instrumental-preparation) on the TV host for each backend you enable.
+
 ## Logs
 
 `docker compose logs --since 10m --tail 200 karaoke guest-socket guest-publish` shows recent activity from the server and both relay services. The startup banner goes to stdout and the server's `tracing` events go to stderr. Compose includes both streams. In listener events, `origin` is the browser address and `bind_address` is the socket the server opened. The guest bind address of `127.0.0.1:18787` is the internal relay target.

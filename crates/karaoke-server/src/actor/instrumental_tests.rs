@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{collections::BTreeSet, path::Path, time::Duration};
 
 use karaoke_core::{PlaybackObservation, SongId};
 use karaoke_player::{Player, PlayerEvent};
@@ -342,4 +342,112 @@ fn assert_audio(
         })
         .last();
     assert_eq!(audio, Some((token, expected, pending)));
+}
+
+#[test]
+fn background_preparation_yields_next_slot_and_discovers_downloads() {
+    use karaoke_library::{Catalog, Song};
+
+    let (work, receiver) = mpsc::channel(1);
+    let mut fake = FakeSeparator(receiver);
+    let mut session = Session::new(BTreeSet::new());
+    session.configure_separator(work);
+    let (catalog, mut updates) = watch::channel(None);
+    session.enable_background_preparation(catalog);
+    session.library_scanned(Ok(crate::library_worker::Scanned {
+        catalog: Catalog::new(
+            ["A.mp4", "B.mp4", "C.mp4"]
+                .into_iter()
+                .map(|name| Song {
+                    id: SongId::new(name.to_owned()).expect("fixture"),
+                    title: name.to_owned(),
+                })
+                .collect(),
+        ),
+        warnings: Vec::new(),
+    }));
+
+    reconcile(&mut session, &mut updates, &[]);
+    let a = fake.take("A.mp4");
+    let (guest, _, _frames) = connect(&mut session, WireRole::Guest, None);
+    add(&mut session, guest, 1, "C.mp4");
+    assert!(session.publish_download_song(SongId::new("D.mp4".to_owned()).expect("fixture")));
+    fake.assert_idle();
+    session.instrumental_finished(a.clone(), Preparation::Ready);
+    fake.assert_idle();
+    reconcile(&mut session, &mut updates, &[a]);
+    let c = fake.take("C.mp4");
+    session.instrumental_finished(c, Preparation::Ready);
+    let b = fake.take("B.mp4");
+    session.instrumental_finished(b, Preparation::Failed);
+    let d = fake.take("D.mp4");
+    session.instrumental_finished(d, Preparation::Ready);
+    fake.assert_idle();
+}
+
+fn reconcile(
+    session: &mut Session,
+    updates: &mut watch::Receiver<Option<crate::separator_worker::CatalogUpdate>>,
+    ready: &[SongId],
+) {
+    use crate::separator_worker::Reconciled;
+
+    let revision = updates
+        .borrow_and_update()
+        .as_ref()
+        .expect("catalog update")
+        .revision;
+    session.instrumentals_reconciled(Reconciled {
+        revision,
+        ready: ready.iter().cloned().collect(),
+        failed: BTreeSet::new(),
+        available: true,
+    });
+}
+
+#[test]
+fn full_cache_keeps_ready_songs_and_waits_for_reconciliation_after_host_rescan() {
+    use crate::separator_worker::Reconciled;
+
+    let (work, receiver) = mpsc::channel(1);
+    let mut fake = FakeSeparator(receiver);
+    let (catalog, mut updates) = watch::channel(None);
+    let (scan, mut scans) = mpsc::channel(1);
+    let mut session = Session::new(BTreeSet::new());
+    session.configure_separator(work);
+    session.enable_background_preparation(catalog);
+    session.library.configure(scan);
+    let a = SongId::new("A.mp4".to_owned()).expect("fixture");
+    assert!(session.publish_download_song(a.clone()));
+    assert!(session.publish_download_song(SongId::new("B.mp4".to_owned()).expect("fixture")));
+    reconcile(&mut session, &mut updates, std::slice::from_ref(&a));
+    let b = fake.take("B.mp4");
+    session.instrumental_finished(b, Preparation::WaitingForSpace);
+    let (guest, _, _frames) = connect(&mut session, WireRole::Guest, None);
+    add(&mut session, guest, 1, "B.mp4");
+    fake.assert_idle();
+    let (_, _, mut frames) = connect(&mut session, WireRole::Guest, None);
+    let ServerMessage::Instrumentals { songs, .. } = frames.try_recv().expect("shared status")
+    else {
+        panic!("expected instrumental snapshot");
+    };
+    assert_eq!(songs.get("A.mp4"), Some(&WireInstrumentalStatus::Ready));
+    assert!(!songs.contains_key("B.mp4"));
+
+    let (host, _, _frames) = connect(&mut session, WireRole::Host, None);
+    send(&mut session, host, 1, Intent::RescanLibrary);
+    scans.try_recv().expect("host requested rescan");
+    let previous = updates.borrow().as_ref().expect("catalog update").revision;
+    assert!(session.publish_library_change(Some(&a), None));
+    let update = updates.borrow().clone().expect("catalog update");
+    assert_eq!(update.retry, 1);
+    session.instrumentals_reconciled(Reconciled {
+        revision: previous,
+        ready: BTreeSet::from([a]),
+        failed: BTreeSet::new(),
+        available: true,
+    });
+    fake.assert_idle();
+    reconcile(&mut session, &mut updates, &[]);
+    fake.take("B.mp4");
 }

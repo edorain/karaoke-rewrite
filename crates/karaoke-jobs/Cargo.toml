@@ -9,9 +9,9 @@ publish.workspace = true
 [dependencies]
 karaoke-core = { path = "../karaoke-core", version = "0.0.0" }
 
-rustix = { version = "1.1.6", features = ["process"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
 tempfile = "3.27.0"
-tokio = { version = "1.54.2", features = ["macros", "process", "rt", "time"] }
+tokio = { version = "1.54.2", features = ["fs", "io-util", "macros", "process", "rt", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 

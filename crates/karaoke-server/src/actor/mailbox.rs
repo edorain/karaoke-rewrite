@@ -64,6 +64,7 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::InstrumentalFinished(song, ready) => {
             session.instrumental_finished(song, ready);
         }
+        Message::InstrumentalsReconciled(result) => session.instrumentals_reconciled(result),
         Message::PlayerObserved(observation) => session.player_observed(observation),
         Message::AudioFinished(token, mode, success) => {
             session.audio_finished(token, mode, success);

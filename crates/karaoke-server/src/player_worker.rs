@@ -1,6 +1,11 @@
 //! Supervised execution of the actor's desired playback state.
 
-use std::{fs::File, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fs::{File, Metadata},
+    io,
+    sync::Arc,
+    time::Duration,
+};
 
 use karaoke_core::{
     EntryId, PlayToken, Playback, PlaybackFailure, PlaybackObservation, SongId, State, Volume,
@@ -88,7 +93,7 @@ pub(crate) struct AudioRequest {
 pub(crate) struct AudioInput {
     separator: Arc<Separator>,
     requests: mpsc::Receiver<AudioRequest>,
-    source: Option<(File, PathBuf)>,
+    source: Option<(File, Metadata)>,
 }
 
 pub(crate) struct Sources<'a> {
@@ -236,10 +241,9 @@ impl AudioInput {
     }
 
     fn capture_source(&mut self, media: &File, song: &SongId) {
-        let source = media.metadata().and_then(|version| {
-            let path = self.separator.prepared_path(song, &version);
-            Ok((media.try_clone()?, path))
-        });
+        let source = media
+            .metadata()
+            .and_then(|version| Ok((media.try_clone()?, version)));
         self.source = match source {
             Ok(source) => Some(source),
             Err(error) => {
@@ -249,21 +253,22 @@ impl AudioInput {
         };
     }
 
-    fn select(&self, player: &mut MpvPlayer, song: &SongId, mode: WireAudioMode) -> io::Result<()> {
+    fn select(&self, player: &mut MpvPlayer, mode: WireAudioMode) -> io::Result<()> {
         match mode {
             WireAudioMode::Original => player.select_audio(None),
             WireAudioMode::Instrumental => {
-                let (source, path) = self.source.as_ref().ok_or(io::ErrorKind::NotFound)?;
-                if self.separator.prepared_path(song, &source.metadata()?) != *path {
+                let (source, version) = self.source.as_ref().ok_or(io::ErrorKind::NotFound)?;
+                if !Separator::same_source(version, &source.metadata()?) {
                     return Err(io::Error::other("the loaded source changed"));
                 }
+                let path = self.separator.prepared_path(version);
                 if !path.try_exists()? {
                     return Err(io::Error::new(
                         io::ErrorKind::NotFound,
                         "instrumental does not match the loaded source",
                     ));
                 }
-                player.select_audio(Some(path))
+                player.select_audio(Some(&path))
             }
         }
     }
@@ -288,7 +293,7 @@ fn service_audio(
         );
         return true;
     };
-    let result = input.select(player, &track.song, request.mode);
+    let result = input.select(player, request.mode);
     if let Err(error) = &result {
         warn!(play_token = request.token.get(), song_id = track.song.as_str(), %error, "audio switch failed");
     }

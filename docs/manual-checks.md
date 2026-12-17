@@ -107,3 +107,10 @@ Create the writable `fuzz/corpus/protocol` and `fuzz/corpus/filename` directorie
 2. Add the song from a guest session. Confirm it plays Original while preparation runs. When Instrumental becomes available, leave it untouched and verify Original continues.
 3. Select Instrumental from one guest while the song plays. Verify the video and lyrics continue at the same point and both other views show Instrumental. Pause, switch to Original from the host, and confirm playback remains paused at the same position.
 4. Reconnect the second guest and confirm its selection matches the player. Select Instrumental again, then restart and confirm the new load starts on Original. Repeat with Skip while a switch is in progress.
+
+## Phase 2 offline instrumental preparation
+
+1. Build the [instrumental Compose image](DOCKER.md#enable-offline-instrumental-preparation). Stop the stack and disconnect the internet uplink while keeping LAN Wi-Fi running. Start with an empty instrumental cache and at least two local songs.
+2. Join from a guest phone, queue a song, and check that Original plays while its instrumental is prepared. Confirm both views show **Instrumental ready** and that the guest can switch audio while the video and lyrics continue.
+3. While preparation runs for other songs, check for stuttering or TV audio dropouts. Repeat with the enabled CUDA backend if applicable. Restart the stack offline and check that the ready songs return without another preparation job.
+4. In a disposable test library, rename a ready song, replace another source and rescan, then delete an unused ready song. Confirm the rename keeps its result, the replacement is prepared again, and deleting the unused song frees its cached space.

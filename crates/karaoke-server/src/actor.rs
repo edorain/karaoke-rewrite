@@ -23,7 +23,7 @@ use crate::{
     download_worker::DownloadTask,
     library_worker::Scanned,
     player_worker::{AudioRequest, Desired},
-    separator_worker::Preparation,
+    separator_worker::{CatalogUpdate, Preparation, Reconciled},
 };
 
 mod audio;
@@ -83,6 +83,7 @@ pub(crate) enum Message {
     AudioFinished(PlayToken, WireAudioMode, bool),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
+    InstrumentalsReconciled(Reconciled),
     BrowseLibrary {
         query: LibraryQuery,
         reply: oneshot::Sender<LibraryPage>,
@@ -462,8 +463,11 @@ impl Session {
                 {
                     return Outcome::Rejected(reason);
                 }
-                if rescanning && let Err(reason) = self.library.request() {
-                    return Outcome::Rejected(reason);
+                if rescanning {
+                    if let Err(reason) = self.library.request() {
+                        return Outcome::Rejected(reason);
+                    }
+                    self.retry_instrumentals_on_scan();
                 }
                 if let Some(entry) = entry_id.filter(|_| adding) {
                     self.last_entry = entry.get();
@@ -585,6 +589,7 @@ pub(crate) struct DownloadChannels {
 
 pub(crate) struct SeparatorChannels {
     pub(crate) prepare: mpsc::Sender<SongId>,
+    pub(crate) catalog: watch::Sender<Option<CatalogUpdate>>,
     pub(crate) audio: mpsc::Sender<AudioRequest>,
 }
 
@@ -609,6 +614,7 @@ pub(crate) async fn run_with_workers(
     session.player = Some(workers.player);
     if let Some(separator) = workers.separator {
         session.configure_separator(separator.prepare);
+        session.enable_background_preparation(separator.catalog);
         session.configure_audio(separator.audio);
     }
     if let Some(download) = workers.download {

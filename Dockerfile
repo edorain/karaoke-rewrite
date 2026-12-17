@@ -9,12 +9,36 @@ RUN curl --fail --silent --show-error --location \
     && echo '72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d  /build/yt-dlp' \
         | sha256sum --check
 
-FROM node:24-trixie-slim
+FROM node:24-trixie-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg mpv python3 socat \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /build/target/release/karaoke-server /usr/local/bin/karaoke-server
-COPY --from=build /build/yt-dlp /usr/local/bin/yt-dlp
 COPY deploy/docker/karaoke-tv-player /usr/local/bin/karaoke-tv-player
-RUN chmod 0555 /usr/local/bin/karaoke-tv-player /usr/local/bin/yt-dlp
+RUN chmod 0555 /usr/local/bin/karaoke-tv-player
 ENTRYPOINT ["/usr/local/bin/karaoke-server"]
+
+FROM runtime AS instrumentals
+ARG KARAOKE_TORCH_VARIANT=cpu
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/karaoke-demucs \
+    && /opt/karaoke-demucs/bin/pip install --no-cache-dir \
+        --index-url "https://download.pytorch.org/whl/${KARAOKE_TORCH_VARIANT}" \
+        "torch==2.8.0+${KARAOKE_TORCH_VARIANT}" "torchaudio==2.8.0+${KARAOKE_TORCH_VARIANT}" \
+    && /opt/karaoke-demucs/bin/pip install --no-cache-dir demucs==4.0.1 soundfile==0.13.1 \
+    && /opt/karaoke-demucs/bin/pip check \
+    && mkdir /opt/karaoke-demucs/model \
+    && curl --fail --silent --show-error --location \
+        https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th \
+        --output /opt/karaoke-demucs/model/955717e8-8726e21a.th \
+    && echo '8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4  /opt/karaoke-demucs/model/955717e8-8726e21a.th' \
+        | sha256sum --check
+COPY --chmod=0555 deploy/docker/karaoke-demucs.py /usr/local/bin/karaoke-demucs
+RUN /usr/local/bin/karaoke-demucs --check
+COPY --from=build /build/target/release/karaoke-server /usr/local/bin/karaoke-server
+COPY --from=build --chmod=0555 /build/yt-dlp /usr/local/bin/yt-dlp
+
+FROM runtime AS default
+COPY --from=build /build/target/release/karaoke-server /usr/local/bin/karaoke-server
+COPY --from=build --chmod=0555 /build/yt-dlp /usr/local/bin/yt-dlp

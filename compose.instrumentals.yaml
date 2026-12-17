@@ -1,0 +1,18 @@
+services:
+  karaoke:
+    image: karaoke:instrumentals
+    build:
+      target: instrumentals
+      args:
+        KARAOKE_TORCH_VARIANT: "${KARAOKE_TORCH_VARIANT:-cpu}"
+    environment:
+      KARAOKE_SEPARATOR_BIN: /usr/local/bin/karaoke-demucs
+      KARAOKE_SEPARATOR_CACHE_DIR: /instrumentals
+      KARAOKE_SEPARATOR_CACHE_KEY: "htdemucs_8726e21a_torch28_${KARAOKE_TORCH_VARIANT:-cpu}_v1"
+      KARAOKE_SEPARATOR_CACHE_BYTES: "${KARAOKE_SEPARATOR_CACHE_BYTES:-2147483648}"
+    volumes:
+      - type: bind
+        source: "${KARAOKE_SEPARATOR_CACHE_DIR:?Set KARAOKE_SEPARATOR_CACHE_DIR to a writable directory outside the library}"
+        target: /instrumentals
+        bind:
+          create_host_path: false

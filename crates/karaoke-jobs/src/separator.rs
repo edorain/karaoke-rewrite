@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::{self, File, Metadata},
     io,
     os::unix::fs::MetadataExt as _,
@@ -7,13 +8,21 @@ use std::{
     time::Duration,
 };
 
-use karaoke_core::SongId;
 use rustix::process::{Pid, Signal, kill_process_group};
-use tempfile::{Builder, TempDir};
-use tokio::{process::Command, time::timeout};
+use tempfile::TempDir;
+use tokio::{
+    io::AsyncReadExt as _,
+    process::{Child, Command},
+    time::timeout,
+};
 use tokio_util::sync::CancellationToken;
 
+mod cache;
+
+use cache::Cache;
+
 const PREPARATION_LIMIT: Duration = Duration::from_secs(600);
+const HELPER_CHECK_LIMIT: Duration = Duration::from_secs(20);
 const CHECK_LIMIT: Duration = Duration::from_secs(3);
 const AUDIO_SIZE_LIMIT: u64 = 512 << 20;
 
@@ -21,7 +30,7 @@ const AUDIO_SIZE_LIMIT: u64 = 512 << 20;
 #[derive(Debug)]
 pub struct Separator {
     executable: PathBuf,
-    cache: TempDir,
+    cache: Cache,
 }
 
 impl Separator {
@@ -29,7 +38,12 @@ impl Separator {
     ///
     /// # Errors
     /// Returns an error if the helper, `FFmpeg` or the private cache is unavailable.
-    pub async fn check(executable: PathBuf, root: &Path) -> io::Result<Self> {
+    pub async fn check(
+        executable: PathBuf,
+        root: &Path,
+        persistent: Option<(&Path, &str)>,
+        budget: u64,
+    ) -> io::Result<Self> {
         let shutdown = CancellationToken::new();
         run_command(
             Command::new(&executable)
@@ -37,7 +51,8 @@ impl Separator {
                 .stdin(Stdio::null())
                 .stdout(Stdio::null()),
             &shutdown,
-            CHECK_LIMIT,
+            HELPER_CHECK_LIMIT,
+            None,
         )
         .await?;
         run_command(
@@ -47,25 +62,47 @@ impl Separator {
                 .stdout(Stdio::null()),
             &shutdown,
             CHECK_LIMIT,
+            None,
         )
         .await?;
-        let cache = Builder::new().prefix("karaoke-instrumentals-").tempdir()?;
-        if cache
-            .path()
-            .canonicalize()?
-            .starts_with(root.canonicalize()?)
-        {
-            return Err(io::Error::other(
-                "the instrumental cache must be outside the library",
-            ));
-        }
+        let cache = Cache::open(root, persistent, budget)?;
         Ok(Self { executable, cache })
     }
 
     /// Returns the private cache path for this exact source version.
     #[must_use]
-    pub fn prepared_path(&self, song: &SongId, version: &Metadata) -> PathBuf {
-        prepared_path(self.cache.path(), song, version)
+    pub fn prepared_path(&self, version: &Metadata) -> PathBuf {
+        // Renaming changes ctime without changing media bytes. The inode and
+        // modification time let the same prepared audio follow a library rename.
+        let source = format!(
+            "{}-{}-{}-{}-{}",
+            version.dev(),
+            version.ino(),
+            version.len(),
+            version.mtime(),
+            version.mtime_nsec(),
+        );
+        self.cache.path(&source)
+    }
+
+    /// Checks identity and both timestamps before a new result is published.
+    #[must_use]
+    pub fn same_source(left: &Metadata, right: &Metadata) -> bool {
+        left.dev() == right.dev()
+            && left.ino() == right.ino()
+            && left.len() == right.len()
+            && left.mtime() == right.mtime()
+            && left.mtime_nsec() == right.mtime_nsec()
+            && left.ctime() == right.ctime()
+            && left.ctime_nsec() == right.ctime_nsec()
+    }
+
+    /// Removes obsolete results and reports reusable paths and free cache bytes.
+    ///
+    /// # Errors
+    /// Returns an error if the cache cannot be read or pruned.
+    pub fn reconcile(&self, expected: &BTreeSet<&PathBuf>) -> io::Result<(BTreeSet<PathBuf>, u64)> {
+        self.cache.reconcile(expected)
     }
 
     /// Prepares and validates audio in a private staging directory.
@@ -75,16 +112,28 @@ impl Separator {
     pub async fn prepare(
         &self,
         source: File,
+        available: u64,
         shutdown: &CancellationToken,
     ) -> io::Result<PreparedAudio> {
-        let staging = Builder::new().tempdir_in(self.cache.path())?;
+        let staging = self.cache.stage()?;
         let payload = staging.path().join("instrumental.partial");
         let mut command = Command::new(&self.executable);
-        command.stdin(source).stdout(File::create(&payload)?);
-        run_command(&mut command, shutdown, PREPARATION_LIMIT).await?;
-        let size = fs::metadata(&payload)?.len();
-        if size == 0 || size > AUDIO_SIZE_LIMIT {
-            return Err(io::Error::other("instrumental size out of range"));
+        // A killed helper cannot clean its scratch files. Keep them under the
+        // same staging directory that the worker removes during recovery.
+        command
+            .stdin(source)
+            .stdout(Stdio::piped())
+            .env("TMPDIR", staging.path());
+        let limit = available.min(AUDIO_SIZE_LIMIT);
+        let size = run_command(
+            &mut command,
+            shutdown,
+            PREPARATION_LIMIT,
+            Some((File::create(&payload)?, limit)),
+        )
+        .await?;
+        if size == 0 {
+            return Err(io::Error::other("empty instrumental output"));
         }
         let mut validate = Command::new("ffmpeg");
         validate
@@ -105,56 +154,72 @@ impl Separator {
             ])
             .arg(&payload)
             .args(["-map", "0:a:0", "-f", "null", "-"]);
-        run_command(&mut validate, shutdown, PREPARATION_LIMIT).await?;
-        Ok(PreparedAudio { staging, payload })
+        run_command(&mut validate, shutdown, PREPARATION_LIMIT, None).await?;
+        Ok(PreparedAudio {
+            _staging: staging,
+            payload,
+            size,
+        })
     }
 }
 
 /// Validated audio that is still private until the source is rechecked.
 #[derive(Debug)]
 pub struct PreparedAudio {
-    staging: TempDir,
+    _staging: TempDir,
     payload: PathBuf,
+    size: u64,
 }
 
 impl PreparedAudio {
-    /// Publishes the validated FLAC under the exact song ID in the private session cache.
+    /// Publishes validated audio at its destination on the same filesystem.
     ///
     /// # Errors
-    /// Returns an error if the cache path cannot be created or the output cannot be renamed.
-    pub fn publish(self, song: &SongId, version: &Metadata) -> io::Result<()> {
-        let cache = self
-            .staging
-            .path()
-            .parent()
-            .ok_or_else(|| io::Error::other("instrumental cache directory is missing"))?;
-        let destination = prepared_path(cache, song, version);
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::rename(self.payload, destination)
+    /// Returns an error if the output cannot be renamed.
+    pub fn publish(self, destination: &Path) -> io::Result<u64> {
+        File::open(&self.payload)?.sync_all()?;
+        fs::rename(self.payload, destination)?;
+        Ok(self.size)
     }
 }
 
-fn prepared_path(cache: &Path, song: &SongId, version: &Metadata) -> PathBuf {
-    let version = format!(
-        "{}-{}-{}-{}-{}-{}-{}",
-        version.dev(),
-        version.ino(),
-        version.len(),
-        version.mtime(),
-        version.mtime_nsec(),
-        version.ctime(),
-        version.ctime_nsec(),
-    );
-    cache.join("prepared").join(version).join(song.as_str())
+async fn wait_for_output(child: &mut Child, output: Option<(File, u64)>) -> io::Result<u64> {
+    let size = if let Some((file, limit)) = output {
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| io::Error::other("separator output pipe is missing"))?;
+        let mut bounded = stdout.take(limit);
+        let mut file = tokio::fs::File::from_std(file);
+        let size = tokio::io::copy(&mut bounded, &mut file).await?;
+        tokio::io::AsyncWriteExt::flush(&mut file).await?;
+        if bounded.into_inner().read(&mut [0]).await? != 0 {
+            return Err(if limit < AUDIO_SIZE_LIMIT {
+                io::ErrorKind::StorageFull.into()
+            } else {
+                io::Error::other("instrumental exceeds the per-song limit")
+            });
+        }
+        size
+    } else {
+        0
+    };
+    let status = child.wait().await?;
+    if status.success() {
+        Ok(size)
+    } else {
+        Err(io::Error::other(format!(
+            "separator command exited with {status}"
+        )))
+    }
 }
 
 async fn run_command(
     command: &mut Command,
     shutdown: &CancellationToken,
     deadline: Duration,
-) -> io::Result<()> {
+    output: Option<(File, u64)>,
+) -> io::Result<u64> {
     command.stderr(Stdio::null());
     let mut child = command.process_group(0).kill_on_drop(true).spawn()?;
     let group = child
@@ -164,9 +229,8 @@ async fn run_command(
     let error = tokio::select! {
         biased;
         () = shutdown.cancelled() => io::Error::from(io::ErrorKind::Interrupted),
-        result = timeout(deadline, child.wait()) => match result {
-            Ok(Ok(status)) if status.success() => return Ok(()),
-            Ok(Ok(status)) => io::Error::other(format!("separator command exited with {status}")),
+        result = timeout(deadline, wait_for_output(&mut child, output)) => match result {
+            Ok(Ok(size)) => return Ok(size),
             Ok(Err(error)) => error,
             Err(_) => io::Error::from(io::ErrorKind::TimedOut),
         },
@@ -181,4 +245,55 @@ async fn run_command(
         tracing::warn!(%error, "separator subprocess cleanup failed");
     }
     Err(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn helper_output_cannot_write_past_the_available_budget() {
+        let file = tempfile::tempfile().unwrap();
+        let inspection = file.try_clone().unwrap();
+        let mut command = Command::new("printf");
+        command.arg("0123456789").stdout(Stdio::piped());
+        let result = run_command(
+            &mut command,
+            &CancellationToken::new(),
+            CHECK_LIMIT,
+            Some((file, 4)),
+        )
+        .await;
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::StorageFull);
+        assert_eq!(inspection.metadata().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn prepared_path_follows_a_rename_but_changes_for_replacement() {
+        let library = tempfile::tempdir().unwrap();
+        let old_song = library.path().join("Old.mp4");
+        let renamed_song = library.path().join("New.mp4");
+        let replacement = library.path().join("Replacement.mp4");
+        fs::write(&old_song, b"source").unwrap();
+        fs::write(&replacement, b"source").unwrap();
+        let separator = Separator {
+            executable: PathBuf::new(),
+            cache: Cache::open(library.path(), None, 512).unwrap(),
+        };
+        let old = fs::metadata(&old_song).unwrap();
+        fs::rename(&old_song, &renamed_song).unwrap();
+        let renamed = fs::metadata(&renamed_song).unwrap();
+        assert_eq!(
+            separator.prepared_path(&old),
+            separator.prepared_path(&renamed)
+        );
+
+        fs::rename(&replacement, &renamed_song).unwrap();
+        let replaced = fs::metadata(&renamed_song).unwrap();
+        assert_ne!(
+            separator.prepared_path(&renamed),
+            separator.prepared_path(&replaced)
+        );
+        assert!(!Separator::same_source(&renamed, &replaced));
+    }
 }

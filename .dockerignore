@@ -6,3 +6,4 @@
 !deploy
 !deploy/docker
 !deploy/docker/karaoke-tv-player
+!deploy/docker/karaoke-demucs.py

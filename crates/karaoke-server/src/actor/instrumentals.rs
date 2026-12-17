@@ -1,18 +1,26 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use karaoke_core::SongId;
 use karaoke_protocol::{ServerMessage, VERSION, WireInstrumentalStatus};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tracing::{debug, warn};
 
 use super::Session;
-use crate::separator_worker::Preparation;
+use crate::separator_worker::{CatalogUpdate, Preparation, Reconciled};
 
 #[derive(Default)]
 pub(super) struct Instrumentals {
     worker: Option<mpsc::Sender<SongId>>,
     running: Option<Running>,
     statuses: BTreeMap<SongId, WireInstrumentalStatus>,
+    background: Option<Background>,
+}
+
+struct Background {
+    catalog: watch::Sender<Option<CatalogUpdate>>,
+    remaining: VecDeque<SongId>,
+    available: bool,
+    retry: u64,
 }
 
 struct Running {
@@ -43,11 +51,58 @@ impl Session {
         self.instrumentals.worker = Some(worker);
     }
 
+    pub(super) fn enable_background_preparation(
+        &mut self,
+        catalog: watch::Sender<Option<CatalogUpdate>>,
+    ) {
+        self.instrumentals.background = Some(Background {
+            catalog,
+            remaining: VecDeque::new(),
+            available: false,
+            retry: 0,
+        });
+    }
+
+    pub(super) const fn retry_instrumentals_on_scan(&mut self) {
+        if let Some(background) = &mut self.instrumentals.background {
+            background.retry = background.retry.saturating_add(1);
+        }
+    }
+
+    pub(super) fn instrumentals_reconciled(&mut self, result: Reconciled) {
+        if self.state.catalog_revision() != Some(result.revision) {
+            return;
+        }
+        let Some(background) = &mut self.instrumentals.background else {
+            return;
+        };
+        self.instrumentals.statuses = result
+            .ready
+            .into_iter()
+            .map(|song| (song, WireInstrumentalStatus::Ready))
+            .chain(
+                result
+                    .failed
+                    .into_iter()
+                    .map(|song| (song, WireInstrumentalStatus::Failed)),
+            )
+            .collect();
+        background.available = result.available;
+        self.broadcast_instrumental_snapshot();
+        self.schedule_instrumental();
+    }
+
     pub(super) fn schedule_instrumental(&mut self) {
         let Some(worker) = &self.instrumentals.worker else {
             return;
         };
-        if self.instrumentals.running.is_some() {
+        if self.instrumentals.running.is_some()
+            || self
+                .instrumentals
+                .background
+                .as_ref()
+                .is_some_and(|background| !background.available)
+        {
             return;
         }
         // Derive priority from the latest state every time the slot opens.
@@ -61,7 +116,15 @@ impl Session {
             .find(|song| {
                 self.state.has_song(song) && !self.instrumentals.statuses.contains_key(song)
             });
-        let Some(song) = next.cloned() else { return };
+        let next = next.cloned().or_else(|| {
+            let remaining = &mut self.instrumentals.background.as_mut()?.remaining;
+            let statuses = &self.instrumentals.statuses;
+            remaining
+                .iter()
+                .find(|song| !statuses.contains_key(*song))
+                .cloned()
+        });
+        let Some(song) = next else { return };
         if let Err(error) = worker.try_send(song.clone()) {
             warn!(song_id = song.as_str(), %error, "separator dispatch failed");
             return;
@@ -86,11 +149,31 @@ impl Session {
         let publish = !running.removed;
         self.instrumentals.running = None;
         if publish {
-            let status = match outcome {
-                Preparation::Ready => WireInstrumentalStatus::Ready,
-                Preparation::Failed => WireInstrumentalStatus::Failed,
-            };
-            self.set_instrumental_status(song, status);
+            match outcome {
+                Preparation::Ready => {
+                    self.set_instrumental_status(song, WireInstrumentalStatus::Ready);
+                }
+                Preparation::Failed => {
+                    self.set_instrumental_status(song, WireInstrumentalStatus::Failed);
+                }
+                Preparation::WaitingForSpace => {
+                    if let Some(background) = &mut self.instrumentals.background {
+                        background.available = false;
+                    }
+                    self.instrumentals.statuses.remove(&song);
+                    self.broadcast_instrumental_snapshot();
+                }
+            }
+            if let Some(background) = &mut self.instrumentals.background {
+                let statuses = &self.instrumentals.statuses;
+                while background
+                    .remaining
+                    .front()
+                    .is_some_and(|song| statuses.contains_key(song))
+                {
+                    background.remaining.pop_front();
+                }
+            }
         }
         self.schedule_instrumental();
     }
@@ -101,13 +184,35 @@ impl Session {
         {
             job.removed = true;
         }
+        if let Some(background) = &mut self.instrumentals.background
+            && let Some(revision) = self.state.catalog_revision()
+        {
+            let songs: Vec<_> = self.library.song_ids().cloned().collect();
+            background.remaining = songs.iter().cloned().collect();
+            background.available = false;
+            background.catalog.send_replace(Some(CatalogUpdate {
+                revision,
+                songs: std::sync::Arc::from(songs),
+                retry: background.retry,
+            }));
+            if let Some(job) = &mut self.instrumentals.running {
+                job.removed = true;
+            }
+            self.instrumentals.statuses.clear();
+            self.broadcast_instrumental_snapshot();
+            return;
+        }
         let previous_count = self.instrumentals.statuses.len();
         self.instrumentals
             .statuses
             .retain(|song, _| self.state.has_song(song));
-        if previous_count != self.instrumentals.statuses.len()
-            && let Some(frame) = self.instrumentals.snapshot()
-        {
+        if previous_count != self.instrumentals.statuses.len() {
+            self.broadcast_instrumental_snapshot();
+        }
+    }
+
+    fn broadcast_instrumental_snapshot(&mut self) {
+        if let Some(frame) = self.instrumentals.snapshot() {
             self.broadcast_instrumental(&frame);
         }
     }

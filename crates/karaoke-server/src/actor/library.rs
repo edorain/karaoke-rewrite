@@ -34,6 +34,10 @@ impl Library {
         self.status = LibraryStatus::Starting;
     }
 
+    pub(super) fn song_ids(&self) -> impl Iterator<Item = &SongId> {
+        self.catalog.search("").map(|song| &song.id)
+    }
+
     pub(super) fn request(&self) -> Result<(), WireRejection> {
         self.requests
             .as_ref()

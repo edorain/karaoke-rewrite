@@ -27,8 +27,15 @@ pub(crate) struct Config {
     pub(crate) library_root: Option<String>,
     pub(crate) mpv: MpvOptions,
     pub(crate) volume: Volume,
-    pub(crate) separator: Option<PathBuf>,
+    pub(crate) separator: Option<SeparatorConfig>,
     pub(crate) yt_dlp: Option<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct SeparatorConfig {
+    pub(crate) executable: PathBuf,
+    pub(crate) persistent: Option<(PathBuf, String)>,
+    pub(crate) budget: u64,
 }
 
 #[derive(Debug, Error)]
@@ -63,6 +70,12 @@ pub(crate) enum ConfigError {
     DownloadExecutable,
     #[error("KARAOKE_SEPARATOR_BIN must be an absolute executable path")]
     SeparatorExecutable,
+    #[error(
+        "a persistent separator cache requires an absolute KARAOKE_SEPARATOR_CACHE_DIR and a KARAOKE_SEPARATOR_CACHE_KEY of 1–64 letters, digits or underscores"
+    )]
+    SeparatorCache,
+    #[error("KARAOKE_SEPARATOR_CACHE_BYTES must be a positive whole number of bytes")]
+    SeparatorBudget,
     #[error("KARAOKE_VOLUME must be a whole percentage from zero to 100")]
     Volume,
 }
@@ -82,6 +95,9 @@ struct Raw {
     volume: Option<String>,
     yt_dlp: Option<String>,
     separator: Option<String>,
+    separator_cache_dir: Option<String>,
+    separator_cache_key: Option<String>,
+    separator_cache_bytes: Option<String>,
 }
 
 impl Config {
@@ -131,6 +147,9 @@ impl Raw {
             "KARAOKE_MPV_HEADLESS" => Some(&mut self.mpv_headless),
             "KARAOKE_MPV_SCREEN" => Some(&mut self.mpv_screen),
             "KARAOKE_SEPARATOR_BIN" => Some(&mut self.separator),
+            "KARAOKE_SEPARATOR_CACHE_DIR" => Some(&mut self.separator_cache_dir),
+            "KARAOKE_SEPARATOR_CACHE_KEY" => Some(&mut self.separator_cache_key),
+            "KARAOKE_SEPARATOR_CACHE_BYTES" => Some(&mut self.separator_cache_bytes),
             "KARAOKE_YT_DLP_BIN" => Some(&mut self.yt_dlp),
             "KARAOKE_VOLUME" => Some(&mut self.volume),
             _ => None,
@@ -152,6 +171,9 @@ impl Raw {
             "KARAOKE_VOLUME",
             "KARAOKE_YT_DLP_BIN",
             "KARAOKE_SEPARATOR_BIN",
+            "KARAOKE_SEPARATOR_CACHE_DIR",
+            "KARAOKE_SEPARATOR_CACHE_KEY",
+            "KARAOKE_SEPARATOR_CACHE_BYTES",
         ] {
             if let (Some(value), Some(slot)) = (env::var_os(key), self.slot(key)) {
                 *slot = Some(
@@ -204,10 +226,12 @@ impl Raw {
         if self.yt_dlp.as_ref().is_some_and(String::is_empty) {
             return Err(ConfigError::DownloadExecutable);
         }
-        let separator = self.separator.map(PathBuf::from);
-        if separator.as_ref().is_some_and(|path| !path.is_absolute()) {
-            return Err(ConfigError::SeparatorExecutable);
-        }
+        let separator = separator_config(
+            self.separator,
+            self.separator_cache_dir,
+            self.separator_cache_key,
+            self.separator_cache_bytes,
+        )?;
         Ok(Config {
             guest,
             host,
@@ -224,6 +248,45 @@ impl Raw {
             volume,
         })
     }
+}
+
+fn separator_config(
+    executable: Option<String>,
+    directory: Option<String>,
+    key: Option<String>,
+    bytes: Option<String>,
+) -> Result<Option<SeparatorConfig>, ConfigError> {
+    let Some(executable) = executable.map(PathBuf::from) else {
+        return Ok(None);
+    };
+    if !executable.is_absolute() {
+        return Err(ConfigError::SeparatorExecutable);
+    }
+    let persistent = match (directory.map(PathBuf::from), key) {
+        (None, None) => None,
+        (Some(path), Some(key))
+            if path.is_absolute()
+                && (1..=64).contains(&key.len())
+                && key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') =>
+        {
+            Some((path, key))
+        }
+        _ => return Err(ConfigError::SeparatorCache),
+    };
+    let budget = bytes.map_or(Ok(2_u64 << 30_u32), |bytes| {
+        bytes
+            .parse()
+            .ok()
+            .filter(|&size| size > 0)
+            .ok_or(ConfigError::SeparatorBudget)
+    })?;
+    Ok(Some(SeparatorConfig {
+        executable,
+        persistent,
+        budget,
+    }))
 }
 
 fn validate_host(host: &Endpoint) -> Result<(), ConfigError> {

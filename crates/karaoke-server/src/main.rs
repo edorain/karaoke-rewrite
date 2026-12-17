@@ -163,11 +163,22 @@ async fn checked_downloader(config: &Config) -> Option<Arc<YtDlp>> {
 }
 
 async fn checked_separator(config: &Config) -> Option<Separator> {
-    let (root, executable) = config
+    let (root, separator) = config
         .library_root
         .as_ref()
         .zip(config.separator.as_ref())?;
-    match Separator::check(executable.clone(), Path::new(root)).await {
+    let persistent = separator
+        .persistent
+        .as_ref()
+        .map(|(path, key)| (path.as_path(), key.as_str()));
+    match Separator::check(
+        separator.executable.clone(),
+        Path::new(root),
+        persistent,
+        separator.budget,
+    )
+    .await
+    {
         Ok(separator) => Some(separator),
         Err(error) => {
             tracing::warn!(%error, "vocal separator unavailable");
