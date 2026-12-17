@@ -8,6 +8,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::super::{ConnectionId, OUTBOUND_CAPACITY, ReceiptRequest, Session};
 
+#[path = "queue_tests.rs"]
+mod queue_tests;
+
 fn connect(session: &mut Session, role: WireRole) -> (ConnectionId, mpsc::Receiver<ServerMessage>) {
     let (outbound, mut frames) = mpsc::channel(OUTBOUND_CAPACITY);
     let id = session

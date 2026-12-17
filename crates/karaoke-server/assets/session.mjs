@@ -31,6 +31,12 @@ function applyEvent(state, event) {
             if (playback.entry?.entry_id === event.entry.entry_id
                 || state.pending.some(entry => entry.entry_id === event.entry.entry_id)) return null;
             return { ...state, pending: [...state.pending, event.entry] };
+        case "entry_ready": {
+            const ready = event.entry;
+            if (!ready?.song_id || ready.downloading ||
+                !state.pending.some(entry => entry.entry_id === ready.entry_id && entry.downloading)) return null;
+            return { ...state, pending: state.pending.map(entry => entry.entry_id === ready.entry_id ? ready : entry) };
+        }
         case "entry_removed":
             if (!state.pending.some(entry => entry.entry_id === event.entry_id)) return null;
             return { ...state, pending: state.pending.filter(entry => entry.entry_id !== event.entry_id) };

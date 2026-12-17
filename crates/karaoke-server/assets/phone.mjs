@@ -119,9 +119,9 @@ function showNotice(message) {
 }
 
 function dispatch(intent, expectedRevision = null) {
-    const command = intent.type === "request_download" ? {
+    const command = intent.type === "download_and_queue" ? {
         ...intent,
-        type: "request_download_with_options",
+        type: "request_download_and_queue",
         quality: downloadQuality.value,
         captions: downloadCaptions.checked,
     } : intent;
@@ -159,7 +159,7 @@ function renderDownload() {
     downloadRetryIntent = rejectedDownload ? rejectedDownload.retry : null;
     if (!rejectedDownload && copy && (status === "failed" || status === "timed_out")) {
         downloadRetryIntent = {
-            type: "request_download_with_options",
+            type: "request_download_and_queue",
             url: `https://youtu.be/${copy.video_id}`,
             quality: copy.quality,
             captions: copy.captions,
@@ -237,13 +237,13 @@ function render(model, identity) {
         showNotice("The queue changed. Review it before clearing.");
     }
     const current = view.playback.entry;
-    const next = view.pending[0];
+    const next = view.pending.find(entry => !entry.downloading) ?? view.pending[0];
     write(currentTitle, current?.title ?? "Pick a song to get started");
     write(currentSinger, current ? singerName(current.singer_id) : "");
     currentInstrumental.dataset.instrumentalSong = current?.song_id ?? "";
     renderInstrumental(currentInstrumental);
     write(nextTitle, next?.title ?? "No songs waiting");
-    write(nextSinger, next ? singerName(next.singer_id) : "");
+    write(nextSinger, next ? queueSubtitle(next) : "");
     const loading = view.playback.type === "loading";
     const paused = view.playback.type === "paused";
     write(position, loading ? "Loading" : formatPosition(view.playback.position_ms));
@@ -370,12 +370,17 @@ function renderQueue() {
                 type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
             }, `Remove ${entry.title}`));
         }
-        return row(entry.title, singerName(entry.singer_id), actions, entry.song_id);
+        return row(entry.title, queueSubtitle(entry), actions, entry.song_id);
     });
     queueRows.replaceChildren(...entries);
     write(queueCount, pending.length ? `(${pending.length})` : "");
     write(queueEmpty, "No pending songs");
     queueEmpty.hidden = pending.length > 0;
+}
+
+function queueSubtitle(entry) {
+    const singer = singerName(entry.singer_id);
+    return entry.downloading ? `${singer} · Downloading…` : singer;
 }
 
 function updateFolders(folders) {
@@ -526,9 +531,9 @@ async function searchYoutube(event) {
         const results = await response.json();
         if (youtubeRequest !== request) return;
         youtubeResults.replaceChildren(...results.map(({ title, url }) => row(title, "", [
-            button("Download", { type: "request_download", url }, `Download ${title}`),
+            button("Download", { type: "download_and_queue", url }, `Download ${title} and add it to the queue`),
         ])));
-        showYoutubeStatus(results.length ? "" : "No YouTube results found.");
+        showYoutubeStatus(results.length ? "Downloads join the karaoke queue immediately." : "No YouTube results found.");
         syncControls();
     } catch {
         if (youtubeRequest === request) showYoutubeStatus("YouTube search unavailable. Try again.");
@@ -565,7 +570,7 @@ const session = createSessionClient({
         renderDownload();
     },
     onRejected(reason, intent) {
-        if (intent?.type !== "request_download_with_options") return false;
+        if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
             message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
             copy: { ...intent, video_id: downloadVideoId(intent.url) },
@@ -671,7 +676,7 @@ youtubeForm.addEventListener("submit", searchYoutube);
 
 downloadForm.addEventListener("submit", event => {
     event.preventDefault();
-    dispatch({ type: "request_download", url: downloadUrl.value });
+    dispatch({ type: "download_and_queue", url: downloadUrl.value });
 });
 
 openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());

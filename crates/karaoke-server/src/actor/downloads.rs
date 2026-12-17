@@ -1,4 +1,6 @@
-use karaoke_core::{ClientId, Role, SongId};
+use std::collections::{BTreeMap, BTreeSet};
+
+use karaoke_core::{ClientId, Command, Ctx, EntryId, Event, Role, SongId, apply, discard_download};
 use karaoke_jobs::{
     DownloadError, DownloadOptions, DownloadQuality, DownloadRequest, JobId, JobStatus, Jobs,
     RequestStatus, VideoId,
@@ -20,6 +22,7 @@ mod tests;
 #[derive(Default)]
 pub(super) struct Downloads {
     jobs: Jobs,
+    queue_entries: BTreeMap<JobId, BTreeSet<EntryId>>,
     worker: Option<mpsc::Sender<DownloadTask>>,
     running: Option<CancellationToken>,
     generation: Option<watch::Sender<u64>>,
@@ -81,13 +84,22 @@ impl Downloads {
         url: &str,
         options: DownloadOptions,
     ) -> Result<JobId, WireRejection> {
+        let request = self.validate_request(url, options)?;
+        self.jobs
+            .request_with_options(singer, request)
+            .map_err(rejection)
+    }
+
+    fn validate_request(
+        &self,
+        url: &str,
+        options: DownloadOptions,
+    ) -> Result<DownloadRequest, WireRejection> {
         if self.worker.as_ref().is_none_or(mpsc::Sender::is_closed) {
             return Err(WireRejection::DownloadUnavailable);
         }
         let video = VideoId::from_url(url).ok_or(WireRejection::InvalidCommand)?;
-        self.jobs
-            .request_with_options(singer, DownloadRequest { video, options })
-            .map_err(rejection)
+        Ok(DownloadRequest { video, options })
     }
 
     fn cancel(&mut self, role: Role, id: JobId) -> Result<(), WireRejection> {
@@ -98,9 +110,66 @@ impl Downloads {
         }
         Ok(())
     }
+
+    pub(super) fn forget_removed_entries(&mut self, events: &[Event]) {
+        for event in events {
+            if let Event::EntryRemoved(entry) = event {
+                self.queue_entries.retain(|_, entries| {
+                    entries.remove(entry);
+                    !entries.is_empty()
+                });
+            } else if matches!(event, Event::PendingCleared) {
+                self.queue_entries.clear();
+            }
+        }
+    }
 }
 
 impl Session {
+    fn request_download_and_queue(
+        &mut self,
+        singer: ClientId,
+        role: Role,
+        url: &str,
+        options: DownloadOptions,
+    ) -> Result<JobId, WireRejection> {
+        let request = self.downloads.validate_request(url, options)?;
+        let entry = self
+            .last_entry
+            .checked_add(1)
+            .map(EntryId::new)
+            .ok_or(WireRejection::Internal)?;
+        let applied = apply(
+            &self.state,
+            Command::QueueDownload(format!("YouTube video {}", request.video.as_str())),
+            &Ctx {
+                client: singer,
+                role,
+                entry_id: Some(entry),
+            },
+        )?;
+        // Publish only after both queue allocation and job admission succeed.
+        let id = self
+            .downloads
+            .jobs
+            .request_with_options(singer, request)
+            .map_err(rejection)?;
+        self.last_entry = entry.get();
+        self.downloads
+            .queue_entries
+            .entry(id)
+            .or_default()
+            .insert(entry);
+        self.publish(applied);
+        tracing::debug!(
+            job_id = id.get(),
+            entry_id = entry.get(),
+            client_id = singer.get(),
+            "download queued"
+        );
+        Ok(id)
+    }
+
     pub(super) fn download_command(
         &mut self,
         singer: ClientId,
@@ -116,16 +185,27 @@ impl Session {
                 url,
                 quality,
                 captions,
-            } => {
-                let options = DownloadOptions {
-                    quality: download_quality(*quality),
-                    captions: *captions,
-                };
-                self.downloads.request(singer, url, options)
-            }
+            } => self
+                .downloads
+                .request(singer, url, download_options(*quality, *captions)),
+            Intent::RequestDownloadAndQueue {
+                url,
+                quality,
+                captions,
+            } => self.request_download_and_queue(
+                singer,
+                role,
+                url,
+                download_options(*quality, *captions),
+            ),
             Intent::CancelDownload { job_id } => {
                 let id = JobId::new(*job_id);
-                self.downloads.cancel(role, id).map(|()| id)
+                self.downloads.cancel(role, id).map(|()| {
+                    if !self.downloads.jobs.is_running(id) {
+                        self.remove_download_entries(id);
+                    }
+                    id
+                })
             }
             Intent::AddToQueue { .. }
             | Intent::RemoveOwnEntry { .. }
@@ -155,6 +235,7 @@ impl Session {
     pub(super) fn download_finished(&mut self, id: JobId, status: JobStatus) {
         if self.downloads.jobs.finish(id, status) {
             self.downloads.running = None;
+            self.remove_download_entries(id);
             tracing::info!(job_id = id.get(), ?status, "download finished");
             self.notify_download(id);
             self.dispatch_download();
@@ -166,7 +247,13 @@ impl Session {
         if !self.downloads.jobs.is_running(id) {
             return;
         }
-        let status = if self.publish_download_song(song) {
+        let entries = self.downloads.queue_entries.remove(&id).unwrap_or_default();
+        let published = if entries.is_empty() {
+            self.publish_download_song(song)
+        } else {
+            self.publish_queued_download_song(song, &entries)
+        };
+        let status = if published {
             if let Some(generation) = &self.downloads.generation {
                 let next = generation.borrow().saturating_add(1);
                 generation.send_replace(next);
@@ -179,9 +266,25 @@ impl Session {
             }
             JobStatus::Succeeded
         } else {
+            self.discard_download_entries(id, &entries);
             JobStatus::Failed
         };
         self.download_finished(id, status);
+    }
+
+    fn remove_download_entries(&mut self, id: JobId) {
+        if let Some(entries) = self.downloads.queue_entries.remove(&id) {
+            self.discard_download_entries(id, &entries);
+        }
+    }
+
+    fn discard_download_entries(&mut self, id: JobId, entries: &BTreeSet<EntryId>) {
+        match discard_download(&self.state, entries) {
+            Ok(applied) => self.publish(applied),
+            Err(reason) => {
+                tracing::warn!(job_id = id.get(), %reason, "download queue cleanup rejected");
+            }
+        }
     }
 
     pub(super) fn accepts_scan(&self, generation: u64) -> bool {
@@ -226,6 +329,8 @@ impl Session {
                 break;
             }
             if self.downloads.jobs.finish(id, JobStatus::Failed) {
+                self.remove_download_entries(id);
+                tracing::warn!(job_id = id.get(), "download dispatch failed");
                 self.notify_download(id);
             }
         }
@@ -300,10 +405,11 @@ const fn wire_quality(quality: DownloadQuality) -> WireDownloadQuality {
     }
 }
 
-const fn download_quality(quality: WireDownloadQuality) -> DownloadQuality {
-    match quality {
+const fn download_options(quality: WireDownloadQuality, captions: bool) -> DownloadOptions {
+    let quality = match quality {
         WireDownloadQuality::Best => DownloadQuality::Best,
         WireDownloadQuality::UpTo360p => DownloadQuality::UpTo360p,
         WireDownloadQuality::UpTo720p => DownloadQuality::UpTo720p,
-    }
+    };
+    DownloadOptions { quality, captions }
 }

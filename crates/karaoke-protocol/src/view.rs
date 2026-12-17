@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use karaoke_core::{Event, Playback, PlaybackFailure, QueueEntry, State, Volume};
+use karaoke_core::{Event, PendingEntry, Playback, PlaybackFailure, QueueEntry, State, Volume};
 use serde::{Deserialize, Serialize};
 
 /// A public singer identity and display name.
@@ -19,12 +19,16 @@ pub struct SingerView {
 pub struct EntryView {
     /// Stable request ID.
     pub entry_id: u64,
-    /// Song ID in the library.
+    /// Song ID in the library, omitted until the download is installed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub song_id: String,
     /// Catalog title when the request was queued.
     pub title: String,
     /// Public ID of the requesting singer.
     pub singer_id: u64,
+    /// Whether the entry is waiting for downloaded media.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub downloading: bool,
 }
 
 impl From<&QueueEntry> for EntryView {
@@ -34,6 +38,22 @@ impl From<&QueueEntry> for EntryView {
             song_id: entry.song.as_str().to_owned(),
             title: entry.title.clone(),
             singer_id: entry.singer.get(),
+            downloading: false,
+        }
+    }
+}
+
+impl From<&PendingEntry> for EntryView {
+    fn from(entry: &PendingEntry) -> Self {
+        Self {
+            entry_id: entry.id.get(),
+            song_id: entry
+                .song
+                .as_ref()
+                .map_or_else(String::new, |song| song.as_str().to_owned()),
+            title: entry.title.clone(),
+            singer_id: entry.singer.get(),
+            downloading: entry.song.is_none(),
         }
     }
 }
@@ -150,6 +170,11 @@ pub enum WireEvent {
         /// New request.
         entry: EntryView,
     },
+    /// An existing pending entry now refers to playable library media.
+    EntryReady {
+        /// The request with its installed song and catalog title.
+        entry: EntryView,
+    },
     /// A request was promoted or reloaded.
     PlaybackLoading {
         /// Request selected for playback.
@@ -205,6 +230,9 @@ impl From<&Event> for WireEvent {
     fn from(event: &Event) -> Self {
         match event {
             Event::EntryAdded(entry) => Self::EntryAdded {
+                entry: entry.into(),
+            },
+            Event::EntryReady(entry) => Self::EntryReady {
                 entry: entry.into(),
             },
             Event::PlaybackLoading(current) => Self::PlaybackLoading {

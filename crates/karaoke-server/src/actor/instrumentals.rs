@@ -109,10 +109,14 @@ impl Session {
         let next = self
             .state
             .current()
-            .map(|current| &current.entry)
+            .map(|current| &current.entry.song)
             .into_iter()
-            .chain(self.state.pending())
-            .map(|entry| &entry.song)
+            .chain(
+                self.state
+                    .pending()
+                    .iter()
+                    .filter_map(|entry| entry.song.as_ref()),
+            )
             .find(|song| {
                 self.state.has_song(song) && !self.instrumentals.statuses.contains_key(song)
             });

@@ -9,7 +9,9 @@ use thiserror::Error;
 use crate::{PlayToken, Playback, PlaybackFailure, SongId, Volume};
 
 mod transition;
-pub use transition::{apply, apply_player_event, register_singer, replace_catalog};
+pub use transition::{
+    apply, apply_player_event, discard_download, install_download, register_singer, replace_catalog,
+};
 
 /// A server-assigned singer identity within the current session.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -117,6 +119,19 @@ pub struct QueueEntry {
     pub singer: ClientId,
 }
 
+/// A queued request awaiting its turn or its downloaded media.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingEntry {
+    /// The stable identity of this request.
+    pub id: EntryId,
+    /// The catalog song, available once the media is ready.
+    pub song: Option<SongId>,
+    /// The display title, provisional until downloaded media is installed.
+    pub title: String,
+    /// The singer whose current display name is shown for the request.
+    pub singer: ClientId,
+}
+
 /// The current request and the generation of its player load.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CurrentEntry {
@@ -131,6 +146,8 @@ pub struct CurrentEntry {
 pub enum Command {
     /// Adds an intentional request for the authenticated singer.
     AddToQueue(SongId),
+    /// Queues an admitted download under a provisional title.
+    QueueDownload(String),
     /// Removes a pending request owned by the authenticated singer.
     RemoveOwnEntry(EntryId),
     /// Removes any pending request with host authority.
@@ -166,8 +183,10 @@ pub enum Command {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
     /// An intentional request was added to the queue.
-    EntryAdded(QueueEntry),
-    /// The queue head was selected and a player load was requested.
+    EntryAdded(PendingEntry),
+    /// A pending download became playable in its existing position.
+    EntryReady(QueueEntry),
+    /// The first playable entry was selected and a player load was requested.
     PlaybackLoading(CurrentEntry),
     /// The loaded player generation is ready and playback should start.
     PlaybackStarted(PlayToken),
@@ -270,7 +289,7 @@ pub struct State {
     last_entry_id: Option<EntryId>,
     playback: Playback,
     volume: Option<Volume>,
-    pending: Vec<QueueEntry>,
+    pending: Vec<PendingEntry>,
 }
 
 impl State {
@@ -362,12 +381,12 @@ impl State {
         if !self.catalog.contains_key(source) {
             return Err(Rejection::UnknownSong);
         }
-        let affected =
-            |entry: &QueueEntry| &entry.song == source || Some(&entry.song) == destination;
         if self
             .current()
-            .is_some_and(|current| affected(&current.entry))
-            || self.pending.iter().any(affected)
+            .map(|current| &current.entry.song)
+            .into_iter()
+            .chain(self.pending.iter().filter_map(|entry| entry.song.as_ref()))
+            .any(|song| song == source || Some(song) == destination)
         {
             return Err(Rejection::SongInUse);
         }
@@ -394,7 +413,7 @@ impl State {
 
     /// Returns pending requests in playback order.
     #[must_use]
-    pub const fn pending(&self) -> &[QueueEntry] {
+    pub const fn pending(&self) -> &[PendingEntry] {
         self.pending.as_slice()
     }
 

@@ -43,12 +43,42 @@ pub(super) fn load(state: &mut State, entry: QueueEntry) -> Result<Event, Reject
 }
 
 fn advance(state: &mut State) -> Result<Event, Rejection> {
-    if state.pending.is_empty() {
-        state.playback = Playback::Idle;
-        return Ok(Event::PlaybackIdle);
+    if let Some(event) = load_next(state)? {
+        return Ok(event);
     }
-    let entry = state.pending.remove(0);
-    load(state, entry)
+    state.playback = Playback::Idle;
+    Ok(Event::PlaybackIdle)
+}
+
+fn load_next(state: &mut State) -> Result<Option<Event>, Rejection> {
+    let Some((index, song)) = state
+        .pending
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| entry.song.as_ref().map(|song| (index, song.clone())))
+    else {
+        return Ok(None);
+    };
+    let entry = state.pending.remove(index);
+    load(
+        state,
+        QueueEntry {
+            id: entry.id,
+            title: entry.title,
+            singer: entry.singer,
+            song,
+        },
+    )
+    .map(Some)
+}
+
+pub(super) fn start_if_idle(state: &mut State, events: &mut Vec<Event>) -> Result<(), Rejection> {
+    if state.current().is_none()
+        && let Some(event) = load_next(state)?
+    {
+        events.push(event);
+    }
+    Ok(())
 }
 
 pub(super) fn skip(state: &mut State) -> Result<Vec<Event>, Rejection> {

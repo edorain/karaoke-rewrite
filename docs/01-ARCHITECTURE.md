@@ -61,7 +61,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | RescanLibrary | yes | no |
 | RenameSong (Phase 2) | yes | no |
 | DeleteSong (Phase 2) | yes | no |
-| RequestDownload (Phase 2) | yes | yes |
+| RequestDownload / RequestDownloadAndQueue (Phase 2) | yes | yes |
 | CancelDownload (Phase 2) | yes | no |
 | System/admin | yes | no |
 
@@ -74,6 +74,7 @@ Every row has a test for each role. Adding a command without adding its row and 
 - Commands carry a client-generated `command_id`. The server treats repeats of the same `command_id` as idempotent (same outcome, no second state change). Keep a bounded dedupe window.
 - Optional `expected_revision` on commands where staleness matters. A mismatch yields a `Rejection::Stale` that tells the client to resync.
 - Allow duplicate entries (D2). Clear only pending entries and preserve current playback (D4).
+- Downloading entries share the same pending order and permissions as ready entries. Select the first ready entry at playback advance and preserve every earlier downloading entry in place.
 
 ## 7. Wire protocol (WebSocket, JSON)
 - Every message has `protocol_version`. Unknown fields in client messages are rejected (`deny_unknown_fields`). Maximum message size enforced. Origin checked on upgrade.

@@ -11,6 +11,8 @@ mod youtube;
 #[cfg(test)]
 mod download_options_tests;
 #[cfg(test)]
+mod download_queue_tests;
+#[cfg(test)]
 mod download_tests;
 #[cfg(test)]
 mod instrumental_tests;

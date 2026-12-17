@@ -1,12 +1,14 @@
 use std::{cmp::Ordering, collections::BTreeMap, sync::Arc};
 
 use super::{
-    Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, QueueEntry, Rejection, Role,
+    Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, PendingEntry, Rejection, Role,
     State,
 };
 use crate::{Playback, SongId};
 
+mod downloads;
 mod playback;
+pub use downloads::{discard_download, install_download};
 pub use playback::apply_player_event;
 
 /// Applies a trusted singer's command without mutating the supplied state.
@@ -27,6 +29,7 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
     let mut next = state.clone();
     let events = match command {
         Command::AddToQueue(song) => add_to_queue(&mut next, song, ctx)?,
+        Command::QueueDownload(title) => enqueue(&mut next, None, title, ctx)?,
         Command::RemoveOwnEntry(entry) => remove_pending(&mut next, entry, Some(ctx.client))?,
         Command::RemoveAnyEntry(entry) => remove_pending(&mut next, entry, None)?,
         Command::Reorder { entry, after } => reorder_pending(&mut next, entry, after)?,
@@ -98,9 +101,17 @@ pub fn replace_catalog(
     catalog: BTreeMap<SongId, String>,
 ) -> Result<Applied, Rejection> {
     let mut next = state.clone();
-    next.catalog = Arc::new(catalog);
-    next.catalog_revision = Some(state.revision.next()?);
-    commit(next, vec![Event::CatalogReplaced])
+    let event = update_catalog(&mut next, catalog)?;
+    commit(next, vec![event])
+}
+
+fn update_catalog(
+    state: &mut State,
+    catalog: BTreeMap<SongId, String>,
+) -> Result<Event, Rejection> {
+    state.catalog_revision = Some(state.revision.next()?);
+    state.catalog = Arc::new(catalog);
+    Ok(Event::CatalogReplaced)
 }
 
 const fn requires_host(command: &Command) -> bool {
@@ -110,6 +121,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::ClearQueue
         | Command::RescanLibrary => true,
         Command::AddToQueue(_)
+        | Command::QueueDownload(_)
         | Command::RemoveOwnEntry(_)
         | Command::RenameSelf(_)
         | Command::Skip
@@ -127,22 +139,28 @@ fn add_to_queue(state: &mut State, song: SongId, ctx: &Ctx) -> Result<Vec<Event>
         .get(&song)
         .ok_or(Rejection::UnknownSong)?
         .clone();
+    enqueue(state, Some(song), title, ctx)
+}
+
+fn enqueue(
+    state: &mut State,
+    song: Option<SongId>,
+    title: String,
+    ctx: &Ctx,
+) -> Result<Vec<Event>, Rejection> {
     let id = ctx
         .entry_id
         .filter(|id| state.last_entry_id.is_none_or(|last| *id > last))
         .ok_or(Rejection::InvalidEntryId)?;
-    let entry = QueueEntry {
+    let entry = PendingEntry {
         id,
         song,
         title,
         singer: ctx.client,
     };
     let mut events = vec![Event::EntryAdded(entry.clone())];
-    if state.current().is_some() {
-        state.pending.push(entry);
-    } else {
-        events.push(playback::load(state, entry)?);
-    }
+    state.pending.push(entry);
+    playback::start_if_idle(state, &mut events)?;
     state.last_entry_id = Some(id);
     Ok(events)
 }

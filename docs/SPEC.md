@@ -22,6 +22,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Reorder, remove any pending entry, rescan | Allow | Deny |
 | Rename a library song (Phase 2) | Allow | Deny |
 | Delete a library song (Phase 2) | Allow | Deny |
+| Download and queue (Phase 2) | Allow | Allow |
 | Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
 
 ## Queue and playback
@@ -76,14 +77,14 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWL01** Guests and the host can submit a pasted HTTPS URL for a single YouTube video. The server validates the URL, extracts the video ID and passes a server-built URL for that ID to the downloader. Reject playlists and unsupported URLs before starting a job.
 - **DWL02** Run one download at a time in request order. Admit up to eight distinct pending or running jobs in total and one pending or running request per client identity across all its tabs. Requests for the same video ID and settings share one job. An eligible requester can join an existing job even when all eight slots are occupied. Report when capacity is full. Time out a download after ten minutes of running time.
 - **DWL03** Only the host can cancel a pending or running job. Cancellation applies to all requesters. Report status and the final outcome privately to each requester across their tabs, and restore it on reconnect with the same session token. Keep each client's latest request and outcome for the session.
-- **DWL04** Use a single MP4 stream with audio and video, limited to 512 MiB. Stage it outside the searchable catalog, verify the media and install it atomically without overwriting existing songs. Make it searchable on success and use the existing add-to-queue action for playback. Failure, timeout and cancellation clean up staged files and leave existing playback and library entries intact.
+- **DWL04** Use a single MP4 stream with audio and video, limited to 512 MiB. Stage it outside the searchable catalog, verify the media and install it atomically without overwriting existing songs. Make it searchable on success. Legacy download-only intents use the existing add-to-queue action for playback. The phone pages use [Download and Queue](#phase-2-download-and-queue-follow-ups). Failure, timeout and cancellation clean up staged files and leave existing playback and library entries intact.
 - **Acceptance** First use a fake downloader while an existing song plays. Verify both roles can request, guest cancellation is rejected, duplicate requests share one job, and requesters receive the outcome. Exercise queue bounds, success, failure, timeout and host cancellation. Verify the pinned yt-dlp artifact and a real acquisition before enabling the adapter in a release. YouTube search and quality and subtitle options follow in later slices.
 
 ## Phase 2 second slice: YouTube search
 
 - **YTS01** Guests and the host can explicitly search YouTube from the phone page when the pinned download tool is enabled. Send a trimmed query of 1–128 characters with no control characters. Return up to ten video results in provider order.
 - **YTS02** Search the provider through the pinned executable in metadata-only mode. Limit concurrent searches across both listeners, time out a stalled provider, and show empty, busy and unavailable states. Search leaves the library, queue and playback alone.
-- **YTS03** A result's Download button submits the same intent as a pasted link. The server validates the video URL and applies the existing admission and private-outcome rules.
+- **YTS03** A result's Download button submits the same Download and Queue intent as a pasted link. The server validates the video URL and applies the existing admission and private-outcome rules.
 
 ## Phase 2 third slice: download quality and captions
 
@@ -97,6 +98,13 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWF02** Distinguish a time limit, full download queue, busy requester, unavailable downloader and invalid link. Show a generic message for other failures. Keep a bounded excerpt of failed subprocess output in server logs.
 - **DWF03** Show the video identifier and selected quality and captions in failure details when available. Restore terminal job details privately to the same identity after reconnect. Retry a failed or timed-out job with the original video and settings. A temporary admission rejection can be retried from the same tab with the attempted settings.
 - **Acceptance.** Chromium with a local downloader fixture exercises a failure from the last search result and another while viewing Queue at 320 CSS pixels. Check status visibility, playback control access, stable focus, requester privacy, reconnect, and retry with the same settings. The actor scenarios exercise timeout details and the queue-full rejection.
+
+## Phase 2 download and queue follow-ups
+
+- **DWQ04** One action on a YouTube result or pasted link requests a download and immediately adds an entry to the shared karaoke queue under the authenticated singer. The queue shows the video ID and download status until the catalog title is available. Replaying a command preserves the entry. Intentional requests for the same copy can have separate queue entries backed by one job.
+- **DWQ05** Publish the validated MP4 to the catalog and make the same pending entries playable in a single revision. Playback advances to the first ready song in queue order. Earlier downloads keep their positions and become eligible for the next advance once ready. If no ready songs remain, playback goes idle. A ready download can start automatically while idle, and readiness leaves an active load alone.
+- **DWQ06** Reorder, removal and clear apply to downloading entries under the same permissions as other pending songs. Removing an entry leaves the download job in place, and the downloaded song can still join the library. Completion never restores a removed entry. Failure, timeout or host cancellation removes the remaining entries for the job and reports the outcome privately to requesters. A retry submits the same settings with a new command.
+- **Acceptance.** Cover both entry points, immediate queue visibility, readiness, replay, retry, shared downloads, removal and clear before completion, failure, timeout and cancellation without disrupting current playback.
 
 ## Phase 2 guest phone preview
 

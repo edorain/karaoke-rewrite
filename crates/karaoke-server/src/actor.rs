@@ -488,6 +488,7 @@ impl Session {
         let catalog_changed = self.state.catalog_revision() != applied.state.catalog_revision();
         let token = |state: &State| state.current().map(|current| current.play_token);
         let load_changed = token(&self.state) != token(&applied.state);
+        self.downloads.forget_removed_entries(&applied.events);
         self.state = applied.state;
         if load_changed {
             self.reset_audio();

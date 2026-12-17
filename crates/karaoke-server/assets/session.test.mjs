@@ -40,6 +40,21 @@ test("stable IDs reorder and remove, and singer changes survive across loads", (
     assert.deepEqual(initial.state.pending, [first, second, third]);
 });
 
+test("a download becomes playable in place and can load in the same revision", () => {
+    const downloading = { entry_id: 1, title: "YouTube video abcdefghij0", singer_id: 9, downloading: true };
+    const initial = installSnapshot(snapshot(2, [second, downloading, third]));
+    const events = [{ type: "catalog_replaced" }, { type: "entry_ready", entry: first }];
+    const ready = applyRevision(initial, batch(3, ...events));
+    assert.equal(ready.status, "applied");
+    assert.deepEqual(ready.model.state.pending, [second, first, third]);
+    assert.equal(ready.catalogChanged, true);
+    assert.deepEqual(initial.state.pending, [second, downloading, third]);
+    const loading = applyRevision(initial, batch(3, ...events, { type: "playback_loading", entry: first }));
+    assert.deepEqual(loading.model.state.playback, { type: "loading", entry: first });
+    assert.deepEqual(loading.model.state.pending, [second, third]);
+    assert.equal(applyRevision(initial, batch(3, { type: "entry_ready", entry: second })).status, "resync");
+});
+
 test("stale revisions are ignored, while gaps and invalid batches request a snapshot", () => {
     const initial = installSnapshot(snapshot(4, [first]));
     assert.equal(applyRevision(initial, batch(4)).status, "ignored");

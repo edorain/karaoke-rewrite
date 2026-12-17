@@ -106,6 +106,15 @@ pub enum Intent {
         /// Whether to include available creator captions.
         captions: bool,
     },
+    /// Request a download and reserve a place for it in the karaoke queue.
+    RequestDownloadAndQueue {
+        /// The canonical or pasted video URL.
+        url: String,
+        /// The maximum resolution or best available.
+        quality: WireDownloadQuality,
+        /// Whether to include available creator captions.
+        captions: bool,
+    },
     /// Cancel a shared download with host authority.
     CancelDownload {
         /// The shared download job ID.
@@ -152,6 +161,7 @@ impl Intent {
             | Self::CancelDownload { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
+            | Self::RequestDownloadAndQueue { .. }
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
             | Self::RenameSelf { .. }
@@ -174,6 +184,7 @@ impl Intent {
             | Self::Resume => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
+            | Self::RequestDownloadAndQueue { .. }
             | Self::CancelDownload { .. }
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
@@ -207,6 +218,7 @@ impl TryFrom<Intent> for Command {
             Intent::RescanLibrary => Self::RescanLibrary,
             Intent::RequestDownload { .. }
             | Intent::RequestDownloadWithOptions { .. }
+            | Intent::RequestDownloadAndQueue { .. }
             | Intent::RenameSong { .. }
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),

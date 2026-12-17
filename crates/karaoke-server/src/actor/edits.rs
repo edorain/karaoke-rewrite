@@ -118,6 +118,7 @@ impl Session {
             | Intent::RescanLibrary
             | Intent::RequestDownload { .. }
             | Intent::RequestDownloadWithOptions { .. }
+            | Intent::RequestDownloadAndQueue { .. }
             | Intent::CancelDownload { .. }
             | Intent::RenameSelf { .. }
             | Intent::Skip

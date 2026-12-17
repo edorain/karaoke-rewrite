@@ -1,6 +1,6 @@
-use std::io;
+use std::{collections::BTreeSet, io};
 
-use karaoke_core::{Revision, SongId, replace_catalog};
+use karaoke_core::{EntryId, Revision, SongId, install_download, replace_catalog};
 use karaoke_library::{Catalog, ScanWarningReason, Song};
 use karaoke_protocol::{
     LibraryPage, LibraryQuery, LibrarySong, LibrarySort, LibraryStatus, LibraryWarning,
@@ -93,16 +93,33 @@ impl Session {
     }
 
     pub(super) fn publish_download_song(&mut self, id: SongId) -> bool {
+        self.publish_queued_download_song(id, &BTreeSet::new())
+    }
+
+    pub(super) fn publish_queued_download_song(
+        &mut self,
+        id: SongId,
+        entries: &BTreeSet<EntryId>,
+    ) -> bool {
         let Some(title) = id.as_str().strip_suffix(".mp4").map(str::to_owned) else {
             return false;
         };
-        self.publish_library_change(None, Some(Song { id, title }))
+        self.update_library(None, Some(Song { id, title }), Some(entries))
     }
 
     pub(super) fn publish_library_change(
         &mut self,
         previous: Option<&SongId>,
         song: Option<Song>,
+    ) -> bool {
+        self.update_library(previous, song, None)
+    }
+
+    fn update_library(
+        &mut self,
+        previous: Option<&SongId>,
+        song: Option<Song>,
+        download: Option<&BTreeSet<EntryId>>,
     ) -> bool {
         let mut songs: Vec<_> = self
             .library
@@ -113,12 +130,19 @@ impl Session {
             })
             .cloned()
             .collect();
+        let queued_download =
+            download.and_then(|entries| song.as_ref().map(|song| (entries, song.id.clone())));
         songs.extend(song);
         let titles = songs
             .iter()
             .map(|song| (song.id.clone(), song.title.clone()))
             .collect();
-        match replace_catalog(&self.state, titles) {
+        let applied = if let Some((entries, song)) = queued_download {
+            install_download(&self.state, titles, &song, entries)
+        } else {
+            replace_catalog(&self.state, titles)
+        };
+        match applied {
             Ok(applied) => {
                 self.library.catalog = Catalog::new(songs);
                 self.library.status = LibraryStatus::Ready;
