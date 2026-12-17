@@ -199,9 +199,28 @@ async function checkGuestPressFeedback(client) {
 async function checkDownloads(open, guest, env) {
     const provider = join(workspace, "fixture-yt-dlp");
     await writeFile(provider, `#!/bin/sh
+case "$*" in
+    *--flat-playlist*"Failure fixtures"*)
+        for n in 1 2 3 4 5 6 7 8 9; do printf 'scrolltest%s\\tResult %s\\n' "$n" "$n"; done
+        printf 'failure0001\\tLast result\\n'
+        exit 0 ;;
+esac
 case "$2" in
     --version) echo 2026.12.06; exit 0 ;;
     --flat-playlist) printf 'abcdefghij0\\tSearch result\\n'; exit 0 ;;
+esac
+case "$*" in
+    *failure0001*)
+        if [ ! -f "\${KARAOKE_LIBRARY_ROOT%/*}/retry-ready" ]; then
+            touch "\${KARAOKE_LIBRARY_ROOT%/*}/retry-ready"
+            printf 'private fixture diagnostic\\n' >&2
+            head -c 65536 /dev/zero >&2
+            printf 'diagnostic limit sentinel\\n' >&2
+            exit 1
+        fi ;;
+    *failure0002*)
+        while [ ! -f "\${KARAOKE_LIBRARY_ROOT%/*}/fail-host" ]; do sleep 0.05; done
+        exit 1 ;;
 esac
 while [ "$#" -gt 1 ]; do
     case "$1" in
@@ -212,7 +231,12 @@ while [ "$#" -gt 1 ]; do
 done
 cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "$title"
 `, { mode: 0o700 });
-    start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env: { ...env, KARAOKE_YT_DLP_BIN: provider } });
+    const diagnostics = [];
+    const { child } = start(binary, [], {
+        stdio: ["ignore", "ignore", "pipe"],
+        env: { ...env, KARAOKE_YT_DLP_BIN: provider },
+    });
+    child.stderr.setEncoding("utf8").on("data", chunk => diagnostics.push(chunk));
     await until(async () => (await fetch(guest + "/health").catch(() => null))?.ok, "server with downloader is ready");
     const client = await open(guest + "/preview#youtube");
     await client.wait("document.querySelector('#connection')?.textContent === 'Live' && !document.querySelector('#download-form').hidden");
@@ -234,6 +258,73 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     await client.wait("document.querySelectorAll('#songs .row').length === 2");
     assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij0 360p cc\]/);
     assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij1 720p\]/);
+    await checkDownloadFeedback(open, guest, `http://${env.KARAOKE_HOST_BIND}`);
+    assert.match(diagnostics.join(""), /private fixture diagnostic/);
+    assert.doesNotMatch(diagnostics.join(""), /diagnostic limit sentinel/);
+}
+
+async function checkDownloadFeedback(open, guest, host) {
+    const requester = await open(guest + "/#youtube");
+    const observer = await open(guest);
+    const hostRequester = await open(host + "/#youtube");
+    for (const client of [requester, observer, hostRequester]) {
+        await client.call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+        await client.wait("document.querySelector('#connection')?.textContent === 'Live' && !document.querySelector('#download-form').hidden");
+    }
+    await add(observer, "First");
+    await requester.wait("!document.querySelector('#pause').disabled");
+    await requester.fill("#download-quality", "up_to_360p");
+    await requester.click("#download-captions");
+    await requester.fill("#youtube-query", "Failure fixtures");
+    await requester.click("#youtube-search-form button");
+    await requester.wait("document.querySelectorAll('#youtube-results button').length === 10");
+    await requester.js(`{
+        const action = document.querySelector('#youtube-results li:last-child button');
+        action.scrollIntoView({ block: 'center' });
+        document.querySelector('.bottom-nav a[href="#youtube"]').focus({ preventScroll: true });
+        action.click();
+    }`);
+    const visible = selector => `(() => {
+        const element = document.querySelector('${selector}');
+        const rect = element?.getBoundingClientRect();
+        return rect?.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight &&
+            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })()`;
+    const failed = "document.querySelector('#download-status')?.textContent.includes('Download failed')";
+    await requester.wait(failed);
+    assert(await requester.js(visible("#download-banner")), "last-result failure is visible without scrolling");
+    assert(await requester.js(visible("#pause")), "guest can still reach Pause");
+    assert(await requester.js("document.activeElement === document.querySelector('.bottom-nav a[href=\"#youtube\"]')"),
+        "announcing the error leaves focus in place");
+    assert(await requester.js("!document.body.textContent.includes('private fixture diagnostic')"),
+        "tool diagnostics stay in server logs");
+    assert(await observer.js("document.querySelector('#download-banner').hidden"), "failure stays private");
+    await page(requester, "queue");
+    await requester.call("Page.reload", {});
+    await requester.wait(failed);
+    await requester.click("#open-download-details");
+    await requester.wait("document.querySelector('#download-details').open");
+    assert.match(await requester.js("document.querySelector('#download-description').textContent"), /failure0001.*Up to 360p.*Creator captions/);
+    await requester.click("#retry-download");
+    await requester.wait("document.querySelector('#download-status').textContent === 'Download added to the song library.'");
+    assert((await readdir(library)).includes("Acquired song [failure0001 360p cc].mp4"));
+
+    await hostRequester.fill("#download-url", "https://youtu.be/failure0002");
+    await hostRequester.click("#download-submit");
+    await hostRequester.wait("document.querySelector('#download-status').textContent === 'Downloading…'");
+    await hostRequester.click('.host-navigation a[href="#pending-queue"]');
+    await writeFile(join(workspace, "fail-host"), "");
+    await hostRequester.wait(failed);
+    assert(await hostRequester.js(visible("#download-banner")), "host sees failure while viewing Queue");
+    assert(await hostRequester.js(visible("#pause")), "host can still reach Pause from Queue");
+    assert(await requester.js("!document.querySelector('#download-status').textContent.includes('failure0002')"),
+        "another requester does not see the host's job");
+    await hostRequester.fill("#download-url", "https://example.com/video");
+    await hostRequester.click("#download-submit");
+    await hostRequester.wait("document.querySelector('#download-status').textContent === 'Enter a valid YouTube video link.'");
+    await hostRequester.click("#open-download-details");
+    assert(await hostRequester.js("document.querySelector('#retry-download').hidden"),
+        "invalid links need correction before resubmission");
 }
 
 async function checkQueueClear(guest, host) {

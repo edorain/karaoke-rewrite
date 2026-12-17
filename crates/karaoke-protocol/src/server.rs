@@ -64,6 +64,8 @@ pub enum WireRejection {
     AudioUnavailable,
     /// This client already has a different outstanding download request.
     DownloadClientBusy,
+    /// All distinct download slots are occupied.
+    DownloadQueueFull,
     /// The download job does not exist or has already ended.
     DownloadNotActive,
     /// The server could not complete the operation.
@@ -243,6 +245,13 @@ pub enum ServerMessage {
         job_id: u64,
         /// State of the job.
         status: WireDownloadStatus,
+    },
+    /// Private copy settings accompanying a terminal download issue.
+    DownloadDetails {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The affected copy, including the settings for retry.
+        copy: WireDownloadCopy,
     },
     /// Shared preparation snapshot. Presence also advertises the separator.
     Instrumentals {

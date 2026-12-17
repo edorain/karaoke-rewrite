@@ -107,6 +107,7 @@ const rejectionText = {
     invalid_playback_state: "That control is unavailable right now.",
     download_unavailable: "Downloads are unavailable.",
     download_client_busy: "Wait for your current download to finish.",
+    download_queue_full: "The download queue is full. Try again in a moment.",
     download_not_active: "That download has already ended.",
     library_unavailable: "The library is unavailable.",
     song_in_use: "This song is playing or queued. Try again once the requests have cleared.",
@@ -140,6 +141,8 @@ export function createSessionClient({
     onState = () => {},
     onStatus = () => {},
     onNotice = () => {},
+    onRejected = () => false,
+    onNewSession = () => {},
     onCatalog = () => {},
     onDownload = () => {},
     onInstrumental = () => {},
@@ -153,7 +156,7 @@ export function createSessionClient({
     let identity = null;
     let rememberedToken = null;
     let retryDelay = 500;
-    const pending = new Set();
+    const pending = new Map();
 
     function savedToken() {
         try {
@@ -206,7 +209,10 @@ export function createSessionClient({
                         throw new Error("Invalid welcome");
                     }
                     identity = { clientId: frame.client_id, role: frame.role };
-                    if (frame.token) saveToken(frame.token);
+                    if (frame.token) {
+                        saveToken(frame.token);
+                        onNewSession();
+                    }
                     break;
                 case "snapshot":
                     if (!identity) throw new Error("Snapshot before welcome");
@@ -240,6 +246,7 @@ export function createSessionClient({
                     break;
                 case "downloads_available":
                 case "download_status":
+                case "download_details":
                 case "download_queue":
                 case "download_queue_with_options":
                     if (!ready) throw new Error("Download update before snapshot");
@@ -249,11 +256,15 @@ export function createSessionClient({
                     pending.delete(frame.command_id);
                     if (model && frame.revision > model.revision) throw new Error("Receipt before revision");
                     break;
-                case "rejected":
+                case "rejected": {
+                    const intent = pending.get(frame.command_id);
                     pending.delete(frame.command_id);
-                    onNotice(rejectionText[frame.reason] ?? "The request was rejected.");
+                    if (!onRejected(frame.reason, intent)) {
+                        onNotice(rejectionText[frame.reason] ?? "The request was rejected.");
+                    }
                     if (frame.reason === "stale") connection.close();
                     break;
+                }
                 case "pong":
                     break;
                 case "error":
@@ -312,7 +323,7 @@ export function createSessionClient({
             }
             let commandId = randomCommandId();
             while (pending.has(commandId)) commandId = randomCommandId();
-            pending.add(commandId);
+            pending.set(commandId, intent);
             try {
                 send(socket, { type: "command", command_id: commandId, expected_revision: expectedRevision, command: intent });
                 return true;

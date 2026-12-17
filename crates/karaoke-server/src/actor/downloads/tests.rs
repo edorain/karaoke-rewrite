@@ -254,3 +254,95 @@ fn has_status(frames: &mut mpsc::Receiver<ServerMessage>, expected: WireDownload
         |frame| matches!(frame, ServerMessage::DownloadStatus { status, .. } if status == expected),
     )
 }
+
+#[test]
+fn timed_out_download_details_are_private_and_restore_the_exact_copy_on_reconnect() {
+    let mut session = Session::new(BTreeSet::new());
+    let (work, mut worker) = mpsc::channel(1);
+    session.downloads.configure(work);
+    let (requester, mut frames) = connect(&mut session, WireRole::Guest);
+    let token = session
+        .tokens
+        .keys()
+        .copied()
+        .next()
+        .expect("requester token");
+    let (_, mut other_frames) = connect(&mut session, WireRole::Guest);
+    let (_, mut host_frames) = connect(&mut session, WireRole::Host);
+    let quality = karaoke_protocol::WireDownloadQuality::UpTo360p;
+    command(
+        &mut session,
+        requester,
+        1,
+        Intent::RequestDownloadWithOptions {
+            url: "https://youtu.be/abcdefghij0".to_owned(),
+            quality,
+            captions: true,
+        },
+    );
+    let job = worker.try_recv().expect("download dispatched");
+    session.download_finished(job.id, JobStatus::TimedOut);
+    let expected = ServerMessage::DownloadDetails {
+        protocol_version: karaoke_protocol::VERSION,
+        copy: karaoke_protocol::WireDownloadCopy {
+            job_id: job.id.get(),
+            video_id: "abcdefghij0".to_owned(),
+            quality,
+            captions: true,
+        },
+    };
+    session.disconnect(requester);
+    let (outbound, mut rejoined) = mpsc::channel(OUTBOUND_CAPACITY);
+    session
+        .join(
+            WireRole::Guest,
+            Some(token),
+            outbound,
+            CancellationToken::new(),
+        )
+        .expect("resume requester session");
+    for received in [&mut frames, &mut rejoined] {
+        assert!(has_status(received, WireDownloadStatus::TimedOut));
+        assert!(std::iter::from_fn(|| received.try_recv().ok()).any(|frame| frame == expected));
+    }
+    for observer in [&mut other_frames, &mut host_frames] {
+        assert!(
+            !std::iter::from_fn(|| observer.try_recv().ok()).any(|frame| matches!(
+                frame,
+                ServerMessage::DownloadDetails { .. } | ServerMessage::DownloadStatus { .. }
+            ))
+        );
+    }
+}
+
+#[test]
+fn a_full_download_queue_reports_a_distinct_rejection() {
+    let mut session = Session::new(BTreeSet::new());
+    let (work, _worker) = mpsc::channel(1);
+    session.downloads.configure(work);
+    for number in 0_u8..8 {
+        let (singer, mut frames) = connect(&mut session, WireRole::Guest);
+        command(
+            &mut session,
+            singer,
+            1,
+            Intent::RequestDownload {
+                url: format!("https://youtu.be/abcdefghij{number}"),
+            },
+        );
+        assert!(
+            std::iter::from_fn(|| frames.try_recv().ok())
+                .any(|frame| matches!(frame, ServerMessage::Accepted { .. }))
+        );
+    }
+    let (singer, mut frames) = connect(&mut session, WireRole::Guest);
+    command(
+        &mut session,
+        singer,
+        1,
+        Intent::RequestDownload {
+            url: "https://youtu.be/abcdefghij8".to_owned(),
+        },
+    );
+    assert!(has_rejection(&mut frames, WireRejection::DownloadQueueFull));
+}

@@ -13,7 +13,8 @@ use crate::{DownloadOptions, DownloadQuality, JobId, JobStatus, VideoId};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tempfile::{Builder, TempPath};
 use tokio::{
-    process::Command,
+    io::AsyncReadExt,
+    process::{ChildStderr, Command},
     runtime::Handle,
     time::{Instant, timeout, timeout_at},
 };
@@ -21,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 const VERSION: &str = "2026.12.06";
 const LIMIT: Duration = Duration::from_secs(600);
+const DIAGNOSTIC_LIMIT: u64 = 1024;
 
 /// Blocking boundary for obtaining and installing one media item.
 pub trait Downloader {
@@ -283,24 +285,32 @@ impl<'a> Transfer<'a> {
     fn run_command(&self, command: &mut Command) -> Result<(), JobStatus> {
         self.check_stop()?;
         self.runtime.block_on(async {
-            let mut child = command.process_group(0).stdin(Stdio::null()).stderr(Stdio::null())
+            let mut child = command.process_group(0).stdin(Stdio::null()).stderr(Stdio::piped())
                 .kill_on_drop(true).spawn().map_err(|error| self.failed(&error))?;
-            // The child is explicitly reaped on cancellation or timeout.
+            let group = child.id().and_then(|id| i32::try_from(id).ok()).and_then(Pid::from_raw);
+            let stderr = child.stderr.take().ok_or_else(|| self.failed(&io::Error::other("missing stderr pipe")))?;
+            let completion = async { tokio::try_join!(child.wait(), capture_diagnostics(stderr)) };
+            // Dropping the wait and stderr reader leaves the child handle available for cleanup.
             let reason = tokio::select! {
                 biased;
                 () = self.work.cancel.cancelled() => JobStatus::Cancelled,
                 () = self.shutdown.cancelled() => JobStatus::Cancelled,
-                result = timeout_at(self.deadline, child.wait()) => match result {
-                    Ok(Ok(status)) if status.success() => return Ok(()),
-                    Ok(Ok(status)) => {
-                        tracing::warn!(job_id = self.work.id.get(), %status, "download subprocess failed");
+                result = timeout_at(self.deadline, completion) => match result {
+                    Ok(Ok((status, _))) if status.success() => return Ok(()),
+                    Ok(Ok((status, diagnostic))) => {
+                        tracing::warn!(
+                            job_id = self.work.id.get(),
+                            %status,
+                            stderr = ?String::from_utf8_lossy(&diagnostic).trim(),
+                            "download subprocess failed"
+                        );
                         return Err(JobStatus::Failed);
                     }
                     Ok(Err(error)) => self.failed(&error),
                     Err(_) => JobStatus::TimedOut,
                 },
             };
-            if let Some(group) = child.id().and_then(|id| i32::try_from(id).ok()).and_then(Pid::from_raw)
+            if let Some(group) = group
                 && let Err(error) = kill_process_group(group, Signal::KILL)
                 && error != rustix::io::Errno::SRCH
             {
@@ -312,6 +322,17 @@ impl<'a> Transfer<'a> {
             Err(reason)
         })
     }
+}
+
+async fn capture_diagnostics(mut stderr: ChildStderr) -> io::Result<Vec<u8>> {
+    let mut diagnostic = Vec::new();
+    (&mut stderr)
+        .take(DIAGNOSTIC_LIMIT)
+        .read_to_end(&mut diagnostic)
+        .await?;
+    // Drain the remaining output so a verbose child can still finish.
+    tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await?;
+    Ok(diagnostic)
 }
 
 #[cfg(test)]

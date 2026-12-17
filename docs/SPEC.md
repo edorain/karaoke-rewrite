@@ -91,11 +91,18 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **DWQ02** When selected, embed available creator captions in the MP4. Exclude auto-generated captions and live chat. A video without creator captions can still be installed.
 - **DWQ03** Requests for the same video with identical settings share one job. Different settings use separate job slots and identifiable library copies. Preserve the existing limits, cancellation, private outcomes and no-overwrite behavior.
 
+## Phase 2 private download feedback
+
+- **DWF01** Guest and host pages show a sticky banner for the requester's latest download. The banner stays within the viewport while scrolling search results or viewing Queue. Failures include a Details button. A live region announces status and errors without moving focus.
+- **DWF02** Distinguish a time limit, full download queue, busy requester, unavailable downloader and invalid link. Show a generic message for other failures. Keep a bounded excerpt of failed subprocess output in server logs.
+- **DWF03** Show the video identifier and selected quality and captions in failure details when available. Restore terminal job details privately to the same identity after reconnect. Retry a failed or timed-out job with the original video and settings. A temporary admission rejection can be retried from the same tab with the attempted settings.
+- **Acceptance.** Chromium with a local downloader fixture exercises a failure from the last search result and another while viewing Queue at 320 CSS pixels. Check status visibility, playback control access, stable focus, requester privacy, reconnect, and retry with the same settings. The actor scenarios exercise timeout details and the queue-full rejection.
+
 ## Phase 2 guest phone preview
 
 - **UI01** The guest listener serves the phone layout at `/`, the TV join QR destination. `/preview` also opens the guest layout. Library, Queue, YouTube and Profile share a connection. While a song is loading, playing or paused, a compact sticky row replaces the Karaoke brand and hides the healthy connection indicator. Connection problems remain visible. The row shows the current title, singer, playback status, Pause or Resume, Skip, and Up Next when a song is queued. The current title stays still and truncates to one line. Only an overflowing Up Next title scrolls, and reduced motion keeps it static. Selecting the track summary opens Queue, which shows the full current title and elapsed time and offers Restart and Volume. The Karaoke header returns when playback is idle. Navigation preserves the current screen on reload.
 - **UI02** Render Now Playing, Up Next and the ordered queue from the same server revision. Keep queue ownership, playback availability, singer identity and reconnect behavior from S02, S04, Q01–Q02 and P01. Render elapsed time from the server. Serve all page assets locally.
-- **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Show the requester's outcome in YouTube and apply the quality and caption choices to both download entry points.
+- **UI03** Show title search and catalog pagination on Library and the singer-name form on Profile. Enable YouTube forms when the server advertises downloads. Apply the quality and caption choices to both download entry points and show the requester's outcome in the sticky banner.
 - **UI04** The guest sticky header and dock have backgrounds that reach both viewport edges. The header stays solid behind playback controls and fades at the lower edge. The playback row uses space below it for separation. The row and bottom navigation retain their inset layout.
 - **UI05** Guest buttons and links use a pressed state in place of the browser tap highlight. Keyboard focus remains visible.
 

@@ -66,7 +66,14 @@ const downloadQualityNames = { best: "Best available", up_to_720p: "Up to 720p",
 const downloadForm = pick("download-form");
 const downloadUrl = pick("download-url");
 const downloadSubmit = pick("download-submit");
+const downloadBanner = pick("download-banner");
 const downloadStatus = pick("download-status");
+const downloadVideo = pick("download-video");
+const downloadAnnouncement = pick("download-announcement");
+const openDownloadDetails = pick("open-download-details");
+const downloadDetails = pick("download-details");
+const downloadDescription = pick("download-description");
+const retryDownload = pick("retry-download");
 const downloadJobs = pick("download-jobs");
 const downloadMessages = {
     pending: "Download queued.",
@@ -74,7 +81,15 @@ const downloadMessages = {
     succeeded: "Download added to the song library.",
     failed: "Download failed.",
     cancelled: "Download cancelled by the host.",
-    timed_out: "Download timed out.",
+    timed_out: "Download timed out. Try again.",
+};
+const downloadIssues = new Set(["failed", "timed_out", "cancelled"]);
+const downloadRejectionMessages = {
+    download_queue_full: "The download queue is full. Try again in a moment.",
+    busy: "The server is busy. Try again shortly.",
+    download_client_busy: "Wait for your current download to finish.",
+    download_unavailable: "Downloads are unavailable on this host.",
+    invalid_command: "Enter a valid YouTube video link.",
 };
 
 let live = false;
@@ -89,7 +104,10 @@ let searchTimer = null;
 let browseRequest = null;
 let youtubeRequest = null;
 let committedName = "";
-let downloadActive = false;
+let downloadProgress = null;
+let downloadCopy = null;
+let rejectedDownload = null;
+let downloadRetryIntent = null;
 
 function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -107,7 +125,65 @@ function dispatch(intent, expectedRevision = null) {
         quality: downloadQuality.value,
         captions: downloadCaptions.checked,
     } : intent;
-    if (session.command(command, expectedRevision)) showNotice("");
+    const sent = session.command(command, expectedRevision);
+    if (sent) showNotice("");
+    return sent;
+}
+
+function describeDownloadCopy(copy) {
+    return [
+        copy.video_id && `YouTube video ${copy.video_id}`,
+        downloadQualityNames[copy.quality],
+        copy.captions ? "Creator captions" : "Captions off",
+    ].filter(Boolean).join(" · ");
+}
+
+function downloadVideoId(url) {
+    try {
+        const link = new URL(url.trim());
+        const id = link.hostname === "youtu.be" ? link.pathname.slice(1)
+            : ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(link.hostname)
+                ? link.searchParams.get("v")
+                : null;
+        return /^[\w-]{11}$/.test(id ?? "") ? id : "";
+    } catch {
+        return "";
+    }
+}
+
+function renderDownload() {
+    const status = downloadProgress?.status;
+    const message = rejectedDownload?.message ?? downloadMessages[status] ?? "";
+    const copy = rejectedDownload?.copy ?? downloadCopy;
+    const hasIssue = Boolean(rejectedDownload || downloadIssues.has(status));
+    downloadRetryIntent = rejectedDownload ? rejectedDownload.retry : null;
+    if (!rejectedDownload && copy && (status === "failed" || status === "timed_out")) {
+        downloadRetryIntent = {
+            type: "request_download_with_options",
+            url: `https://youtu.be/${copy.video_id}`,
+            quality: copy.quality,
+            captions: copy.captions,
+        };
+    }
+    downloadBanner.hidden = !message;
+    openDownloadDetails.hidden = !hasIssue;
+    downloadVideo.hidden = !copy?.video_id;
+    write(downloadStatus, message);
+    write(downloadAnnouncement, message);
+    write(downloadVideo, copy?.video_id ? `YouTube video ${copy.video_id}` : "");
+    write(downloadDescription, copy ? `${message} ${describeDownloadCopy(copy)}` : message);
+    retryDownload.hidden = !downloadRetryIntent;
+    if (!hasIssue && downloadDetails.open) downloadDetails.close();
+    syncDownloadControls();
+}
+
+function syncDownloadControls() {
+    const active = ["pending", "running"].includes(downloadProgress?.status);
+    const disabled = !live || downloadForm.hidden || active;
+    downloadUrl.disabled = disabled;
+    downloadSubmit.disabled = disabled;
+    retryDownload.disabled = disabled;
+    for (const action of youtubeResults.querySelectorAll("button")) action.disabled = disabled;
 }
 
 function singerName(id) {
@@ -142,11 +218,7 @@ function syncControls() {
     librarySort.disabled = !live;
     libraryFolder.disabled = !live;
     more.disabled = !live || browseRequest !== null;
-    downloadUrl.disabled = !live || downloadActive;
-    downloadSubmit.disabled = downloadUrl.disabled;
-    for (const action of youtubeResults.querySelectorAll("button")) {
-        action.disabled = downloadUrl.disabled;
-    }
+    syncDownloadControls();
     if (!live) {
         if (renameSongDialog?.open) renameSongDialog.close();
         if (deleteSongDialog?.open) deleteSongDialog.close();
@@ -479,15 +551,29 @@ const session = createSessionClient({
             youtubeRequest = null;
             youtubeResults.replaceChildren();
             showYoutubeStatus("");
-            downloadStatus.hidden = true;
             if (downloadJobs) downloadJobs.hidden = true;
-            downloadActive = false;
         }
         refreshInstrumentals();
         showDownloadForms(live && !downloadForm.hidden);
         syncControls();
     },
     onNotice: showNotice,
+    onNewSession() {
+        downloadProgress = null;
+        downloadCopy = null;
+        rejectedDownload = null;
+        renderDownload();
+    },
+    onRejected(reason, intent) {
+        if (intent?.type !== "request_download_with_options") return false;
+        rejectedDownload = {
+            message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
+            copy: { ...intent, video_id: downloadVideoId(intent.url) },
+            retry: ["download_queue_full", "busy", "conflict"].includes(reason) ? intent : null,
+        };
+        renderDownload();
+        return true;
+    },
     onCatalog() {
         if (deleteSongDialog?.open) {
             deleteSongDialog.close();
@@ -516,13 +602,22 @@ const session = createSessionClient({
         switch (frame.type) {
             case "downloads_available":
                 showDownloadForms(true);
+                syncDownloadControls();
                 break;
             case "download_status":
-                downloadActive = frame.status === "pending" || frame.status === "running";
-                downloadStatus.hidden = false;
-                write(downloadStatus, downloadMessages[frame.status]);
+                if (frame.job_id !== downloadProgress?.job_id || frame.status !== downloadProgress?.status) {
+                    rejectedDownload = null;
+                    downloadCopy = null;
+                }
+                downloadProgress = frame;
                 if (frame.status === "succeeded") downloadUrl.value = "";
-                syncControls();
+                renderDownload();
+                break;
+            case "download_details":
+                if (frame.copy.job_id === downloadProgress?.job_id) {
+                    downloadCopy = frame.copy;
+                    renderDownload();
+                }
                 break;
             case "download_queue":
             case "download_queue_with_options":
@@ -578,6 +673,18 @@ downloadForm.addEventListener("submit", event => {
     event.preventDefault();
     dispatch({ type: "request_download", url: downloadUrl.value });
 });
+
+openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());
+retryDownload.addEventListener("click", () => {
+    if (downloadRetryIntent && dispatch(downloadRetryIntent)) downloadDetails.close();
+});
+
+const hostSessionControls = document.querySelector(".session-controls");
+if (hostSessionControls) {
+    new ResizeObserver(() => {
+        document.documentElement.style.setProperty("--host-controls-height", `${hostSessionControls.offsetHeight}px`);
+    }).observe(hostSessionControls);
+}
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
 pick("confirm-delete-song")?.addEventListener("click", () => {

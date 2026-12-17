@@ -146,12 +146,14 @@ impl JobStatus {
 }
 
 /// Latest tracked request for one client.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RequestStatus {
     /// The shared job ID.
     pub id: JobId,
     /// The current state of that job.
     pub status: JobStatus,
+    /// The validated copy selected by this requester, retained for feedback and retry.
+    pub request: DownloadRequest,
 }
 
 /// Reason an attempted request or cancellation was rejected.
@@ -181,8 +183,8 @@ pub struct Jobs {
 impl Jobs {
     /// Returns a client's latest request, including terminal outcomes.
     #[must_use]
-    pub fn latest(&self, client: ClientId) -> Option<RequestStatus> {
-        self.latest.get(&client).copied()
+    pub fn latest(&self, client: ClientId) -> Option<&RequestStatus> {
+        self.latest.get(&client)
     }
 
     /// Iterates active jobs in their original request order.
@@ -240,7 +242,8 @@ impl Jobs {
                 .ok_or(DownloadError::IdsExhausted)?;
             let id = JobId::new(next);
             self.last_id = next;
-            self.active.insert(id, request);
+            // The worker needs the copy while each requester retains their outcome.
+            self.active.insert(id, request.clone());
             id
         };
         let status = if self.running == Some(id) {
@@ -248,7 +251,14 @@ impl Jobs {
         } else {
             JobStatus::Pending
         };
-        self.latest.insert(client, RequestStatus { id, status });
+        self.latest.insert(
+            client,
+            RequestStatus {
+                id,
+                status,
+                request,
+            },
+        );
         Ok(id)
     }
 

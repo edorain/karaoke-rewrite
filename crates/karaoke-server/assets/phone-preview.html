@@ -57,6 +57,14 @@
                 </button>
             </section>
             <p id="connection" class="connection" role="status">Connecting</p>
+            <div id="download-banner" class="download-banner" hidden>
+                <div>
+                    <p id="download-status"></p>
+                    <small id="download-video" class="secondary" hidden></small>
+                </div>
+                <button id="open-download-details" type="button" aria-haspopup="dialog" hidden>Details</button>
+            </div>
+            <p id="download-announcement" class="sr-only" role="status"></p>
         </header>
         <main class="shell">
             <section id="library" aria-labelledby="library-heading">
@@ -146,7 +154,6 @@
                         </div>
                     </form>
                 </div>
-                <p id="download-status" class="status" role="status" hidden></p>
             </section>
 
             <section id="profile" aria-labelledby="profile-heading" hidden>
@@ -179,5 +186,13 @@
             <a href="#profile"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>Profile</a>
         </nav>
     </footer>
+    <dialog id="download-details" aria-labelledby="download-heading" aria-describedby="download-description">
+        <h2 id="download-heading">Download details</h2>
+        <p id="download-description"></p>
+        <form method="dialog" class="download-actions">
+            <button type="submit" autofocus>Close</button>
+            <button id="retry-download" class="primary" type="button" hidden>Retry download</button>
+        </form>
+    </dialog>
 </body>
 </html>

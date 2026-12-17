@@ -51,3 +51,37 @@ fn download_envelopes_round_trip_and_reject_unexpected_request_fields() {
     let forged = request.replace("\"url\":", "\"role\":\"host\",\"url\":");
     assert!(decode_client(&forged).is_err(), "reject forged authority");
 }
+
+#[test]
+fn download_details_and_queue_full_rejection_round_trip() {
+    use crate::{WireDownloadCopy, WireDownloadQuality, WireRejection};
+
+    let messages = [
+        ServerMessage::DownloadDetails {
+            protocol_version: VERSION,
+            copy: WireDownloadCopy {
+                job_id: 7,
+                video_id: "abcdefghij0".to_owned(),
+                quality: WireDownloadQuality::UpTo360p,
+                captions: true,
+            },
+        },
+        ServerMessage::Rejected {
+            protocol_version: VERSION,
+            command_id: 9,
+            reason: WireRejection::DownloadQueueFull,
+        },
+    ];
+    let encoded = messages.map(|message| {
+        let json = encode_server(&message).expect("encode download feedback");
+        assert_eq!(
+            decode_server(&json).expect("decode download feedback"),
+            message
+        );
+        json
+    });
+    insta::assert_snapshot!(encoded.join("\n"), @r#"
+    {"type":"download_details","protocol_version":1,"copy":{"job_id":7,"video_id":"abcdefghij0","quality":"up_to_360p","captions":true}}
+    {"type":"rejected","protocol_version":1,"command_id":9,"reason":"download_queue_full"}
+    "#);
+}

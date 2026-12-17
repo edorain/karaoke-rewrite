@@ -249,7 +249,7 @@ impl Session {
                 outbound.try_send(self.downloads.host_queue()).ok()?;
             }
         }
-        if let Some(status) = self.downloads.latest(singer) {
+        for status in self.downloads.latest(singer) {
             outbound.try_send(status).ok()?;
         }
         if let Some(frame) = self.instrumentals.snapshot() {

@@ -71,8 +71,8 @@ impl Downloads {
         }
     }
 
-    pub(super) fn latest(&self, singer: ClientId) -> Option<ServerMessage> {
-        self.jobs.latest(singer).map(frame)
+    pub(super) fn latest(&self, singer: ClientId) -> impl Iterator<Item = ServerMessage> {
+        self.jobs.latest(singer).into_iter().flat_map(frames)
     }
 
     fn request(
@@ -241,7 +241,7 @@ impl Session {
             else {
                 return true;
             };
-            if connection.outbound.try_send(frame(request)).is_ok() {
+            if frames(request).all(|frame| connection.outbound.try_send(frame).is_ok()) {
                 true
             } else {
                 connection.cancelled.cancel();
@@ -254,15 +254,15 @@ impl Session {
 const fn rejection(error: DownloadError) -> WireRejection {
     match error {
         DownloadError::ClientBusy => WireRejection::DownloadClientBusy,
-        DownloadError::Full => WireRejection::Busy,
+        DownloadError::Full => WireRejection::DownloadQueueFull,
         DownloadError::Forbidden => WireRejection::Forbidden,
         DownloadError::Missing => WireRejection::DownloadNotActive,
         DownloadError::IdsExhausted => WireRejection::Internal,
     }
 }
 
-const fn frame(request: RequestStatus) -> ServerMessage {
-    ServerMessage::DownloadStatus {
+fn frames(request: &RequestStatus) -> impl Iterator<Item = ServerMessage> {
+    let status = ServerMessage::DownloadStatus {
         protocol_version: VERSION,
         job_id: request.id.get(),
         status: match request.status {
@@ -273,7 +273,23 @@ const fn frame(request: RequestStatus) -> ServerMessage {
             JobStatus::Failed => WireDownloadStatus::Failed,
             JobStatus::TimedOut => WireDownloadStatus::TimedOut,
         },
-    }
+    };
+    let details = match request.status {
+        JobStatus::Cancelled | JobStatus::Failed | JobStatus::TimedOut => {
+            let copy = &request.request;
+            Some(ServerMessage::DownloadDetails {
+                protocol_version: VERSION,
+                copy: WireDownloadCopy {
+                    job_id: request.id.get(),
+                    video_id: copy.video.as_str().to_owned(),
+                    quality: wire_quality(copy.options.quality),
+                    captions: copy.options.captions,
+                },
+            })
+        }
+        JobStatus::Pending | JobStatus::Running | JobStatus::Succeeded => None,
+    };
+    std::iter::once(status).chain(details)
 }
 
 const fn wire_quality(quality: DownloadQuality) -> WireDownloadQuality {

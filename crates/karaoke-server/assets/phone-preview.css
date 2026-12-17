@@ -240,6 +240,37 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     font-size: .85rem;
 }
 
+.download-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 8px 4px 12px;
+    border-radius: 14px;
+    background: var(--raised);
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+}
+
+.download-banner > div { min-width: 0; }
+.download-banner button { flex: none; }
+.download-banner .secondary { display: block; }
+
+#download-details {
+    max-width: min(24rem, calc(100% - 2rem));
+    padding: 20px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+#download-details::backdrop { background: #0009; }
+#download-description { margin-block: 8px 16px; }
+.download-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; }
+
 .playback {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px 44px;

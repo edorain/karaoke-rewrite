@@ -49,6 +49,14 @@
                     <p id="position" class="position" aria-label="Playback position"></p>
                 </section>
                 <p id="notice" class="notice" role="status" hidden></p>
+                <div id="download-banner" class="download-banner" hidden>
+                    <div>
+                        <p id="download-status"></p>
+                        <small id="download-video" class="secondary" hidden></small>
+                    </div>
+                    <button id="open-download-details" type="button" aria-haspopup="dialog" hidden>Details</button>
+                </div>
+                <p id="download-announcement" class="sr-only" role="status"></p>
             </div>
 
             <nav class="host-navigation" aria-label="Host controls">
@@ -136,7 +144,6 @@
                                 </div>
                             </form>
                         </div>
-                        <p id="download-status" class="status" role="status" hidden></p>
                         <ul id="download-jobs" class="rows" aria-label="Active downloads" hidden></ul>
                     </section>
                 </div>
@@ -172,5 +179,13 @@
         </main>
         <noscript><p>Enable JavaScript to join the session.</p></noscript>
     </div>
+    <dialog id="download-details" aria-labelledby="download-heading" aria-describedby="download-description">
+        <h2 id="download-heading">Download details</h2>
+        <p id="download-description"></p>
+        <form method="dialog" class="download-actions">
+            <button type="submit" autofocus>Close</button>
+            <button id="retry-download" class="primary" type="button" hidden>Retry download</button>
+        </form>
+    </dialog>
 </body>
 </html>
