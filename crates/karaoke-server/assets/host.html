@@ -46,6 +46,14 @@
                             <output id="volume-value" for="volume">100%</output>
                         </label>
                     </div>
+                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared pitch and tempo" hidden>
+                        <label for="pitch">Pitch
+                            <select id="pitch" disabled aria-label="Pitch in semitones"></select>
+                        </label>
+                        <label for="tempo">Tempo
+                            <select id="tempo" disabled aria-label="Tempo percentage"></select>
+                        </label>
+                    </div>
                     <label class="seek" id="seek-control" for="seek" hidden>
                         <span>Seek</span>
                         <input id="seek" type="range" min="0" max="0" value="0" disabled>

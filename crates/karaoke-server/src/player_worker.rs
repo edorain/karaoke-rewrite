@@ -116,6 +116,7 @@ pub(crate) fn run_with_audio(
         Controls {
             desired,
             seeks: None,
+            tuning: None,
         },
         actor,
         shutdown,
@@ -129,9 +130,18 @@ pub(crate) struct SeekRequest {
     pub(crate) position: Duration,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TuningRequest {
+    pub(crate) connection: ConnectionId,
+    pub(crate) token: PlayToken,
+    pub(crate) change: karaoke_core::PitchTempoChange,
+    pub(crate) previous: karaoke_core::PitchTempoChange,
+}
+
 pub(crate) struct Controls {
     pub(crate) desired: watch::Receiver<Desired>,
     pub(crate) seeks: Option<mpsc::Receiver<SeekRequest>>,
+    pub(crate) tuning: Option<mpsc::Receiver<TuningRequest>>,
 }
 
 pub(crate) fn run_with_controls(
@@ -158,6 +168,7 @@ fn follow(
     let Controls {
         mut desired,
         mut seeks,
+        mut tuning,
     } = controls;
     let mut previous = Desired::default();
     while !shutdown.is_cancelled() {
@@ -177,6 +188,13 @@ fn follow(
         }
         if let Some(request) = seeks.as_mut().and_then(|requests| requests.try_recv().ok())
             && !service_seek(player, actor, &desired, request)
+        {
+            break;
+        }
+        if let Some(request) = tuning
+            .as_mut()
+            .and_then(|requests| requests.try_recv().ok())
+            && !service_tuning(player, actor, &desired, request)
         {
             break;
         }
@@ -349,6 +367,49 @@ fn service_audio(
             request.mode,
             result.is_ok(),
         ))
+        .is_ok()
+}
+
+fn service_tuning(
+    player: &mut MpvPlayer,
+    actor: &mpsc::Sender<Message>,
+    desired: &watch::Receiver<Desired>,
+    request: TuningRequest,
+) -> bool {
+    let token = request.token;
+    if player.active_token() != Some(token)
+        || !desired.borrow().track.as_ref().is_some_and(|track| {
+            track.token == token && matches!(track.mode, Mode::Playing | Mode::Paused)
+        })
+    {
+        debug!(play_token = token.get(), "discarding stale tuning request");
+        return true;
+    }
+    if let Err(error) = player.tune(request.change) {
+        warn!(play_token = token.get(), %error, "pitch or tempo change failed");
+        // A timed-out IPC request may have changed the engine before its reply.
+        if let Err(restore) = player.tune(request.previous) {
+            warn!(play_token = token.get(), %restore, "restoring pitch or tempo failed");
+            stop_after_terminal(player);
+            if actor
+                .blocking_send(Message::TuningFinished(request, false))
+                .is_err()
+            {
+                return false;
+            }
+            return actor
+                .blocking_send(Message::PlayerObserved(PlaybackObservation::Error {
+                    token,
+                    reason: failure_reason(restore.kind()),
+                }))
+                .is_ok();
+        }
+        return actor
+            .blocking_send(Message::TuningFinished(request, false))
+            .is_ok();
+    }
+    actor
+        .blocking_send(Message::TuningFinished(request, true))
         .is_ok()
 }
 

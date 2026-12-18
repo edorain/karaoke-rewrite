@@ -211,16 +211,15 @@ fn start_download_worker(
 fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
-    mailbox: (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
+    (tx, rx): (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
     config: &Config,
-    adapters: (Option<Arc<YtDlp>>, Option<Separator>),
+    (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
-    let (tx, rx) = mailbox;
-    let (downloader, separator) = adapters;
     let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
         let (playback, desired) = watch::channel(player_worker::Desired::default());
         let (seeks, seek_requests) = mpsc::channel(8);
+        let (tuning, tuning_requests) = mpsc::channel(8);
         let store = FileMediaStore::new(root.into());
         // Both workers independently open paths relative to this configured root.
         let (generation, seen) = watch::channel(0);
@@ -240,18 +239,17 @@ fn start_actor(
             })
             .unzip();
         let (options, volume) = (config.mpv.clone(), config.volume);
-        let player_shutdown = shutdown.clone();
-        workers.spawn_blocking(move || {
-            let sources = player_worker::Sources {
-                store: &store,
-                audio,
-            };
-            let controls = player_worker::Controls {
+        start_player_worker(
+            workers,
+            (store, audio),
+            options,
+            player_worker::Controls {
                 desired,
                 seeks: Some(seek_requests),
-            };
-            player_worker::run_with_controls(sources, options, controls, &tx, &player_shutdown)
-        });
+                tuning: Some(tuning_requests),
+            },
+            (tx, shutdown.clone()),
+        );
         workers.spawn(async move {
             actor::run_with_workers(
                 rx,
@@ -266,6 +264,7 @@ fn start_actor(
                     delete: Some(library.deletes),
                 },
                 Some(seeks),
+                Some(tuning),
             )
             .await;
             Ok(())
@@ -276,6 +275,24 @@ fn start_actor(
             Ok(())
         });
     }
+}
+
+fn start_player_worker(
+    workers: &mut JoinSet<io::Result<()>>,
+    media: (FileMediaStore, Option<player_worker::AudioInput>),
+    options: karaoke_player::MpvOptions,
+    controls: player_worker::Controls,
+    lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
+) {
+    let (store, audio) = media;
+    let (actor, shutdown) = lifetime;
+    workers.spawn_blocking(move || {
+        let sources = player_worker::Sources {
+            store: &store,
+            audio,
+        };
+        player_worker::run_with_controls(sources, options, controls, &actor, &shutdown)
+    });
 }
 
 struct LibraryChannels {

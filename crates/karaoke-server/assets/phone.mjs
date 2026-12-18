@@ -14,6 +14,9 @@ const nextTitle = pick("next-title");
 const nextSinger = pick("next-singer");
 const position = pick("position");
 const seek = pick("seek");
+const tuningControls = pick("pitch-tempo");
+const pitchControl = pick("pitch");
+const tempoControl = pick("tempo");
 const seekControl = pick("seek-control");
 const seekDuration = pick("seek-duration");
 const pause = pick("pause");
@@ -107,6 +110,7 @@ let libraryRevision = null;
 let instrumentals = null;
 let audioSelection = null;
 let seekRange = null;
+let confirmedTuning = null;
 let seekGesture = null;
 let searchTimer = null;
 let browseRequest = null;
@@ -227,6 +231,7 @@ function formatPosition(milliseconds) {
 function syncControls() {
     const phase = view?.playback.type;
     renderAudio();
+    renderTuning();
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
     skip.disabled = restart.disabled;
@@ -293,7 +298,10 @@ function render(model, identity) {
     const loading = view.playback.type === "loading";
     const paused = view.playback.type === "paused";
     write(position, loading ? "Loading" : formatPosition(view.playback.position_ms));
-    if (!current || (loading && previous?.playback !== view.playback)) seekRange = null;
+    if (!current || (loading && previous?.playback !== view.playback)) {
+        seekRange = null;
+        confirmedTuning = null;
+    }
     renderSeek();
     if (guestPlayback) {
         guestPlayback.hidden = !current;
@@ -350,6 +358,17 @@ function renderInstrumental(element) {
     const status = instrumentals && song ? instrumentals.get(song) ?? "waiting" : "";
     element.hidden = !status;
     write(element, instrumentalLabels[status] ?? "");
+}
+
+function renderTuning() {
+    const active = live && confirmedTuning && ["playing", "paused"].includes(view?.playback.type);
+    tuningControls.hidden = !active;
+    pitchControl.disabled = !active || confirmedTuning.changing;
+    tempoControl.disabled = pitchControl.disabled;
+    if (active) {
+        pitchControl.value = String(confirmedTuning.semitones);
+        tempoControl.value = String(confirmedTuning.tempo_percent);
+    }
 }
 
 function renderAudio() {
@@ -607,6 +626,7 @@ const session = createSessionClient({
             instrumentals = null;
             audioSelection = null;
             seekRange = null;
+            confirmedTuning = null;
             seekGesture = null;
             renderSeek();
             browseRequest?.abort();
@@ -630,6 +650,7 @@ const session = createSessionClient({
     },
     onRejected(reason, intent) {
         if (intent?.type === "seek") renderSeek();
+        if (["set_pitch", "set_tempo"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
             message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
@@ -645,6 +666,14 @@ const session = createSessionClient({
             showNotice("The library changed. Review the song before deleting.");
         }
         return browse();
+    },
+    onTuning(frame) {
+        if (frame.type === "pitch_tempo") {
+            confirmedTuning = frame;
+            renderTuning();
+        } else if (frame.play_token === confirmedTuning?.play_token) {
+            showNotice("Couldn’t change the shared pitch or tempo.");
+        }
     },
     onSeek(frame) {
         if (frame.type === "seek_range") {
@@ -773,6 +802,32 @@ if (hostSessionControls) {
         document.documentElement.style.setProperty("--host-controls-height", `${hostSessionControls.offsetHeight}px`);
     }).observe(hostSessionControls);
 }
+
+for (let value = -6; value <= 6; value += 1) {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = value > 0 ? `+${value}` : String(value);
+    pitchControl.append(option);
+}
+for (let value = 75; value <= 125; value += 1) {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = `${value}%`;
+    tempoControl.append(option);
+}
+
+pitchControl.addEventListener("change", () => {
+    if (!pitchControl.disabled && confirmedTuning) {
+        dispatch({ type: "set_pitch", play_token: confirmedTuning.play_token, semitones: Number(pitchControl.value) });
+    }
+    renderTuning();
+});
+tempoControl.addEventListener("change", () => {
+    if (!tempoControl.disabled && confirmedTuning) {
+        dispatch({ type: "set_tempo", play_token: confirmedTuning.play_token, percent: Number(tempoControl.value) });
+    }
+    renderTuning();
+});
 
 seek?.addEventListener("pointerdown", () => { seekGesture = seekRange?.play_token ?? null; });
 seek?.addEventListener("pointercancel", () => { seekGesture = null; renderSeek(); });

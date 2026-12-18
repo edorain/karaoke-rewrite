@@ -22,6 +22,7 @@ use crate::{Player, PlayerCaps, PlayerEvent};
 
 mod audio;
 mod events;
+mod tuning;
 use audio::AudioTracks;
 use events::IpcEvents;
 
@@ -149,7 +150,10 @@ impl MpvPlayer {
 
 impl Player for MpvPlayer {
     fn capabilities(&self) -> PlayerCaps {
-        BTreeSet::new()
+        BTreeSet::from([
+            crate::PlayerCapability::Pitch,
+            crate::PlayerCapability::Tempo,
+        ])
     }
 
     fn load(&mut self, source: &Path, token: PlayToken) -> io::Result<()> {
@@ -313,6 +317,7 @@ fn spawn(
     let mut command = Command::new(&options.executable);
     command.args([
         "--no-config",
+        "--audio-pitch-correction=yes",
         "--terminal=no",
         "--osc=no",
         "--input-terminal=no",

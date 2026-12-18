@@ -217,7 +217,7 @@ impl Session {
 
     fn broadcast_instrumental_snapshot(&mut self) {
         if let Some(frame) = self.instrumentals.snapshot() {
-            self.broadcast_instrumental(&frame);
+            self.broadcast_feature(&frame);
         }
     }
 
@@ -234,10 +234,10 @@ impl Session {
             status,
         };
         self.instrumentals.statuses.insert(song, status);
-        self.broadcast_instrumental(&frame);
+        self.broadcast_feature(&frame);
     }
 
-    pub(super) fn broadcast_instrumental(&mut self, frame: &ServerMessage) {
+    pub(super) fn broadcast_feature(&mut self, frame: &ServerMessage) {
         let dropped: Vec<_> = self
             .connections
             .iter()

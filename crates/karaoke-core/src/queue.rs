@@ -201,6 +201,8 @@ pub enum Command {
     SelectAudio(PlayToken),
     /// Requests a seek within a loaded generation.
     Seek(PlayToken),
+    /// Requests a shared pitch or tempo adjustment for a loaded generation.
+    Tune(PlayToken, crate::PitchTempoChange),
     /// Sets the shared volume to a validated percentage.
     SetVolume(Volume),
 }

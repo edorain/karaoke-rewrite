@@ -2,6 +2,8 @@
 
 mod playback;
 mod queue;
+mod tuning;
+pub use tuning::{PitchTempoChange, Semitones, Tempo};
 
 pub use playback::{Playback, PlaybackFailure, PlaybackObservation};
 pub use queue::{

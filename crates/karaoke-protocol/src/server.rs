@@ -287,6 +287,26 @@ pub enum ServerMessage {
         /// The load for which selection failed.
         play_token: u64,
     },
+    /// Confirmed shared pitch and tempo for one load.
+    PitchTempo {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The generation owning these settings.
+        play_token: u64,
+        /// Confirmed pitch shift in whole semitones.
+        semitones: i8,
+        /// Confirmed tempo percentage.
+        tempo_percent: u8,
+        /// A change is awaiting player confirmation.
+        changing: bool,
+    },
+    /// Private notice that a pitch or tempo request failed.
+    PitchTempoFailed {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The affected player generation.
+        play_token: u64,
+    },
     /// Current seek range, sent to host connections.
     SeekRange {
         /// Protocol version.

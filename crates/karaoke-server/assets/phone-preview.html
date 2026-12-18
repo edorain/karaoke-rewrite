@@ -116,6 +116,14 @@
                     <button id="restart" class="restart" type="button" disabled>
                         <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart
                     </button>
+                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared pitch and tempo" hidden>
+                        <label for="pitch">Pitch
+                            <select id="pitch" disabled aria-label="Pitch in semitones"></select>
+                        </label>
+                        <label for="tempo">Tempo
+                            <select id="tempo" disabled aria-label="Tempo percentage"></select>
+                        </label>
+                    </div>
                     <label class="volume" for="volume">Volume
                         <input id="volume" type="range" min="0" max="100" value="100" disabled>
                         <output id="volume-value" for="volume">100%</output>

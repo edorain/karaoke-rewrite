@@ -10,6 +10,7 @@ use crate::{
 
 mod properties;
 mod table;
+mod tuning;
 
 const SINGER: ClientId = ClientId::new(1);
 

@@ -141,7 +141,7 @@ impl Session {
 
     pub(super) fn publish_audio(&mut self) {
         if let Some(frame) = self.audio_snapshot() {
-            self.broadcast_instrumental(&frame);
+            self.broadcast_feature(&frame);
         }
     }
 }

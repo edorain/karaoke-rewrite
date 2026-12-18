@@ -152,6 +152,20 @@ pub enum Intent {
         /// Target position in milliseconds.
         position_ms: u64,
     },
+    /// Change the current song's pitch in semitones.
+    SetPitch {
+        /// Generation presented by the server.
+        play_token: u64,
+        /// Signed shift in whole semitones.
+        semitones: i8,
+    },
+    /// Change the current song's tempo while preserving pitch.
+    SetTempo {
+        /// Generation presented by the server.
+        play_token: u64,
+        /// Whole percentage of original speed.
+        percent: u8,
+    },
     /// Set the playback volume.
     SetVolume {
         /// Whole percentage from zero to 100.
@@ -184,6 +198,8 @@ impl Intent {
             | Self::Pause
             | Self::Resume
             | Self::SelectAudio { .. }
+            | Self::SetPitch { .. }
+            | Self::SetTempo { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -210,6 +226,8 @@ impl Intent {
             | Self::SelectPicture { .. }
             | Self::SelectAudio { .. }
             | Self::Seek { .. }
+            | Self::SetPitch { .. }
+            | Self::SetTempo { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -258,6 +276,24 @@ impl TryFrom<Intent> for Command {
             Intent::Resume => Self::Resume,
             Intent::Seek { play_token, .. } => Self::Seek(PlayToken::new(play_token)),
             Intent::SelectAudio { play_token, .. } => Self::SelectAudio(PlayToken::new(play_token)),
+            Intent::SetPitch {
+                play_token,
+                semitones,
+            } => Self::Tune(
+                PlayToken::new(play_token),
+                karaoke_core::PitchTempoChange::Pitch(
+                    karaoke_core::Semitones::new(semitones).ok_or(invalid)?,
+                ),
+            ),
+            Intent::SetTempo {
+                play_token,
+                percent,
+            } => Self::Tune(
+                PlayToken::new(play_token),
+                karaoke_core::PitchTempoChange::Tempo(
+                    karaoke_core::Tempo::new(percent).ok_or(invalid)?,
+                ),
+            ),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
     }

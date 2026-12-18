@@ -23,7 +23,7 @@ use tracing::{debug, warn};
 use crate::{
     download_worker::DownloadTask,
     library_worker::Scanned,
-    player_worker::{AudioRequest, Desired, SeekRequest},
+    player_worker::{AudioRequest, Desired, SeekRequest, TuningRequest},
     separator_worker::{CatalogUpdate, Preparation, Reconciled},
 };
 
@@ -39,6 +39,9 @@ mod mailbox;
 mod player_tests;
 mod recent;
 mod seek;
+mod tuning;
+#[cfg(test)]
+mod tuning_tests;
 use audio::Audio;
 use downloads::Downloads;
 use edits::{Edits, Renames};
@@ -91,6 +94,7 @@ pub(crate) enum Message {
     AudioFinished(PlayToken, WireAudioMode, bool),
     SeekDuration(PlayToken, Duration),
     SeekFailed(SeekRequest),
+    TuningFinished(TuningRequest, bool),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     InstrumentalsReconciled(Reconciled),
@@ -132,6 +136,7 @@ pub(crate) struct Session {
     instrumentals: Instrumentals,
     audio: Audio,
     seek: seek::Seek,
+    tuning: tuning::Tuning,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -158,6 +163,7 @@ impl Session {
             instrumentals: Instrumentals::default(),
             audio: Audio::default(),
             seek: seek::Seek::default(),
+            tuning: tuning::Tuning::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -272,6 +278,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.audio_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.tuning_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         Some(())
@@ -466,6 +475,11 @@ impl Session {
         {
             return Outcome::Rejected(WireRejection::Busy);
         }
+        let tuning = if let Command::Tune(token, change) = command {
+            Some((token, change))
+        } else {
+            None
+        };
         let adding = matches!(command, Command::AddToQueue(_));
         let rescanning = matches!(command, Command::RescanLibrary);
         let entry_id = self.last_entry.checked_add(1).map(EntryId::new);
@@ -480,15 +494,8 @@ impl Session {
         );
         match applied {
             Ok(applied) => {
-                if let Intent::Seek {
-                    play_token,
-                    position_ms,
-                } = *intent
-                {
-                    return match self.request_seek(id, PlayToken::new(play_token), position_ms) {
-                        Ok(()) => Outcome::Accepted(self.state.revision().get()),
-                        Err(reason) => Outcome::Rejected(reason),
-                    };
+                if let Some(outcome) = self.player_control(id, intent, tuning) {
+                    return outcome;
                 }
                 if let Intent::SelectAudio { play_token, mode } = *intent
                     && let Err(reason) = self.request_audio(id, PlayToken::new(play_token), mode)
@@ -512,6 +519,29 @@ impl Session {
         }
     }
 
+    fn player_control(
+        &mut self,
+        id: ConnectionId,
+        intent: &Intent,
+        tuning: Option<(PlayToken, karaoke_core::PitchTempoChange)>,
+    ) -> Option<Outcome> {
+        let result = if let Some((token, change)) = tuning {
+            self.request_tuning(id, token, change)
+        } else if let Intent::Seek {
+            play_token,
+            position_ms,
+        } = *intent
+        {
+            self.request_seek(id, PlayToken::new(play_token), position_ms)
+        } else {
+            return None;
+        };
+        Some(match result {
+            Ok(()) => Outcome::Accepted(self.state.revision().get()),
+            Err(reason) => Outcome::Rejected(reason),
+        })
+    }
+
     fn publish(&mut self, applied: Applied) {
         if applied.events.is_empty() {
             return;
@@ -523,6 +553,7 @@ impl Session {
         self.state = applied.state;
         if load_changed {
             self.reset_audio();
+            self.reset_tuning();
         }
         if let Some(player) = &self.player {
             let mut desired = Desired::from(&self.state);
@@ -561,6 +592,7 @@ impl Session {
         });
         if load_changed {
             self.publish_audio();
+            self.publish_tuning();
         }
         if catalog_changed {
             self.reconcile_instrumentals();
@@ -622,6 +654,7 @@ pub(crate) async fn run_with_library(
             separator: None,
         },
         None,
+        None,
     )
     .await;
 }
@@ -652,12 +685,14 @@ pub(crate) async fn run_with_workers(
     shutdown: CancellationToken,
     workers: LibraryWorkers,
     seeks: Option<mpsc::Sender<SeekRequest>>,
+    tuning: Option<mpsc::Sender<TuningRequest>>,
 ) {
     let state = State::new_with_volume(BTreeSet::new(), BTreeMap::new(), workers.volume);
     let mut session = Session::from_state(state);
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
     session.seek.worker = seeks;
+    session.tuning.worker = tuning;
     if let Some(separator) = workers.separator {
         session.configure_separator(separator.prepare);
         session.enable_background_preparation(separator.catalog);

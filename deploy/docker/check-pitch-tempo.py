@@ -23,7 +23,7 @@ def measure(path):
     return duration, frequency
 
 
-def check_live_controls(source, pitch):
+def check_live_controls(source, pitch, alternate, lyrics):
     connection, engine = socket.socketpair()
     with connection, engine:
         connection.settimeout(10)
@@ -60,12 +60,20 @@ def check_live_controls(source, pitch):
                 command("set_property", "speed", 1.25)
                 assert command("get_property", "speed") == 1.25
                 assert command("get_property", "pause") is True
+                original = command("get_property", "aid")
+                command("audio-add", str(alternate), "auto")
+                tracks = command("get_property", "track-list")
+                instrumental = next(track["id"] for track in tracks if track.get("external-filename") == str(alternate))
+                command("sub-add", str(lyrics), "select")
+                check_track_switch(command, instrumental)
                 command("observe_property", 1, "time-pos")
                 command("set_property", "pause", False)
                 while True:
                     event = receive()
                     if event.get("name") == "time-pos" and (event.get("data") or 0) >= 1:
                         break
+                check_track_switch(command, original)
+                assert command("get_property", "sub-text") == "Timing fixture"
                 before = command("get_property", "time-pos")
                 command("af", "set", "rubberband=pitch-scale=1")
                 command("set_property", "speed", 1)
@@ -74,9 +82,47 @@ def check_live_controls(source, pitch):
                 assert command("get_property", "pause") is False
                 assert command("get_property", "speed") == 1
                 print("Live IPC: changes accepted while paused and playing")
+                check_neutral_controls(command)
         finally:
             process.terminate()
             process.wait(timeout=10)
+
+
+def check_track_switch(command, target):
+    before = command("get_property", "time-pos")
+    settings = {name: command("get_property", name) for name in ("pause", "af", "speed", "sid")}
+    command("set_property", "aid", target)
+    assert command("get_property", "aid") == target
+    assert all(command("get_property", name) == value for name, value in settings.items())
+    assert abs(command("get_property", "time-pos") - before) < 0.5
+    print("Audio switch: pitch, tempo, phase, position and subtitle selection preserved")
+
+
+def check_neutral_controls(command):
+    # A pitch factor of 1 still instantiates Rubber Band. Neutral must remove it.
+    command("af", "set", "")
+    assert command("get_property", "af") == []
+    assert command("get_property", "speed") == 1
+    assert command("get_property", "audio-pitch-correction") is True
+    print("Neutral IPC: filter list empty, normal playback speed")
+
+
+def check_neutral_pcm(source, directory):
+    outputs = []
+    for name, options in (
+        ("reference", []),
+        ("neutral", ["--af=", "--speed=1", "--audio-pitch-correction=yes"]),
+    ):
+        output = Path(directory) / f"{name}.wav"
+        subprocess.run([
+            "mpv", "--no-config", "--no-video", "--ao=pcm",
+            "--audio-format=s16", f"--ao-pcm-file={output}", "--untimed",
+            "--no-terminal", "--no-input-terminal", *options, "--", str(source),
+        ], check=True, timeout=30)
+        with wave.open(str(output), "rb") as audio:
+            outputs.append(audio.readframes(audio.getnframes()))
+    assert outputs[0] == outputs[1], "neutral processing changed the PCM samples"
+    print("Neutral PCM: byte-identical to default mpv output")
 
 
 def main():
@@ -109,7 +155,14 @@ def main():
             print(f"{name}: {duration:.3f} s, {frequency:.1f} Hz")
             assert abs(duration - 8 / speed) < 0.25, (name, duration)
             assert abs(frequency - 440 * pitch) < 3, (name, frequency)
-        check_live_controls(source, pitch_up)
+        check_neutral_pcm(source, directory)
+        alternate = Path(directory) / "instrumental.flac"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-i", str(source), "-map", "0:a:0", str(alternate),
+        ], check=True, timeout=30)
+        lyrics = Path(directory) / "lyrics.srt"
+        lyrics.write_text("1\n00:00:00,000 --> 00:00:07,000\nTiming fixture\n", encoding="utf-8")
+        check_live_controls(source, pitch_up, alternate, lyrics)
 
 
 if __name__ == "__main__":

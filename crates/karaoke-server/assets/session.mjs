@@ -154,6 +154,7 @@ export function createSessionClient({
     onInstrumental = () => {},
     onAudio = () => {},
     onSeek = () => {},
+    onTuning = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -245,6 +246,10 @@ export function createSessionClient({
                 case "audio_selection":
                 case "audio_switch_failed":
                     if (ready) onAudio(frame);
+                    break;
+                case "pitch_tempo":
+                case "pitch_tempo_failed":
+                    if (ready) onTuning(frame);
                     break;
                 case "seek_range":
                 case "seek_failed":

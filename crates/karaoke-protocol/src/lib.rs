@@ -18,6 +18,8 @@ mod download_tests;
 mod instrumental_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tuning_tests;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

@@ -223,6 +223,8 @@ impl Session {
             | Intent::Resume
             | Intent::Seek { .. }
             | Intent::SelectAudio { .. }
+            | Intent::SetPitch { .. }
+            | Intent::SetTempo { .. }
             | Intent::SetVolume { .. } => return None,
         };
         match outcome {

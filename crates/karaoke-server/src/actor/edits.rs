@@ -128,6 +128,8 @@ impl Session {
             | Intent::Resume
             | Intent::Seek { .. }
             | Intent::SelectAudio { .. }
+            | Intent::SetPitch { .. }
+            | Intent::SetTempo { .. }
             | Intent::SetVolume { .. } => return Err(invalid),
         };
         if self.edits.pending.is_some() {

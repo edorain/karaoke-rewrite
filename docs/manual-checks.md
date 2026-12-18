@@ -125,3 +125,13 @@ Run `python3 deploy/docker/check-instrumentals.py` to verify that each Compose p
 Run the headless engine check with `cargo test --locked -p karaoke-server real_mpv_seek_reports_forward_and_backward_positions_while_paused -- --ignored`.
 
 Play a local MP4 from the host's Queue. Drag Seek forward while it plays, then pause and use the arrow keys to seek backward. Check that the TV and guest elapsed time follow the new position, that the TV stays paused, and that the next queued song stays in place. Reload the host page and check that the range and position return. Restart or skip and check that the slider follows the new load.
+
+
+## Phase 3 shared pitch and tempo on the attached TV
+
+Run the [packaged engine probe](adr/0005-playback-engine.md#packaged-pitch-and-tempo-probe) before the walkthrough.
+
+1. Queue a familiar song with lyrics and a prepared instrumental. At Pitch 0 and Tempo 100%, listen to Original and compare it to the same source before the controls were added. Listen for unchanged quality at neutral settings.
+2. Change pitch from a guest phone and confirm the host displays the same value and that tempo stays unchanged. Change tempo from the host and confirm the same pitch is retained, lyrics follow the video, and the guest sees the new tempo.
+3. Pause, change both controls, and check the TV remains paused at the same position. Resume and switch to Instrumental and back to Original. Check the settings, video and lyrics continue at the expected point.
+4. Reset to Pitch 0 and Tempo 100%. Listen for the original sound and timing. Reload either page and check both controls match the shared player. Restart or skip and check the new load begins neutral.

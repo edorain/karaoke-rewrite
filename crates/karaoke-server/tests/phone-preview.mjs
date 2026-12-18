@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkPitchTempo } from "./pitch-tempo.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -713,6 +714,7 @@ exec mpv "$@"
         document.activeElement.id === 'queue-heading' && scrollY === 0`);
     await page(alex, "queue");
     await page(maya, "queue");
+    await checkPitchTempo(alex, maya, host);
     await alex.wait("document.querySelectorAll('#queue-entries li').length === 2");
     await maya.wait("document.querySelectorAll('#queue-entries li').length === 2");
     assert.equal(await alex.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Third");
