@@ -24,4 +24,16 @@ VERIFIED on x86-64 Linux. Generated a one-second H.264/AAC MP4 with FFmpeg. mpv 
 
 UNVERIFIED. A JSON IPC probe was blocked by a socket permission error. On the target host, test request/reply correlation, replace a playing file, kill the engine mid-load, and verify bounded shutdown and exactly one advance. Test fullscreen on the second display, audible pitch independently of tempo, audio delay, subtitle selection and offset, and a clean offline installation. Headless decoding cannot establish perceptual quality or display routing.
 
+### Packaged pitch and tempo probe
+
+VERIFIED on 2026-12-18. Run `python3 deploy/docker/check-pitch-tempo.py` with mpv and FFmpeg installed, or run it inside the instrumental image with the probe mounted read-only:
+
+```sh
+docker run --rm --network=none \
+  --volume "$PWD/deploy/docker/check-pitch-tempo.py:/probe.py:ro" \
+  --entrypoint python3 karaoke:instrumentals /probe.py
+```
+
+The locally built instrumental image contains mpv 0.40.0. In an offline Podman run, its Rubber Band pitch scale and pitch-corrected playback speed independently changed the frequency and duration of a generated 440 Hz tone. The four cases measured baseline, three semitones up, 125% tempo, and both changes together. The probe asserts each expected frequency and duration. The same probe exercised live filter and speed changes over the inherited IPC socket with headless video and audio outputs. mpv accepted changes in both paused and playing states, maintained the phase and kept the reported position within 500 ms across the playing change. Actual deployed Docker, video and subtitle continuity, instrumental audio switching and audible quality remain UNVERIFIED.
+
 [mpv manual](https://mpv.io/manual/stable/) · [GStreamer playbin](https://gstreamer.freedesktop.org/documentation/playback/playbin.html)
