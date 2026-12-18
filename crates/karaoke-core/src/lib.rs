@@ -6,8 +6,8 @@ mod queue;
 pub use playback::{Playback, PlaybackFailure, PlaybackObservation};
 pub use queue::{
     Applied, ClientId, Command, Ctx, CurrentEntry, DisplayName, EntryId, Event, PendingEntry,
-    QueueEntry, Rejection, Revision, Role, State, apply, apply_player_event, discard_download,
-    install_download, register_singer, replace_catalog,
+    Picture, QueueEntry, Rejection, Revision, Role, State, apply, apply_player_event,
+    discard_download, install_download, register_singer, replace_catalog,
 };
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use karaoke_core::{Command, DisplayName, EntryId, PlayToken, SongId, Volume};
+use karaoke_core::{Command, DisplayName, EntryId, Picture, PlayToken, SongId, Volume};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -120,7 +120,12 @@ pub enum Intent {
         /// The shared download job ID.
         job_id: u64,
     },
-    /// Change the connected singer's display name.
+    /// Change the connected singer's profile picture.
+    SelectPicture {
+        /// Bundled picture ID, or zero for the default icon.
+        picture: u8,
+    },
+    /// Changes the authenticated singer’s name.
     RenameSelf {
         /// New display name.
         name: String,
@@ -173,6 +178,7 @@ impl Intent {
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
             | Self::RenameSelf { .. }
+            | Self::SelectPicture { .. }
             | Self::Skip
             | Self::Restart
             | Self::Pause
@@ -201,6 +207,7 @@ impl Intent {
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
             | Self::RenameSelf { .. }
+            | Self::SelectPicture { .. }
             | Self::SelectAudio { .. }
             | Self::Seek { .. }
             | Self::SetVolume { .. } => false,
@@ -231,6 +238,11 @@ impl TryFrom<Intent> for Command {
             | Intent::RenameSong { .. }
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
+            Intent::SelectPicture { picture } => Self::SelectPicture(if picture == 0 {
+                None
+            } else {
+                Some(Picture::new(picture).ok_or(invalid)?)
+            }),
             Intent::RenameSelf { name } => {
                 if name.trim().is_empty()
                     || name.chars().take(81).count() > 80

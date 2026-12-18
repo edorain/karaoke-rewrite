@@ -27,6 +27,8 @@ const nameForm = pick("name-form");
 const nameField = pick("singer-name");
 const saveName = pick("save-name");
 const profileName = pick("profile-name");
+const profilePicture = pick("profile-picture");
+const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
 const queueRows = pick("queue-entries") ?? pick("queue");
 const queueCount = pick("queue-count");
@@ -231,6 +233,7 @@ function syncControls() {
     volume.disabled = !live;
     nameField.disabled = !live;
     saveName.disabled = !live;
+    for (const choice of pictureChoices) choice.disabled = !live;
     if (rescan) {
         rescan.hidden = member?.role !== "host";
         rescan.disabled = !live;
@@ -316,6 +319,13 @@ function render(model, identity) {
         committedName = name;
         nameField.value = name;
         if (profileName) write(profileName, name);
+    }
+
+    if (profilePicture) {
+        const picture = view.singers.find(singer => singer.client_id === identity.clientId)?.picture ?? 0;
+        profilePicture.dataset.picture = String(picture);
+        profilePicture.querySelector("use").setAttribute("href", picture ? `#picture-${picture}` : "#i-person");
+        for (const choice of pictureChoices) choice.setAttribute("aria-pressed", String(Number(choice.dataset.picture) === picture));
     }
 
     if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember !== member) {
@@ -720,6 +730,10 @@ libraryFolder.addEventListener("change", () => browse());
 more.addEventListener("click", () => {
     if (nextOffset !== null) browse(nextOffset);
 });
+
+for (const choice of pictureChoices) {
+    choice.addEventListener("click", () => dispatch({ type: "select_picture", picture: Number(choice.dataset.picture) }));
+}
 
 nameForm.addEventListener("submit", event => {
     event.preventDefault();

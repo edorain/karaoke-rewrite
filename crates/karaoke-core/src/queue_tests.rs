@@ -372,3 +372,25 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn profile_picture_is_owned_by_sender_and_repeated_selection_is_a_noop() {
+    for (singer, role, other) in [(HOST, Role::Host, GUEST), (GUEST, Role::Guest, HOST)] {
+        let state = initial_state();
+        let context = ctx(singer, role, 1);
+        let picture = crate::Picture::new(2);
+        let applied = apply(&state, Command::SelectPicture(picture), &context).unwrap();
+        assert_eq!(applied.state.picture(singer), picture);
+        assert_eq!(applied.state.picture(other), None);
+        assert_eq!(applied.state.revision().get(), state.revision().get() + 1);
+        let repeated = apply(&applied.state, Command::SelectPicture(picture), &context).unwrap();
+        assert_eq!(repeated.state, applied.state);
+        assert_eq!(repeated.events.len(), 0);
+        let reset = apply(&repeated.state, Command::SelectPicture(None), &context).unwrap();
+        assert_eq!(reset.state.picture(singer), None);
+        assert_eq!(
+            reset.state.revision().get(),
+            repeated.state.revision().get() + 1
+        );
+    }
+}

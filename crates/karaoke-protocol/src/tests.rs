@@ -155,3 +155,29 @@ fn library_rescan_is_a_host_intent_and_worker_result_cannot_be_forged() {
         "a client cannot submit a report from the library worker"
     );
 }
+
+#[test]
+fn profile_picture_wire_contract() {
+    let frame = ClientMessage::Command {
+        protocol_version: VERSION,
+        command_id: 1,
+        expected_revision: None,
+        command: Intent::SelectPicture { picture: 2 },
+    };
+    let encoded = encode_client(&frame).unwrap();
+    assert_snapshot!(encoded, @r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"select_picture","picture":2}}"#);
+    assert_eq!(decode_client(&encoded).unwrap(), frame);
+    assert_eq!(
+        karaoke_core::Command::try_from(Intent::SelectPicture { picture: 5 }),
+        Err(WireRejection::InvalidCommand)
+    );
+    assert!(karaoke_core::Command::try_from(Intent::SelectPicture { picture: 0 }).is_ok());
+    let event = WireEvent::SingerChanged {
+        singer: crate::SingerView {
+            client_id: 1,
+            name: "Otter".to_owned(),
+            picture: Some(2),
+        },
+    };
+    assert_snapshot!(serde_json::to_string(&event).unwrap(), @r#"{"type":"singer_changed","singer":{"client_id":1,"name":"Otter","picture":2}}"#);
+}

@@ -675,6 +675,19 @@ exec mpv "$@"
 
     await singer(alex, "Alex");
     await singer(maya, "Maya");
+    await page(alex, "profile");
+    await alex.click('.picture-choice[data-picture="2"]');
+    await alex.wait("document.querySelector('#profile-picture').dataset.picture === '2'");
+    assert.equal(await alex.js("document.querySelector('.picture-choice[aria-pressed=true]').dataset.picture"), "2");
+    assert.equal(await maya.js("document.querySelector('#profile-picture').dataset.picture"), "0");
+    const pictureTab = await alex.openTab(await alex.js("location.origin + '/#profile'"));
+    await pictureTab.wait("document.querySelector('#profile-picture')?.dataset.picture === '2'");
+    await pictureTab.click('.picture-choice[data-picture="4"]');
+    await alex.wait("document.querySelector('#profile-picture').dataset.picture === '4'");
+    await pictureTab.call("Page.reload");
+    await pictureTab.wait("document.querySelector('#profile-picture')?.dataset.picture === '4'");
+    await pictureTab.click('.picture-choice[data-picture="0"]');
+    await alex.wait("document.querySelector('#profile-picture').dataset.picture === '0'");
     await add(alex, "First");
     await alex.wait("!document.querySelector('#pause').disabled");
     await add(maya, "Second");

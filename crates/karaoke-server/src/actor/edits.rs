@@ -121,6 +121,7 @@ impl Session {
             | Intent::RequestDownloadAndQueue { .. }
             | Intent::CancelDownload { .. }
             | Intent::RenameSelf { .. }
+            | Intent::SelectPicture { .. }
             | Intent::Skip
             | Intent::Restart
             | Intent::Pause

@@ -216,6 +216,7 @@ impl Session {
             | Intent::RenameSong { .. }
             | Intent::DeleteSong { .. }
             | Intent::RenameSelf { .. }
+            | Intent::SelectPicture { .. }
             | Intent::Skip
             | Intent::Restart
             | Intent::Pause

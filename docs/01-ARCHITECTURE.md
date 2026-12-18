@@ -58,6 +58,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | SelectAudio (Phase 2) | yes | yes |
 | Seek (Phase 3) | yes | no |
 | RenameSelf | yes | yes |
+| SelectPicture | yes | yes |
 | ClearQueue | yes | no |
 | RescanLibrary | yes | no |
 | RenameSong (Phase 2) | yes | no |

@@ -11,6 +11,9 @@ pub struct SingerView {
     pub client_id: u64,
     /// Current display name.
     pub name: String,
+    /// Selected preset, omitted for the default icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<u8>,
 }
 
 /// One request in the queue.
@@ -133,6 +136,7 @@ impl From<&State> for PublicState {
                 .map(|(id, name)| SingerView {
                     client_id: id.get(),
                     name: name.as_str().to_owned(),
+                    picture: state.picture(id).map(karaoke_core::Picture::get),
                 })
                 .collect(),
         }
@@ -260,14 +264,29 @@ impl From<&Event> for WireEvent {
             },
             Event::PendingCleared => Self::PendingCleared,
             Event::CatalogReplaced => Self::CatalogReplaced,
-            Event::SingerJoined { singer, name } | Event::SingerRenamed { singer, name } => {
-                Self::SingerChanged {
-                    singer: SingerView {
-                        client_id: singer.get(),
-                        name: name.as_str().to_owned(),
-                    },
-                }
+            Event::SingerRenamed {
+                singer,
+                name,
+                picture,
             }
+            | Event::SingerPictureChanged {
+                singer,
+                name,
+                picture,
+            } => Self::SingerChanged {
+                singer: SingerView {
+                    client_id: singer.get(),
+                    name: name.as_str().to_owned(),
+                    picture: picture.map(karaoke_core::Picture::get),
+                },
+            },
+            Event::SingerJoined { singer, name } => Self::SingerChanged {
+                singer: SingerView {
+                    client_id: singer.get(),
+                    name: name.as_str().to_owned(),
+                    picture: None,
+                },
+            },
         }
     }
 }

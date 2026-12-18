@@ -1,8 +1,8 @@
 use std::{cmp::Ordering, collections::BTreeMap, sync::Arc};
 
 use super::{
-    Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, PendingEntry, Rejection, Role,
-    State,
+    Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, PendingEntry, Picture, Rejection,
+    Role, State,
 };
 use crate::{Playback, SongId};
 
@@ -35,6 +35,7 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
         Command::Reorder { entry, after } => reorder_pending(&mut next, entry, after)?,
         Command::ClearQueue => clear_pending(&mut next),
         Command::RenameSelf(name) => rename(&mut next, ctx.client, name),
+        Command::SelectPicture(picture) => select_picture(&mut next, ctx.client, picture)?,
         Command::RescanLibrary => Vec::new(),
         Command::Skip => playback::skip(&mut next)?,
         Command::Restart => playback::restart(&mut next)?,
@@ -125,6 +126,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::QueueDownload(_)
         | Command::RemoveOwnEntry(_)
         | Command::RenameSelf(_)
+        | Command::SelectPicture(_)
         | Command::Skip
         | Command::Restart
         | Command::Pause
@@ -229,5 +231,34 @@ fn rename(state: &mut State, singer: ClientId, name: DisplayName) -> Vec<Event> 
         return Vec::new();
     }
     state.names.insert(singer, name.clone());
-    vec![Event::SingerRenamed { singer, name }]
+    vec![Event::SingerRenamed {
+        singer,
+        name,
+        picture: state.picture(singer),
+    }]
+}
+
+fn select_picture(
+    state: &mut State,
+    singer: ClientId,
+    picture: Option<Picture>,
+) -> Result<Vec<Event>, Rejection> {
+    if state.picture(singer) == picture {
+        return Ok(Vec::new());
+    }
+    let name = state
+        .names
+        .get(&singer)
+        .ok_or(Rejection::UnknownClient)?
+        .clone();
+    if let Some(preset) = picture {
+        state.pictures.insert(singer, preset);
+    } else {
+        state.pictures.remove(&singer);
+    }
+    Ok(vec![Event::SingerPictureChanged {
+        singer,
+        name,
+        picture,
+    }])
 }

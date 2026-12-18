@@ -365,3 +365,19 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     background: var(--accent);
     color: var(--ink);
 }
+
+.picture-picker { margin-block: 16px; }
+.picture-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.picture-choice {
+    display: grid;
+    place-items: center;
+    padding: 3px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+}
+.picture-choice[aria-pressed="true"] { border-color: var(--accent); }
+.picture-choice[data-picture="1"] .avatar, #profile-picture[data-picture="1"] { background: #f4bf87; color: #442b24; }
+.picture-choice[data-picture="2"] .avatar, #profile-picture[data-picture="2"] { background: #e88e72; color: #42251e; }
+.picture-choice[data-picture="3"] .avatar, #profile-picture[data-picture="3"] { background: #b9d4a6; color: #283b20; }
+.picture-choice[data-picture="4"] .avatar, #profile-picture[data-picture="4"] { background: #b8b9ef; color: #33345d; }

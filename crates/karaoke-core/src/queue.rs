@@ -141,7 +141,29 @@ pub struct CurrentEntry {
     pub play_token: PlayToken,
 }
 
-/// A singer intent for the queue, playback, or their own display name.
+/// One of the bundled profile pictures.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Picture(u8);
+
+impl Picture {
+    /// Accepts only the four bundled pictures.
+    #[must_use]
+    pub const fn new(id: u8) -> Option<Self> {
+        if id >= 1 && id <= 4 {
+            Some(Self(id))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the stable preset ID.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// A singer intent for the queue, playback, or their own profile.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
     /// Adds an intentional request for the authenticated singer.
@@ -163,6 +185,8 @@ pub enum Command {
     ClearQueue,
     /// Changes the authenticated singer's display name.
     RenameSelf(DisplayName),
+    /// Changes the authenticated singer’s profile picture.
+    SelectPicture(Option<Picture>),
     /// Requests a catalog rescan with host authority.
     RescanLibrary,
     /// Advances past the current song.
@@ -240,6 +264,17 @@ pub enum Event {
         singer: ClientId,
         /// Their new display name.
         name: DisplayName,
+        /// Their current picture.
+        picture: Option<Picture>,
+    },
+    /// A singer selected a profile picture.
+    SingerPictureChanged {
+        /// The authenticated singer.
+        singer: ClientId,
+        /// Their current display name.
+        name: DisplayName,
+        /// Their selected picture.
+        picture: Option<Picture>,
     },
 }
 
@@ -288,6 +323,7 @@ pub struct State {
     catalog: Arc<BTreeMap<SongId, String>>,
     catalog_revision: Option<Revision>,
     names: BTreeMap<ClientId, DisplayName>,
+    pictures: BTreeMap<ClientId, Picture>,
     last_entry_id: Option<EntryId>,
     playback: Playback,
     volume: Option<Volume>,
@@ -310,6 +346,7 @@ impl State {
             catalog: Arc::new(catalog),
             catalog_revision: None,
             names,
+            pictures: BTreeMap::new(),
             last_entry_id: None,
             playback: Playback::Idle,
             volume: None,
@@ -423,6 +460,12 @@ impl State {
     #[must_use]
     pub fn display_name(&self, singer: ClientId) -> Option<&DisplayName> {
         self.names.get(&singer)
+    }
+
+    /// Returns a singer’s selected picture, if any.
+    #[must_use]
+    pub fn picture(&self, singer: ClientId) -> Option<Picture> {
+        self.pictures.get(&singer).copied()
     }
 
     /// Returns singer identities and their display names in identity order.

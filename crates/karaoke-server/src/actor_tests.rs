@@ -414,3 +414,47 @@ fn diagnostics_keep_only_the_latest_outcomes_and_exclude_tokens() {
     let token = String::from(client.token.expect("issued token"));
     assert!(!text.contains(&token), "diagnostics exclude issued tokens");
 }
+
+#[test]
+fn preset_picture_is_shared_by_tabs_and_survives_rename_and_reconnect() {
+    let mut session = session();
+    let mut guest = join(&mut session, WireRole::Guest, None, 64);
+    let mut tab = join(&mut session, WireRole::Guest, guest.token, 64);
+    session.command(
+        guest.id,
+        request(1, None, Intent::SelectPicture { picture: 2 }),
+    );
+    let revision = expect_event(&mut guest.rx);
+    assert_eq!(expect_event(&mut tab.rx), revision);
+    assert!(matches!(
+        guest.rx.try_recv().unwrap(),
+        ServerMessage::Accepted { .. }
+    ));
+    session.command(
+        guest.id,
+        request(
+            2,
+            None,
+            Intent::RenameSelf {
+                name: "Singer".to_owned(),
+            },
+        ),
+    );
+    let revision = expect_event(&mut guest.rx);
+    assert_eq!(expect_event(&mut tab.rx), revision);
+    session.disconnect(guest.id);
+    let resumed = join(&mut session, WireRole::Guest, guest.token, 64);
+    assert_eq!(resumed.snapshot.singers[0].picture, Some(2));
+    assert_eq!(resumed.snapshot.singers[0].name, "Singer");
+    let other = join(&mut session, WireRole::Guest, None, 64);
+    assert_eq!(
+        other
+            .snapshot
+            .singers
+            .iter()
+            .find(|s| s.client_id == other.singer)
+            .unwrap()
+            .picture,
+        None
+    );
+}
