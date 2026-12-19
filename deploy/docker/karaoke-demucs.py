@@ -2,39 +2,18 @@
 """Karaoke separator helper. Stdout carries FLAC data when invoked without arguments."""
 
 import hashlib
-import json
 import os
 from pathlib import Path
 import resource
 import subprocess
 import sys
 import tempfile
-from decimal import Decimal
 
 MODEL_FILE = "955717e8-8726e21a.th"
 MODEL_SHA256 = "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
-SOURCE = "/proc/self/fd/0"
 THREADS = 4
 SAMPLE_RATE = 44100
 WAV_LIMIT = 512 * 1024 * 1024
-
-
-def extract(destination):
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
-         "-select_streams", "v:0", "-show_entries", "stream=start_time", "-of", "json",
-         SOURCE],
-        check=True, stdout=subprocess.PIPE,
-    )
-    (video,) = json.loads(probe.stdout)["streams"]
-    offset = format(-Decimal(video["start_time"]), "f")
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-copyts", "-itsoffset", offset,
-         "-protocol_whitelist", "file", "-f", "mov", "-i", SOURCE, "-map", "0:a:0",
-         "-ac", "2", "-af", f"aresample={SAMPLE_RATE}:async=1:first_pts=0",
-         "-c:a", "pcm_s16le", str(destination)],
-        check=True,
-    )
 
 
 def select_device(torch):
@@ -82,6 +61,7 @@ def main():
     import soundfile
     import torch
     from demucs.states import load_model
+    from karaoke_audio import extract
 
     device = select_device(torch)
     torch.set_num_threads(THREADS)

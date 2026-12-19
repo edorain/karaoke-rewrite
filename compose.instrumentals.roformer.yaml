@@ -1,0 +1,29 @@
+services:
+  karaoke:
+    image: &instrumental-image karaoke:instrumentals-roformer
+    build:
+      target: instrumentals-roformer
+    gpus: all
+    environment:
+      KARAOKE_SEPARATOR_BIN: /usr/local/bin/karaoke-roformer
+      KARAOKE_SEPARATOR_CACHE_DIR: /instrumentals
+      KARAOKE_SEPARATOR_CACHE_KEY: melband_becruily_a8da6632_as0491_cu126_o4_f24_v1
+      KARAOKE_SEPARATOR_CACHE_BYTES: "${KARAOKE_SEPARATOR_CACHE_BYTES:-2147483648}"
+    volumes:
+      - type: bind
+        source: "${KARAOKE_SEPARATOR_CACHE_DIR:?Set KARAOKE_SEPARATOR_CACHE_DIR to a writable directory outside the library}"
+        target: /instrumentals
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${KARAOKE_ROFORMER_MODEL_DIR:?Set KARAOKE_ROFORMER_MODEL_DIR to the directory containing the verified model and configuration}"
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+
+  guest-socket:
+    image: *instrumental-image
+
+  guest-publish:
+    image: *instrumental-image

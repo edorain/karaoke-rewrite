@@ -41,6 +41,34 @@ Use the actual guest origin from `.env`. Complete the [offline TV and two-phone 
 
 ## Enable offline instrumental preparation
 
+### Mel-Band Roformer (preferred on CUDA)
+
+Use `compose.instrumentals.roformer.yaml` with the base Compose file for the instrumental model selected in the listening study. It requires an NVIDIA GPU accessible to the container. On the reference RTX 3050 Ti Laptop GPU, separation took approximately 84–88 seconds for songs of 253–268 seconds and PyTorch reserved up to 3,084 MiB. The helper retains the source video timeline, processes float32 stereo audio at 44.1 kHz and stores 24-bit FLAC. It uses the study's CUDA autocast, overlap 4 and batch size 1 settings. The existing ten-minute job deadline still applies.
+
+Create an existing model directory outside the library, and place these two files in it. The container mounts it read-only. The checkpoint is supplied by the operator because its repository does not specify redistribution terms.
+
+| File | SHA-256 |
+|---|---|
+| `mel_band_roformer_instrumental_becruily.ckpt` | `a8da6632a1c25efb1c9be783ce9ea367d226d4b918cd6c3717c8b1d7a396041d` |
+| `config_mel_band_roformer_instrumental_becruily.yaml` | `a222235643d329817a1123d82d8eb38392d919e90ed597e053de49c092d3b442` |
+
+Both verified files from the local listening study are in `target/separation-quality-study/models/`. Alternatively obtain the checkpoint from [Becruily's model repository](https://huggingface.co/becruily/mel-band-roformer-instrumental/tree/1bbef42) and the matching named YAML from the [Audio Separator model-configs release](https://github.com/nomadkaraoke/python-audio-separator/releases/tag/model-configs). Verify both digests before use. Set `KARAOKE_ROFORMER_MODEL_DIR` and `KARAOKE_SEPARATOR_CACHE_DIR` in `.env` to their absolute host paths. Use a writable cache directory for the container UID/GID. Keep the internet available for the image build, then start the stack with this configuration when playback is idle.
+
+```bash
+docker compose -f compose.yaml -f compose.instrumentals.roformer.yaml up -d --build
+```
+
+Use the same Compose arguments for future starts and restarts. Verify CUDA and the local assets in the running container with:
+
+```bash
+docker compose -f compose.yaml -f compose.instrumentals.roformer.yaml exec -T karaoke \
+  /usr/local/bin/karaoke-roformer --check
+```
+
+The helper checks both hashes and loads the model locally during readiness checks. Missing assets, a failed check, or unavailable CUDA leave instrumental preparation unavailable. The helper cannot download models during preparation. Its cache key differs from HTDemucs, so the first scan retires obsolete cached instrumentals and prepares the library with the selected model. For CPU deployments, use the HTDemucs preset below.
+
+### HTDemucs (CUDA or CPU)
+
 Plain `docker compose up -d --build` uses `compose.yaml` and builds `karaoke:local`. That image leaves instrumental preparation disabled. Include `compose.instrumentals.yaml` to build `karaoke:instrumentals` with the Demucs runtime, the pinned HTDemucs checkpoint and the separator helper.
 
 The instrumental build defaults to CUDA 12.6 and requests GPU access. Use Docker Compose with `gpus` support and a Docker Engine configured for the NVIDIA Container Toolkit. Create a writable cache directory outside the song library and set `KARAOKE_SEPARATOR_CACHE_DIR` in `.env` to its absolute host path. The configured container UID and GID need write access there. Run the combined configuration when playback is idle. Compose replaces the karaoke container, which resets the live queue. Keep the host's internet connection on for the build and the phone and TV walkthrough.

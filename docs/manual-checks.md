@@ -115,6 +115,8 @@ Leave the internet and LAN Wi-Fi on. Offline startup, preparation and cache reus
 
 Run `python3 deploy/docker/check-instrumentals.py` to verify that each Compose preset builds the image used by all three services and that the instrumental presets select the expected backend. Keep the same Compose files for each step of the walkthrough, including the CPU override if you use it.
 
+For the preferred CUDA Roformer preset, run `python3 deploy/docker/check-roformer.py` and use `compose.instrumentals.roformer.yaml` in place of `compose.instrumentals.yaml` for every step below. Verify the local model hashes and availability with the helper's `--check` as described in [the Roformer setup](DOCKER.md#mel-band-roformer-preferred-on-cuda).
+
 1. Start the [instrumental Compose build](DOCKER.md#enable-offline-instrumental-preparation). Join on one guest phone and open the host controls on the TV computer. Use local songs, including one with lyrics and clearly audible vocals. If Library says **Instrumental preparation is unavailable on this host**, check that the stack started with both Compose files.
 2. Queue the song from the phone while its instrumental is pending or preparing, if the cache is fresh. Confirm Original plays on the TV while the worker runs. Check for stuttering and audio dropouts while this song or another song is preparing.
 3. When Library shows **Instrumental ready**, open Queue on the phone and select **Instrumental** during playback. Replay the song if preparation took longer than playback. Check that the vocals drop, the video and lyrics keep their place, and the host Queue shows the same selection. Switch back to **Original** and check that the vocals return. This switch test also works with an already prepared song.

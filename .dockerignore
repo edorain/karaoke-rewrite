@@ -7,3 +7,5 @@
 !deploy/docker
 !deploy/docker/karaoke-tv-player
 !deploy/docker/karaoke-demucs.py
+!deploy/docker/karaoke_audio.py
+!deploy/docker/karaoke-roformer.py
