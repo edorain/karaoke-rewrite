@@ -447,3 +447,103 @@ async fn real_mpv_seek_reports_forward_and_backward_positions_while_paused() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_confirms_remembered_tuning_before_playback() {
+    use crate::player_worker::{Controls, Sources, remembered::SourceVersion, run_with_controls};
+    let root = tempfile::tempdir().unwrap();
+    let video = root.path().join("song.mp4");
+    make_audio_video(&video);
+    let version = SourceVersion::from(&fs::metadata(&video).unwrap());
+    let store = FileMediaStore::new(root.path().to_str().unwrap().into());
+    let (desired, watch) = watch::channel(Desired::default());
+    let (actor, mut mailbox) = mpsc::channel(16);
+    let (_requests, tuning) = mpsc::channel(1);
+    let stop = CancellationToken::new();
+    let worker_stop = stop.clone();
+    let mut workers = JoinSet::new();
+    workers.spawn_blocking(move || {
+        run_with_controls(
+            Sources {
+                store: &store,
+                audio: None,
+            },
+            MpvOptions {
+                output: MpvOutput::Headless,
+                ..MpvOptions::default()
+            },
+            Controls {
+                desired: watch,
+                seeks: None,
+                tuning: Some(tuning),
+            },
+            &actor,
+            &worker_stop,
+        )
+    });
+    let token = karaoke_core::PlayToken::new(1);
+    desired.send_replace(Desired {
+        track: Some(Selection {
+            entry: EntryId::new(1),
+            song: SongId::new("song.mp4".into()).unwrap(),
+            token,
+            mode: Mode::Loading,
+        }),
+        volume: None,
+    });
+    confirm_startup_tuning(&mut mailbox, token, version).await;
+    stop.cancel();
+    drop(desired);
+    timeout(Duration::from_secs(3), workers.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+async fn confirm_startup_tuning(
+    mailbox: &mut mpsc::Receiver<Message>,
+    token: karaoke_core::PlayToken,
+    version: crate::player_worker::remembered::SourceVersion,
+) {
+    use crate::player_worker::remembered::Settings;
+    use karaoke_core::{Semitones, Tempo};
+    let expected = Settings {
+        pitch: Semitones::new(3).unwrap(),
+        tempo: Tempo::new(75).unwrap(),
+    };
+    let message = timeout(Duration::from_secs(6), mailbox.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let Message::TuningSource(actual, source, reply) = message else {
+        panic!("expected opened source");
+    };
+    assert_eq!((actual, source), (token, Some(version)));
+    reply.send(expected).unwrap();
+    timeout(Duration::from_secs(6), async {
+        let mut confirmed = false;
+        loop {
+            let message = mailbox.recv().await.unwrap();
+            if let Message::StartupTuningFinished(actual, settings) = message {
+                assert_eq!((actual, settings), (token, expected));
+                confirmed = true;
+            } else if let Message::PlayerObserved(observation) = message {
+                if observation == PlaybackObservation::Loaded(token) {
+                    assert!(confirmed, "tuning must be confirmed before playback");
+                    break;
+                }
+                assert!(
+                    matches!(observation, PlaybackObservation::Position { .. }),
+                    "unexpected observation: {observation:?}"
+                );
+            } else {
+                panic!("unexpected message during startup");
+            }
+        }
+    })
+    .await
+    .unwrap();
+}

@@ -95,6 +95,12 @@ pub(crate) enum Message {
     SeekDuration(PlayToken, Duration),
     SeekFailed(SeekRequest),
     TuningFinished(TuningRequest, bool),
+    TuningSource(
+        PlayToken,
+        Option<crate::player_worker::remembered::SourceVersion>,
+        oneshot::Sender<crate::player_worker::remembered::Settings>,
+    ),
+    StartupTuningFinished(PlayToken, crate::player_worker::remembered::Settings),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     InstrumentalsReconciled(Reconciled),
@@ -595,6 +601,7 @@ impl Session {
             self.publish_tuning();
         }
         if catalog_changed {
+            self.prune_tuning();
             self.reconcile_instrumentals();
         }
         self.schedule_instrumental();

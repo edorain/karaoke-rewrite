@@ -2,6 +2,9 @@
 
 ## Next development slice
 
+- VERIFIED on 2026-12-19. [Remembered per-song pitch and tempo](SPEC.md#phase-3-shared-pitch-and-tempo) restore confirmed settings before each playback load during the running session, including Restart. Four actor regressions cover independent songs, neutral reset, confirmed versus failed and stale changes, rename, deletion, replacement and neutral fallback. The new opt-in headless mpv test confirms settings before playback. The existing Chromium regression passed, and a temporary extension verified retained pitch and tempo after Restart on the host and two guest pages. All seven JavaScript session tests passed. `just check` reported 140 passed and seven skipped.
+- UNVERIFIED. Audible effects and subtitle timing on the attached TV, physical phones, hosted CI and the latest Compose deployment. Source replacement is checked against the opened file's device, inode, length and modification timestamp, consistent with the instrumental cache. An in-place edit that preserves all those metadata values cannot be detected by this check.
+
 - VERIFIED on 2026-12-19. The Omanja deployment candidate passed `just check` with 136 tests passed and six skipped. All six opt-in tests and all seven JavaScript session tests passed separately. The fullscreen mpv Enter-to-skip regression verifies that a ready generation emits one skip request and ignores repeated requests and late EOF. Physical fullscreen keyboard input and a rebuilt Compose deployment remain UNVERIFIED.
 
 - VERIFIED on 2026-12-18. [Shared pitch and tempo](SPEC.md#phase-3-shared-pitch-and-tempo) are available in the host player and guest Queue. Both roles independently adjust ±6 semitones and 75–125% tempo while playing or paused. Requests are generation-bound, serialized and confirmed by the player. New loads start neutral. The user approved these ranges, both roles and future rename migration of remembered song settings.
@@ -59,7 +62,7 @@
 
 ## Subsequent work
 
-- Remember per-song playback settings. Migrate them on successful host rename, discard on deletion, and invalidate on source replacement. Verify real-music pitch and tempo on the deployed TV.
+- Verify real-music pitch and tempo and remembered settings on the deployed TV.
 - Phase 3 playback timing. Add a live audio/video sync control for the current song. Decide which roles can change the shared offset and whether to remember it for future plays.
 - Phase 1 release verification remains open. The offline walkthrough with two physical phones and the attached TV is deferred. Record fullscreen placement, TV audio, the return to the QR screen, and hosted CI evidence when available.
 

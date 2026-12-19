@@ -135,4 +135,7 @@ Run the [packaged engine probe](adr/0005-playback-engine.md#packaged-pitch-and-t
 1. Queue a familiar song with lyrics and a prepared instrumental. At Pitch 0 and Tempo 100%, listen to Original and compare it to the same source before the controls were added. Listen for unchanged quality at neutral settings.
 2. Change pitch from a guest phone and confirm the host displays the same value and that tempo stays unchanged. Change tempo from the host and confirm the same pitch is retained, lyrics follow the video, and the guest sees the new tempo.
 3. Pause, change both controls, and check the TV remains paused at the same position. Resume and switch to Instrumental and back to Original. Check the settings, video and lyrics continue at the expected point.
-4. Reset to Pitch 0 and Tempo 100%. Listen for the original sound and timing. Reload either page and check both controls match the shared player. Restart or skip and check the new load begins neutral.
+4. Reset to Pitch 0 and Tempo 100%. Listen for the original sound and timing. Reload either page and check both controls match the shared player. Restart and check the reset settings are retained.
+5. Change both settings again, restart the song and confirm that the values and audible settings return. Queue a different song and confirm it starts neutral. Replay the first song and confirm both saved settings. Rename the first song while it is unused, then queue it again and confirm the settings follow the rename. Restart the server and check that settings start neutral.
+
+Run the opt-in startup regression with `cargo test --locked -p karaoke-server real_mpv_confirms_remembered_tuning_before_playback -- --ignored` on a host with mpv, FFmpeg and local IPC.

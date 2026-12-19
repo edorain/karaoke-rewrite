@@ -23,6 +23,9 @@ use tracing::{debug, warn};
 
 use crate::actor::{ConnectionId, Message};
 
+pub mod remembered;
+use remembered::{Settings, SourceVersion};
+
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -171,9 +174,14 @@ fn follow(
         mut tuning,
     } = controls;
     let mut previous = Desired::default();
+    let mut startup = Startup {
+        actor: tuning.as_ref().map(|_| actor),
+        settings: None,
+        seeks_enabled: seeks.is_some(),
+    };
     while !shutdown.is_cancelled() {
         let next = desired.borrow_and_update().clone();
-        let result = reconcile(player, &mut sources, &previous, &next);
+        let result = reconcile(player, &mut sources, &previous, &next, &mut startup);
         previous = next;
         if let Err(failure) = result {
             if !report_failure(player, actor, previous.track.as_ref(), &failure) {
@@ -203,7 +211,7 @@ fn follow(
             .as_ref()
             .filter(|track| player.active_token() == Some(track.token))
         {
-            if !poll(player, actor, track, &sources, seeks.is_some()) {
+            if !poll(player, actor, track, &sources, &mut startup) {
                 break;
             }
         } else {
@@ -235,17 +243,68 @@ impl From<io::Error> for Failure {
     }
 }
 
+struct Startup<'a> {
+    actor: Option<&'a mpsc::Sender<Message>>,
+    settings: Option<Settings>,
+    seeks_enabled: bool,
+}
+
+impl Startup<'_> {
+    fn capture(&mut self, media: &File, token: PlayToken) -> io::Result<()> {
+        if let Some(actor) = self.actor {
+            let source = match media.metadata() {
+                Ok(metadata) => Some(SourceVersion::from(&metadata)),
+                Err(error) => {
+                    warn!(play_token = token.get(), %error, "could not identify source for remembered tuning");
+                    None
+                }
+            };
+            let (reply, response) = tokio::sync::oneshot::channel();
+            actor
+                .blocking_send(Message::TuningSource(token, source, reply))
+                .map_err(io::Error::other)?;
+            self.settings = Some(response.blocking_recv().map_err(io::Error::other)?);
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self, player: &mut MpvPlayer, token: PlayToken) -> io::Result<()> {
+        if let Some(settings) = self.settings.take()
+            && let Some(actor) = self.actor
+        {
+            let settings = if let Err(error) = settings.apply(player) {
+                warn!(play_token = token.get(), %error, "remembered tuning failed; restoring neutral settings");
+                player.tune(karaoke_core::PitchTempoChange::Pitch(
+                    karaoke_core::Semitones::NEUTRAL,
+                ))?;
+                player.tune(karaoke_core::PitchTempoChange::Tempo(
+                    karaoke_core::Tempo::NORMAL,
+                ))?;
+                Settings::default()
+            } else {
+                settings
+            };
+            actor
+                .blocking_send(Message::StartupTuningFinished(token, settings))
+                .map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+}
+
 fn reconcile(
     player: &mut MpvPlayer,
     sources: &mut Sources<'_>,
     previous: &Desired,
     next: &Desired,
+    startup: &mut Startup<'_>,
 ) -> Result<(), Failure> {
     let old = previous.track.as_ref();
     let new = next.track.as_ref();
     let old_token = old.map(|track| track.token);
     let new_token = new.map(|track| track.token);
     if old_token != new_token {
+        startup.settings = None;
         player.stop()?;
         if let Some(input) = &mut sources.audio {
             input.source = None;
@@ -269,6 +328,7 @@ fn reconcile(
             if let Some(input) = &mut sources.audio {
                 input.capture_source(&media, &track.song);
             }
+            startup.capture(&media, track.token)?;
             player.load_file(media, track.token)?;
         }
         return Ok(());
@@ -440,19 +500,25 @@ fn poll(
     actor: &mpsc::Sender<Message>,
     track: &Selection,
     sources: &Sources<'_>,
-    seeks_enabled: bool,
+    startup: &mut Startup<'_>,
 ) -> bool {
     let token = track.token;
     let observation = match player.poll_event(POLL_INTERVAL) {
-        Ok(Some(PlayerEvent::Loaded(token))) if track.mode == Mode::LoadingInstrumental => {
-            // mpv starts paused. Settle audio before telling the actor it can resume.
-            let mode = startup_audio(sources.audio.as_ref(), player, track);
-            return actor
-                .blocking_send(Message::StartupAudioLoaded(token, mode))
-                .is_ok();
+        Ok(Some(PlayerEvent::Loaded(token))) => {
+            // mpv starts paused. Settle audio and tuning before allowing playback.
+            let mode = (track.mode == Mode::LoadingInstrumental)
+                .then(|| startup_audio(sources.audio.as_ref(), player, track));
+            if let Err(error) = startup.finish(player, token) {
+                return report_failure(player, actor, Some(track), &Failure::from(error));
+            }
+            if let Some(mode) = mode {
+                return actor
+                    .blocking_send(Message::StartupAudioLoaded(token, mode))
+                    .is_ok();
+            }
+            PlaybackObservation::Loaded(token)
         }
-        Ok(Some(PlayerEvent::Loaded(token))) => PlaybackObservation::Loaded(token),
-        Ok(Some(PlayerEvent::Duration { token, length })) if seeks_enabled => {
+        Ok(Some(PlayerEvent::Duration { token, length })) if startup.seeks_enabled => {
             return actor
                 .blocking_send(Message::SeekDuration(token, length))
                 .is_ok();

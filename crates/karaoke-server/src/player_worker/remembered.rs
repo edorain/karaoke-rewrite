@@ -1,0 +1,46 @@
+//! Source identity and initial pitch and tempo settings.
+
+use std::{fs::Metadata, os::unix::fs::MetadataExt};
+
+use karaoke_core::{PitchTempoChange, Semitones, Tempo};
+use karaoke_player::MpvPlayer;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SourceVersion {
+    device: u64,
+    inode: u64,
+    length: u64,
+    modified: i64,
+    modified_ns: i64,
+}
+
+impl From<&Metadata> for SourceVersion {
+    fn from(metadata: &Metadata) -> Self {
+        // As with the instrumental cache, a host rename preserves this identity.
+        Self {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            length: metadata.len(),
+            modified: metadata.mtime(),
+            modified_ns: metadata.mtime_nsec(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Settings {
+    pub(crate) pitch: Semitones,
+    pub(crate) tempo: Tempo,
+}
+
+impl Settings {
+    pub(super) fn apply(self, player: &mut MpvPlayer) -> std::io::Result<()> {
+        if self.pitch != Semitones::NEUTRAL {
+            player.tune(PitchTempoChange::Pitch(self.pitch))?;
+        }
+        if self.tempo != Tempo::NORMAL {
+            player.tune(PitchTempoChange::Tempo(self.tempo))?;
+        }
+        Ok(())
+    }
+}

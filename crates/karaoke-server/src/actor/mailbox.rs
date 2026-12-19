@@ -73,6 +73,8 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::SeekDuration(token, duration) => session.seek_duration(token, duration),
         Message::SeekFailed(request) => session.seek_failed(request),
         Message::TuningFinished(request, success) => session.tuning_finished(request, success),
+        Message::TuningSource(token, source, reply) => session.source_reply(token, source, reply),
+        Message::StartupTuningFinished(token, settings) => session.started_tuning(token, settings),
         Message::BrowseLibrary { query, reply } => {
             if reply.send(session.library_page(&query)).is_err() {
                 debug!("library requester disconnected");

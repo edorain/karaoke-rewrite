@@ -1,10 +1,15 @@
-use karaoke_core::{PitchTempoChange, PlayToken, Semitones, Tempo};
+use std::collections::BTreeMap;
+
+use karaoke_core::{PitchTempoChange, PlayToken, Playback, Semitones, SongId, Tempo};
 use karaoke_protocol::{ServerMessage, VERSION, WireRejection};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
 use super::{ConnectionId, Session};
-use crate::player_worker::TuningRequest;
+use crate::player_worker::{
+    TuningRequest,
+    remembered::{Settings, SourceVersion},
+};
 
 #[derive(Default)]
 pub(super) struct Tuning {
@@ -12,6 +17,8 @@ pub(super) struct Tuning {
     pitch: Semitones,
     tempo: Tempo,
     pending: Option<TuningRequest>,
+    source: Option<SourceVersion>,
+    remembered: BTreeMap<SongId, (SourceVersion, Settings)>,
 }
 
 impl Session {
@@ -30,6 +37,98 @@ impl Session {
         self.tuning.pitch = Semitones::NEUTRAL;
         self.tuning.tempo = Tempo::NORMAL;
         self.tuning.pending = None;
+        self.tuning.source = None;
+    }
+
+    pub(super) fn source_reply(
+        &mut self,
+        token: PlayToken,
+        source: Option<SourceVersion>,
+        reply: tokio::sync::oneshot::Sender<Settings>,
+    ) {
+        if reply.send(self.source_tuning(token, source)).is_err() {
+            debug!(
+                play_token = token.get(),
+                "tuning source requester disconnected"
+            );
+        }
+    }
+
+    pub(super) fn source_tuning(
+        &mut self,
+        token: PlayToken,
+        source: Option<SourceVersion>,
+    ) -> Settings {
+        let Playback::Loading(current) = self.state.playback() else {
+            return Settings::default();
+        };
+        if current.play_token != token {
+            return Settings::default();
+        }
+        self.tuning.source = source;
+        let song = &current.entry.song;
+        if let Some(&(version, settings)) = self.tuning.remembered.get(song) {
+            if Some(version) == source {
+                return settings;
+            }
+            self.tuning.remembered.remove(song);
+            debug!(
+                song_id = song.as_str(),
+                play_token = token.get(),
+                "discarding tuning for replaced source"
+            );
+        }
+        Settings::default()
+    }
+
+    pub(super) fn started_tuning(&mut self, token: PlayToken, settings: Settings) {
+        if matches!(self.state.playback(), Playback::Loading(current) if current.play_token == token)
+        {
+            self.tuning.pitch = settings.pitch;
+            self.tuning.tempo = settings.tempo;
+            self.remember_tuning();
+            self.publish_tuning();
+        }
+    }
+
+    pub(super) fn migrate_tuning(&mut self, previous: &SongId, next: Option<&SongId>) {
+        if let Some(saved) = self.tuning.remembered.remove(previous)
+            && let Some(next) = next
+        {
+            self.tuning.remembered.insert(next.clone(), saved);
+        }
+    }
+
+    pub(super) fn prune_tuning(&mut self) {
+        self.tuning
+            .remembered
+            .retain(|song, _| self.state.has_song(song));
+        if self
+            .state
+            .current()
+            .is_some_and(|current| !self.state.has_song(&current.entry.song))
+        {
+            self.tuning.source = None;
+        }
+    }
+
+    fn remember_tuning(&mut self) {
+        if let Some(source) = self.tuning.source
+            && let Some(current) = self.state.current()
+            && self.state.has_song(&current.entry.song)
+        {
+            let settings = Settings {
+                pitch: self.tuning.pitch,
+                tempo: self.tuning.tempo,
+            };
+            if settings == Settings::default() {
+                self.tuning.remembered.remove(&current.entry.song);
+            } else {
+                self.tuning
+                    .remembered
+                    .insert(current.entry.song.clone(), (source, settings));
+            }
+        }
     }
 
     pub(super) fn request_tuning(
@@ -87,6 +186,7 @@ impl Session {
                 PitchTempoChange::Pitch(pitch) => self.tuning.pitch = pitch,
                 PitchTempoChange::Tempo(tempo) => self.tuning.tempo = tempo,
             }
+            self.remember_tuning();
         }
         debug!(play_token = request.token.get(), ?request.change, success, "tuning request finished");
         self.publish_tuning();

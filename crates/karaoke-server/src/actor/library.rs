@@ -132,6 +132,7 @@ impl Session {
             .collect();
         let queued_download =
             download.and_then(|entries| song.as_ref().map(|song| (entries, song.id.clone())));
+        let next_id = song.as_ref().map(|song| song.id.clone());
         songs.extend(song);
         let titles = songs
             .iter()
@@ -144,6 +145,9 @@ impl Session {
         };
         match applied {
             Ok(applied) => {
+                if let Some(previous) = previous {
+                    self.migrate_tuning(previous, next_id.as_ref());
+                }
                 self.library.catalog = Catalog::new(songs);
                 self.library.status = LibraryStatus::Ready;
                 self.publish(applied);
