@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en" class="guest-phone">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Karaoke · Guest audio mockup</title>
+    <link rel="stylesheet" href="../crates/karaoke-server/assets/phone-preview.css">
+    <style>
+        .hero {
+            min-height: clamp(140px, 38vw, 225px);
+            background-image: linear-gradient(90deg, #171024ed, #21143275 59%, #21143219),
+                url("../crates/karaoke-server/assets/library-hero.webp");
+        }
+        .bottom-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .preparation { display: block; margin-top: 2px; }
+        .row-text .preparation[data-state="ready"] { color: #a9e5bd; }
+        .row-text .preparation[data-state="preparing"] { color: var(--accent); }
+        .row-text .preparation[data-state="failed"] { color: #ffd0db; }
+        .audio { gap: 6px; }
+        .audio legend { margin-bottom: 6px; }
+        .audio p { font-size: .82rem; }
+        .segments {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 4px;
+            padding: 4px;
+            border-radius: 14px;
+            background: var(--background);
+        }
+        .segments label { position: relative; }
+        .segments input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            min-height: 0;
+            padding: 0;
+            opacity: 0;
+        }
+        .segments span {
+            display: grid;
+            place-items: center;
+            min-height: 44px;
+            height: 100%;
+            padding: 4px;
+            border-radius: 11px;
+            color: var(--muted);
+            font-size: .85rem;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+        .segments input:enabled + span { cursor: pointer; }
+        .segments input:checked + span { background: var(--accent); color: var(--ink); }
+        .segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .segments input:disabled + span { opacity: .55; }
+        .demo { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--raised); }
+        .demo h2 { font-size: .85rem; color: var(--muted); margin-bottom: 8px; }
+        .demo .form-row button { font-size: .825rem; max-width: 100%; }
+    </style>
+</head>
+<body>
+    <svg class="symbols" aria-hidden="true">
+        <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5m-3 0h6"/></symbol>
+        <symbol id="i-library" viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="16" rx="2"/><path d="M4 6v12m6-6 2.5 2.5L17 10"/></symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9m4-3 4 3-4 3z"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+        <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17V6l10-2v11M9 17c0 3-5 4-5 1.5S9 15 9 17Zm10-2c0 3-5 4-5 1.5s5-3.5 5-1.5Z"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="2.6"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-skip" viewBox="0 0 24 24"><path d="m5 6 10 6-10 6zm13 0v12"/></symbol>
+        <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 7m-2-12v5h5"/></symbol>
+    </svg>
+    <template id="row-template">
+        <li class="row">
+            <span class="cover" aria-hidden="true"><svg class="icon"><use href="#i-note"/></svg></span>
+            <div class="row-text">
+                <strong></strong>
+                <small class="singer" hidden></small>
+                <small class="preparation"></small>
+            </div>
+            <button type="button" class="add-song" hidden>Add</button>
+        </li>
+    </template>
+
+    <header class="masthead guest-masthead">
+        <a id="brand" class="brand" href="#library" hidden>
+            <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span>
+            Karaoke
+        </a>
+        <section class="playback" id="playback" aria-label="Session playback">
+            <a class="playback-link" href="#queue">
+                <span class="sr-only">Open Queue</span>
+                <span class="current-track">
+                    <strong id="current-title"></strong>
+                    <span class="playback-meta"><span id="playback-state">Now playing</span><span id="current-singer"></span></span>
+                </span>
+                <span class="up-next" id="header-next">
+                    <span class="up-next-label">Up next</span>
+                    <span class="up-next-window" id="next-title"></span>
+                </span>
+            </a>
+            <button id="pause" class="icon-button" type="button" aria-label="Pause">
+                <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
+            </button>
+            <button id="skip" class="icon-button" type="button" aria-label="Skip song">
+                <svg class="icon" aria-hidden="true"><use href="#i-skip"/></svg>
+            </button>
+        </section>
+    </header>
+
+    <main class="shell">
+        <section id="library" aria-labelledby="library-heading" hidden>
+            <header class="hero"><h1 id="library-heading" tabindex="-1">Song library</h1></header>
+            <label class="searchbox">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <span class="sr-only">Search by song title</span>
+                <input id="search" type="search" placeholder="Search by song title">
+            </label>
+            <ul id="songs" class="rows" aria-label="Song library"></ul>
+            <p id="no-songs" class="status" hidden>No matching songs.</p>
+        </section>
+
+        <section id="queue" aria-labelledby="queue-heading">
+            <h1 id="queue-heading" class="page-heading" tabindex="-1">Queue</h1>
+            <section class="form-card" aria-labelledby="shared-playback">
+                <h2 id="shared-playback">Shared playback</h2>
+                <div class="queue-current">
+                    <strong id="queue-current-title"></strong>
+                    <p id="position" class="position" aria-label="Playback position"></p>
+                </div>
+                <fieldset class="audio" id="audio" aria-describedby="audio-impact audio-status">
+                    <legend>Shared audio</legend>
+                    <div class="segments">
+                        <label><input type="radio" name="audio" value="original" checked><span>Original</span></label>
+                        <label><input type="radio" name="audio" value="instrumental"><span>Instrumental</span></label>
+                    </div>
+                    <p id="audio-impact" class="secondary">Original includes vocals. Your choice changes what everyone hears on the TV.</p>
+                    <p id="audio-status" class="secondary" role="status" hidden></p>
+                </fieldset>
+                <button id="restart" class="restart" type="button"><svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart</button>
+                <label class="volume" for="volume">Volume
+                    <input id="volume" type="range" min="0" max="100" value="75">
+                    <output id="volume-value" for="volume">75%</output>
+                </label>
+            </section>
+            <h2 class="section-heading">Coming up <span class="secondary" id="queue-count"></span></h2>
+            <ol id="queue-entries" class="rows" aria-label="Pending songs"></ol>
+            <p id="queue-empty" class="status" hidden>No songs waiting.</p>
+        </section>
+
+        <section class="demo" aria-labelledby="demo-heading">
+            <h2 id="demo-heading">Mockup controls</h2>
+            <div class="form-row">
+                <button id="finish" type="button">Finish current preparation</button>
+                <button id="other-guest" type="button">Switch audio from another guest</button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="dock">
+        <p id="notice" class="notice" role="status" hidden></p>
+        <nav class="bottom-nav" aria-label="Guest pages">
+            <a href="#library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</a>
+            <a href="#queue"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>Queue</a>
+        </nav>
+    </footer>
+    <script>
+        const songs = [
+            { title: "Fly Me to the Moon", preparation: "ready" },
+            { title: "月亮代表我的心", preparation: "preparing" },
+            { title: "Dreams", preparation: "waiting" },
+            { title: "September", preparation: "waiting" },
+            { title: "Stand by Me", preparation: "failed" }
+        ];
+        const labels = {
+            ready: "Instrumental ready",
+            preparing: "Preparing instrumental",
+            waiting: "Waiting to prepare",
+            failed: "Couldn’t prepare instrumental"
+        };
+        const audioMessages = {
+            ready: "",
+            preparing: "Preparing instrumental. Original audio is available now.",
+            waiting: "Instrumental is waiting to be prepared.",
+            failed: "Instrumental couldn’t be prepared. Original audio is still available."
+        };
+        const byId = id => document.getElementById(id);
+        const [original, instrumental] = document.querySelectorAll('input[name="audio"]');
+        const pending = [{ song: songs[1], singer: "Jun" }];
+        let current = { song: songs[0], singer: "Maya" };
+        let preparing = songs[1];
+        let audioMode = "original";
+        let elapsed = 84;
+        let paused = false;
+        let noticeTimer;
+
+        function notify(message) {
+            clearTimeout(noticeTimer);
+            const notice = byId("notice");
+            notice.textContent = message;
+            notice.hidden = false;
+            noticeTimer = setTimeout(() => { notice.hidden = true; }, 2400);
+        }
+
+        function showPage() {
+            const page = location.hash === "#library" ? "library" : "queue";
+            byId("library").hidden = page !== "library";
+            byId("queue").hidden = page !== "queue";
+            for (const link of document.querySelectorAll(".bottom-nav a")) {
+                if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
+                else link.removeAttribute("aria-current");
+            }
+        }
+
+        function row(song, singer) {
+            const entry = byId("row-template").content.firstElementChild.cloneNode(true);
+            entry.querySelector("strong").textContent = song.title;
+            const requester = entry.querySelector(".singer");
+            requester.textContent = singer ?? "";
+            requester.hidden = !singer;
+            const status = entry.querySelector(".preparation");
+            status.textContent = labels[song.preparation];
+            status.dataset.state = song.preparation;
+            if (!singer) {
+                const add = entry.querySelector("button");
+                add.hidden = false;
+                add.setAttribute("aria-label", "Add " + song.title);
+                add.addEventListener("click", () => enqueue(song));
+            }
+            return entry;
+        }
+
+        function renderLibrary() {
+            const query = byId("search").value.trim().toLowerCase();
+            const matching = songs.filter(song => song.title.toLowerCase().includes(query));
+            byId("songs").replaceChildren(...matching.map(song => row(song)));
+            byId("no-songs").hidden = matching.length > 0;
+        }
+
+        function renderPlayback() {
+            const next = pending[0];
+            const state = current?.song.preparation;
+            const title = current?.song.title ?? "Nothing playing";
+            byId("brand").hidden = Boolean(current);
+            byId("playback").hidden = !current;
+            byId("current-title").textContent = title;
+            byId("current-singer").textContent = current?.singer ?? "";
+            byId("playback-state").textContent = paused ? "Paused" : "Now playing";
+            byId("header-next").hidden = !next;
+            byId("next-title").textContent = next?.song.title ?? "";
+            byId("pause").setAttribute("aria-label", paused ? "Resume" : "Pause");
+            byId("pause").querySelector("use").setAttribute("href", paused ? "#i-play" : "#i-pause");
+            byId("queue-current-title").textContent = title;
+            byId("position").textContent = current
+                ? Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0") + " elapsed"
+                : "";
+
+            byId("audio").disabled = !current;
+            byId("restart").disabled = !current;
+            byId("volume").disabled = !current;
+            original.checked = Boolean(current) && audioMode === "original";
+            instrumental.checked = audioMode === "instrumental";
+            instrumental.disabled = state !== "ready";
+            const message = current ? audioMessages[state] : "Audio choices appear when a song is playing.";
+            byId("audio-status").textContent = message;
+            byId("audio-status").hidden = !message;
+            byId("finish").disabled = !preparing;
+            byId("other-guest").disabled = state !== "ready";
+        }
+
+        function render() {
+            renderLibrary();
+            renderPlayback();
+            byId("queue-entries").replaceChildren(...pending.map(({ song, singer }) => row(song, singer)));
+            byId("queue-count").textContent = pending.length ? String(pending.length) : "";
+            byId("queue-empty").hidden = pending.length > 0;
+        }
+
+        function schedule() {
+            if (preparing) return;
+            const candidates = [current?.song, ...pending.map(entry => entry.song), ...songs];
+            preparing = candidates.find(song => song?.preparation === "waiting");
+            if (preparing) preparing.preparation = "preparing";
+        }
+
+        function resetPlayback() {
+            audioMode = "original";
+            elapsed = 0;
+            paused = false;
+        }
+
+        function enqueue(song) {
+            const entry = { song, singer: "You" };
+            if (current) pending.push(entry);
+            else {
+                current = entry;
+                resetPlayback();
+            }
+            schedule();
+            render();
+            // The Add button was replaced during rendering.
+            [...byId("songs").querySelectorAll("button")]
+                .find(button => button.getAttribute("aria-label") === "Add " + song.title)?.focus();
+            notify(song.title + " added to the queue");
+        }
+
+        function selectAudio(mode, anotherGuest = false) {
+            if (current?.song.preparation !== "ready") return;
+            audioMode = mode;
+            renderPlayback();
+            if (anotherGuest) {
+                const label = mode === "original" ? "Original" : "Instrumental";
+                notify("Another guest switched to " + label);
+            } else {
+                byId("notice").hidden = true;
+            }
+        }
+
+        addEventListener("hashchange", showPage);
+        byId("search").addEventListener("input", renderLibrary);
+        original.addEventListener("change", () => selectAudio("original"));
+        instrumental.addEventListener("change", () => selectAudio("instrumental"));
+        byId("pause").addEventListener("click", () => {
+            paused = !paused;
+            renderPlayback();
+        });
+        byId("restart").addEventListener("click", () => {
+            elapsed = 0;
+            renderPlayback();
+        });
+        byId("skip").addEventListener("click", () => {
+            current = pending.shift();
+            resetPlayback();
+            schedule();
+            render();
+        });
+        byId("volume").addEventListener("input", event => {
+            byId("volume-value").value = event.target.value + "%";
+        });
+        byId("finish").addEventListener("click", () => {
+            preparing.preparation = "ready";
+            preparing = undefined;
+            schedule();
+            render();
+        });
+        byId("other-guest").addEventListener("click", () => {
+            selectAudio(audioMode === "original" ? "instrumental" : "original", true);
+        });
+        showPage();
+        render();
+    </script>
+</body>
+</html>

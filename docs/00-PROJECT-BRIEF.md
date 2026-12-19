@@ -32,16 +32,19 @@ Each phase ends with its release check passing as automated scenario tests.
 ### Phase 2 (MVP 2): find and add songs during the session
 - YouTube search and pasted URLs, background downloads with per-requester outcome, quality and subtitle options, library management (sort, filter, pagination, rename/delete handling companion files), drag-and-drop reorder, clear with confirmation.
 - Guests and the host can request downloads. The host can cancel a download for the session.
+- Add [one-click download and queue, with visible download feedback](SPEC.md#phase-2-download-and-queue-follow-ups). Put the song in the karaoke queue when the request is accepted, show when it is ready to play, and make failures easy to see and act on.
 - Downloader is an external tool behind an interface. Failures never disrupt playback and never leave a broken library entry.
+- Vocal separation for local songs, with an instrumental audio option for shared playback.
 
 ### Phase 3: improve singing and compatibility
-- Seek, pitch (semitones), tempo, volume normalization, audio delay, subtitle controls, remembered per-song timing, more media formats (MKV, AVI, WebM, MOV, MP3, M4A, MP3+CDG, zipped CDG), localization and transliterated sorting.
+- Seek, pitch (semitones), tempo, volume normalization, subtitle controls, remembered per-song timing, more media formats (MKV, AVI, WebM, MOV, MP3, M4A, MP3+CDG, zipped CDG), localization and transliterated sorting.
+- Let users adjust audio/video sync while a song is playing by making the video appear earlier or later relative to the audio.
 
 ### Later workstreams (decide by deployment need)
-Vocal separation, voice input (dictation and voice queueing), browser TV playback, other host platforms (Linux, Windows, macOS, Raspberry Pi), host ops (stats, restart, shutdown).
+Browser TV playback, other host platforms (Linux, Windows, macOS, Raspberry Pi), host ops (stats, restart, shutdown).
 
 ## Non-goals (until the human says otherwise)
-Scoring, saved playlists, favorites, performance recording, accounts and cloud sync, session persistence across host restarts (design so state is serializable, but do not build restore yet).
+Voice input (dictation and voice queueing), scoring, saved playlists, favorites, performance recording, accounts and cloud sync, session persistence across host restarts (design so state is serializable, but do not build restore yet).
 
 ## Success criteria
 - A bug report can be diagnosed from logs alone.
