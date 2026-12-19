@@ -30,6 +30,8 @@ pub enum PlayerEvent {
     Loaded(PlayToken),
     /// The source reached its end.
     Ended(PlayToken),
+    /// The host requested a skip from the focused playback window.
+    SkipRequested(PlayToken),
     /// The source's duration is known.
     Duration {
         /// Generation of the loaded source.

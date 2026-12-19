@@ -34,6 +34,7 @@ const IPC_WRITE_LIMIT: Duration = Duration::from_millis(500);
 const STARTUP_LIMIT: Duration = Duration::from_secs(10);
 const GRACEFUL_STOP: Duration = Duration::from_millis(250);
 const FORCE_STOP: Duration = Duration::from_secs(2);
+const SKIP_MESSAGE: &str = "karaoke-skip";
 
 /// Video and audio outputs to use on the host.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -232,14 +233,18 @@ impl Engine {
             audio_tracks: None,
             queued: VecDeque::new(),
         };
-        if let Err(error) = engine.begin_load().await {
+        if let Err(error) = engine.begin_load(options.output).await {
             engine.stop().await?;
             return Err(error);
         }
         Ok(engine)
     }
 
-    async fn begin_load(&mut self) -> io::Result<()> {
+    async fn begin_load(&mut self, output: MpvOutput) -> io::Result<()> {
+        if output == MpvOutput::Fullscreen {
+            let binding = format!("nonrepeatable script-message {SKIP_MESSAGE}");
+            self.send(json!(["keybind", "ENTER", binding])).await?;
+        }
         self.send(json!(["observe_property", 1_u8, "playback-time"]))
             .await?;
         self.send(json!(["observe_property", 2_u8, "duration"]))
@@ -322,7 +327,6 @@ fn spawn(
         "--osc=no",
         "--input-terminal=no",
         "--input-default-bindings=no",
-        "--input-vo-keyboard=no",
         "--idle=yes",
         "--pause=yes",
         "--input-ipc-client=fd://1",
@@ -338,13 +342,13 @@ fn spawn(
     ]);
     match options.output {
         MpvOutput::Fullscreen => {
-            command.arg("--fullscreen=yes");
+            command.args(["--fullscreen=yes", "--input-vo-keyboard=yes"]);
             if let Some(screen) = &options.fullscreen_screen {
                 command.arg(format!("--fs-screen-name={screen}"));
             }
         }
         MpvOutput::Headless => {
-            command.args(["--vo=null", "--ao=null"]);
+            command.args(["--vo=null", "--ao=null", "--input-vo-keyboard=no"]);
         }
     }
     if let Some(volume) = volume {

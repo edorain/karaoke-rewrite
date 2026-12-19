@@ -118,3 +118,32 @@ fn a_duplicate_ready_observation_is_ignored() {
         "duplicate ready is ignored"
     );
 }
+
+#[test]
+fn enter_requests_one_skip_for_the_ready_generation() {
+    let token = PlayToken::new(21);
+    let mut events = IpcEvents::new(token);
+    let skip = br#"{"event":"client-message","args":["karaoke-skip"]}"#;
+    let start = br#"{"event":"start-file","playlist_entry_id":5}"#;
+    let loaded = br#"{"event":"file-loaded"}"#;
+    let eof = br#"{"event":"end-file","reason":"eof","playlist_entry_id":5}"#;
+
+    assert_eq!(events.decode(skip).expect("valid message"), None);
+    assert_eq!(events.decode(start).expect("valid start"), None);
+    assert_eq!(
+        events.decode(loaded).expect("valid load"),
+        Some(PlayerEvent::Loaded(token))
+    );
+    assert_eq!(
+        events
+            .decode(br#"{"event":"client-message","args":["another-action"]}"#)
+            .expect("valid message"),
+        None
+    );
+    assert_eq!(
+        events.decode(skip).expect("valid shortcut"),
+        Some(PlayerEvent::SkipRequested(token))
+    );
+    assert_eq!(events.decode(skip).expect("duplicate shortcut"), None);
+    assert_eq!(events.decode(eof).expect("late EOF"), None);
+}

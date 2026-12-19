@@ -20,6 +20,7 @@ Open `http://127.0.0.1:8787/` in a browser. Once the status reads Live, enter a 
 
 - Verify that the video opens fullscreen on the expected display and audio goes to the TV.
 - Add a second song and check Up next and the pending queue. Try Pause, Resume, Restart, Skip and Volume. Check the page in a second tab while playback changes, and reload it to check that the singer name is retained.
+- With the fullscreen video focused, press Enter. Check that the next song starts once and the phones agree on the new order. Press Enter on the last song and check that the TV returns to the QR screen.
 - While a song is loading, end its mpv process using the desktop process viewer. Check that the server logs the affected generation and advances exactly once.
 - Let the last song finish. Check that the session becomes idle. Stop the server and check that its mpv process exits.
 

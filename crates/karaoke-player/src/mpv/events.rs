@@ -5,6 +5,8 @@ use serde_json::Value;
 
 use crate::PlayerEvent;
 
+use super::SKIP_MESSAGE;
+
 #[derive(Debug)]
 pub(super) struct IpcEvents {
     token: PlayToken,
@@ -41,6 +43,10 @@ impl IpcEvents {
             Some("file-loaded") if self.entry_id.is_some() && !self.ready => {
                 self.ready = true;
                 Some(PlayerEvent::Loaded(self.token))
+            }
+            Some("client-message") if self.ready && is_skip(&value) => {
+                self.terminal = true;
+                Some(PlayerEvent::SkipRequested(self.token))
             }
             Some("end-file") if self.entry_id.is_some() && self.entry_id == entry_id(&value) => {
                 self.terminal = true;
@@ -101,4 +107,11 @@ impl IpcEvents {
 
 fn entry_id(value: &Value) -> Option<u64> {
     value.get("playlist_entry_id").and_then(Value::as_u64)
+}
+
+fn is_skip(value: &Value) -> bool {
+    let Some(args) = value.get("args").and_then(Value::as_array) else {
+        return false;
+    };
+    matches!(args.as_slice(), [message] if message.as_str() == Some(SKIP_MESSAGE))
 }

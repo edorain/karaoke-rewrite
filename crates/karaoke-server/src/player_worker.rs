@@ -465,6 +465,14 @@ fn poll(
             stop_after_terminal(player);
             PlaybackObservation::Ended(token)
         }
+        Ok(Some(PlayerEvent::SkipRequested(token))) => {
+            debug!(
+                play_token = token.get(),
+                "host skipped from the playback window"
+            );
+            stop_after_terminal(player);
+            PlaybackObservation::Ended(token)
+        }
         Ok(Some(PlayerEvent::Error { token, kind })) => {
             stop_after_terminal(player);
             PlaybackObservation::Error {
