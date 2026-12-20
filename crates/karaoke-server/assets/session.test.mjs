@@ -98,11 +98,12 @@ class Socket extends EventTarget {
     close() { this.dispatchEvent(new Event("close")); }
 }
 
-function testClient(token) {
+function testClient(token, options = {}) {
     const sockets = [];
     const scheduled = [];
     const states = [];
     const notices = [];
+    const statuses = [];
     const values = new Map([[TOKEN_KEY, token]]);
     const storage = {
         getItem: key => values.get(key) ?? null,
@@ -119,9 +120,11 @@ function testClient(token) {
         storage,
         onState: (model, identity) => states.push({ model, identity }),
         onNotice: notice => notices.push(notice),
+        onStatus: status => statuses.push(status),
+        ...options,
     });
     client.start();
-    return { client, sockets, scheduled, states, values, notices };
+    return { client, sockets, scheduled, states, values, notices, statuses };
 }
 
 const welcome = (role = "guest", token = null) => ({
@@ -186,4 +189,46 @@ test("invalid tokens are cleared and uncertain commands are not replayed", () =>
     sockets[2].receive(welcome());
     sockets[2].receive(snapshot(2));
     assert.equal(sockets[2].sent.length, 1);
+});
+
+test("invitation is required to start a guest session and removed after admission", () => {
+    const missing = testClient(null, { requiresInvitation: true });
+    assert.equal(missing.sockets.length, 0);
+    assert.equal(missing.statuses.at(-1), "Join required");
+    let admitted = 0;
+    const { client, sockets, scheduled, statuses } = testClient(null, {
+        requiresInvitation: true, invitation: "invitation", onAdmitted: () => admitted++,
+    });
+    sockets[0].open();
+    assert.equal(sockets[0].sent[0].invitation, "invitation");
+    sockets[0].receive(welcome("guest", "fresh"));
+    sockets[0].receive(snapshot(1));
+    assert.equal(admitted, 1);
+    assert.deepEqual(client.authorizationHeaders(), { Authorization: "Bearer fresh" });
+    sockets[0].close();
+    scheduled.shift()();
+    sockets[1].open();
+    assert.equal(sockets[1].sent[0].token, "fresh");
+    assert.equal(sockets[1].sent[0].invitation, undefined);
+    sockets[1].receive({ type: "error", protocol_version: 1, code: "invalid_session" });
+    scheduled.shift()();
+    assert.equal(sockets.length, 2);
+    assert.equal(statuses.at(-1), "Join required");
+});
+
+test("a current invitation recovers an expired saved identity and a rejected invitation stops joining", () => {
+    const { sockets, scheduled, statuses } = testClient("expired", {
+        requiresInvitation: true, invitation: "current",
+    });
+    sockets[0].open();
+    assert.equal(sockets[0].sent[0].token, "expired");
+    sockets[0].receive({ type: "error", protocol_version: 1, code: "invalid_session" });
+    scheduled.shift()();
+    sockets[1].open();
+    assert.equal(sockets[1].sent[0].token, null);
+    assert.equal(sockets[1].sent[0].invitation, "current");
+    sockets[1].receive({ type: "error", protocol_version: 1, code: "invalid_session" });
+    scheduled.shift()();
+    assert.equal(sockets.length, 2);
+    assert.equal(statuses.at(-1), "Join required");
 });

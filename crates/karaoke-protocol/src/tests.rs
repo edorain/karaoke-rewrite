@@ -38,8 +38,10 @@ fn client_message_snapshots() {
     let hello = ClientMessage::Hello {
         protocol_version: VERSION,
         token: None,
+        invitation: Some(SessionToken::new([0xAB; 16])),
         last_revision: Some(4),
     };
+    assert!(!format!("{hello:?}").contains("abababababababababababababababab"));
     let command = ClientMessage::Command {
         protocol_version: VERSION,
         command_id: 2,
@@ -53,7 +55,7 @@ fn client_message_snapshots() {
         protocol_version: VERSION,
     };
     let encode = |frame: &ClientMessage| encode_client(frame).expect("serialize client message");
-    assert_snapshot!(encode(&hello), @r#"{"type":"hello","protocol_version":1,"token":null,"last_revision":4}"#);
+    assert_snapshot!(encode(&hello), @r#"{"type":"hello","protocol_version":1,"token":null,"invitation":"abababababababababababababababab","last_revision":4}"#);
     assert_snapshot!(encode(&command), @r#"{"type":"command","protocol_version":1,"command_id":2,"expected_revision":4,"command":{"type":"reorder","entry":7,"after":null}}"#);
     assert_snapshot!(encode(&ping), @r#"{"type":"ping","protocol_version":1}"#);
     for frame in [hello, command, ping] {
@@ -129,6 +131,7 @@ fn strict_decoder_rejects_wrong_version_and_unknown_fields_at_any_level() {
         r#"{"type":"hello"}"#,
         r#"{"type":"hello","protocol_version":1,"role":"host"}"#,
         r#"{"type":"hello","protocol_version":1,"token":"not-a-128-bit-token"}"#,
+        r#"{"type":"hello","protocol_version":1,"invitation":"not-a-128-bit-token"}"#,
         r#"{"type":"command","protocol_version":1,"command_id":2,"command":{"type":"skip","role":"host"}}"#,
         r#"{"type":"command","protocol_version":1,"command_id":2,"command":{"type":"reorder","entry":2,"index":1}}"#,
         r#"{"type":"command","protocol_version":1,"command_id":2,"command":{"type":"player_event"}}"#,

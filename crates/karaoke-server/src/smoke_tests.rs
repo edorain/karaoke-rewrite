@@ -67,6 +67,7 @@ async fn start() -> Fixture {
             authority: bind.to_string(),
         },
         role: WireRole::Guest,
+        invitation: web::TEST_INVITATION,
         actor: tx,
         shutdown: shutdown.clone(),
         connections: connections.clone(),
@@ -120,6 +121,7 @@ async fn real_websocket_welcomes_snapshots_and_pongs() {
         &ClientMessage::Hello {
             protocol_version: VERSION,
             token: None,
+            invitation: Some(web::TEST_INVITATION),
             last_revision: None,
         },
     )

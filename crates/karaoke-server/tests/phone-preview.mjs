@@ -7,6 +7,7 @@ import { checkSavedVideoTiming, checkVideoTiming } from "./video-timing.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -642,12 +643,42 @@ exec mpv "$@"
     assert.match(guestPage, /class="bottom-nav"/, "the QR destination serves the redesigned guest page");
     assert.equal(guestPage, await preview.text(), "the root and preview URL serve the same guest layout");
 
-    const open = browser(start("chromium", [
+    const openPage = browser(start("chromium", [
         "--headless", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking",
         "--remote-debugging-pipe", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         "--user-data-dir=" + join(workspace, "chromium"), "about:blank",
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }).child);
 
+    async function invitationUrl(url) {
+        const target = new URL(url);
+        const tv = await fetch(hostBind + "/tv");
+        assert.equal(tv.status, 200);
+        const link = (await tv.text()).match(/id="join-link" href="([^"]+)"/)?.[1];
+        assert(link, "the local TV provides the current private link");
+        target.hash = new URL(link).hash;
+        return target.href;
+    }
+    async function open(url) {
+        if (new URL(url).origin !== guestBind) return openPage(url);
+        const client = await openPage(await invitationUrl(url));
+        await client.wait("document.querySelector('#connection')?.textContent === 'Live'");
+        assert.equal(await client.js("location.hash"), "", "admission removes the invitation");
+        const hash = new URL(url).hash;
+        if (hash) await client.js(`location.hash = ${JSON.stringify(hash)}`);
+        return client;
+    }
+    const initialInvitation = await invitationUrl(guestBind);
+    const uninvited = await openPage(guestBind);
+    await uninvited.wait("document.querySelector('#join-prompt')?.open");
+    assert.equal((await fetch(guestBind + "/library")).status, 401);
+    assert.equal((await fetch(guestBind + "/tv")).status, 404);
+    const forgedHostStatus = await new Promise((resolve, reject) => {
+        httpGet(hostBind + "/tv", { headers: { Host: "wrong.invalid" } }, response => {
+            response.resume();
+            resolve(response.statusCode);
+        }).on("error", reject);
+    });
+    assert.equal(forgedHostStatus, 403);
     const [alex, maya, host] = await Promise.all([open(guestBind), open(guestBind + "/preview"), open(hostBind)]);
     for (const client of [alex, maya, host]) await client.wait("document.querySelector('#connection')?.textContent === 'Live'");
     assert(await host.js("document.documentElement.classList.contains('host-workspace')"), "the host root opens the redesigned controls");
@@ -781,6 +812,12 @@ exec mpv "$@"
         server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
         await until(async () => (await fetch(guestBind + "/health").catch(() => null))?.ok, "restarted server becomes ready");
         await maya.call("Page.reload");
+        await maya.wait("document.querySelector('#join-prompt')?.open");
+        const newInvitation = await invitationUrl(guestBind);
+        assert(newInvitation !== initialInvitation, "restart rotates the invitation");
+        const obsolete = await openPage(initialInvitation);
+        await obsolete.wait("document.querySelector('#join-prompt')?.open");
+        await maya.call("Page.navigate", { url: newInvitation });
         await maya.wait("document.querySelector('#connection')?.textContent === 'Live'");
         await add(maya, savedSong);
         await page(maya, "queue");

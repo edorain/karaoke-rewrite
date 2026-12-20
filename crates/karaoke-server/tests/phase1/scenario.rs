@@ -2,6 +2,7 @@ use karaoke_protocol::{EntryView, Intent, PlaybackView, WireEvent, WireRejection
 
 use self::fixture::{Fixture, Peer, add, expect_event};
 
+mod admission;
 mod fixture;
 mod host_preview;
 mod queue_race;

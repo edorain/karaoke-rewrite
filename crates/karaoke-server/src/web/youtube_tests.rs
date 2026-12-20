@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt, sync::Arc};
+use std::{collections::BTreeSet, fs, os::unix::fs::PermissionsExt, sync::Arc};
 
 use axum::{
     body::to_bytes,
@@ -8,7 +8,10 @@ use axum::{
 };
 use karaoke_jobs::YtDlp;
 use karaoke_protocol::YouTubeQuery;
-use tokio::sync::{Semaphore, mpsc};
+use tokio::{
+    sync::{Semaphore, mpsc, oneshot},
+    task::JoinSet,
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{actor::Message, config::Endpoint};
@@ -22,10 +25,11 @@ struct Fixture {
     _dir: tempfile::TempDir,
     state: SearchListener,
     headers: HeaderMap,
-    mailbox: mpsc::Receiver<Message>,
+    workers: JoinSet<()>,
+    actor_shutdown: CancellationToken,
 }
 
-async fn fixture() -> Fixture {
+async fn provider() -> (tempfile::TempDir, YtDlp) {
     let fixture = tempfile::tempdir().expect("temporary fixture");
     let binary = fixture.path().join("fake-yt-dlp");
     fs::write(
@@ -51,7 +55,17 @@ printf 'abcdefghij0\tÉtoile "live"\nbad-id\tDiscard this\nabcdefghij1\tSecond r
     )
     .await
     .expect("pinned tool");
-    let (actor, mailbox) = mpsc::channel(1);
+    (fixture, downloader)
+}
+
+async fn fixture() -> Fixture {
+    let (fixture, downloader) = provider().await;
+    let (actor, mailbox) = mpsc::channel(8);
+    let shutdown = CancellationToken::new();
+    let stop = shutdown.clone();
+    let mut workers = JoinSet::new();
+    workers.spawn(async move { crate::actor::run(mailbox, stop, BTreeSet::new()).await });
+    let authorization = super::tests::admitted_header(&actor).await;
     let listener = Listener {
         endpoint: Endpoint {
             bind: "127.0.0.1:8787".parse().expect("valid address"),
@@ -59,6 +73,7 @@ printf 'abcdefghij0\tÉtoile "live"\nbad-id\tDiscard this\nabcdefghij1\tSecond r
             origin: "http://127.0.0.1:8787".to_owned(),
         },
         role: karaoke_protocol::WireRole::Guest,
+        invitation: crate::web::TEST_INVITATION,
         actor,
         shutdown: CancellationToken::new(),
         connections: TaskTracker::new(),
@@ -75,15 +90,33 @@ printf 'abcdefghij0\tÉtoile "live"\nbad-id\tDiscard this\nabcdefghij1\tSecond r
         header::ORIGIN,
         HeaderValue::from_static("http://127.0.0.1:8787"),
     );
+    headers.insert(header::AUTHORIZATION, authorization);
     Fixture {
         _dir: fixture,
         state,
         headers,
-        mailbox,
+        workers,
+        actor_shutdown: shutdown,
     }
 }
 
 impl Fixture {
+    async fn diagnostics(&self) -> karaoke_protocol::Diagnostics {
+        let (reply, response) = oneshot::channel();
+        self.state
+            .listener
+            .actor
+            .send(Message::Inspect(reply))
+            .await
+            .unwrap();
+        response.await.unwrap()
+    }
+
+    async fn stop(self) {
+        self.actor_shutdown.cancel();
+        self.workers.join_all().await;
+    }
+
     async fn request(&self, q: &str) -> Response {
         search(
             State(self.state.clone()),
@@ -96,8 +129,9 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn youtube_search_returns_canonical_videos_without_sending_actor_messages() {
-    let mut fixture = fixture().await;
+async fn youtube_search_returns_canonical_videos_without_changing_actor_state() {
+    let fixture = fixture().await;
+    let before = fixture.diagnostics().await;
     let response = fixture.request("  Étoile karaoke  ").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
@@ -108,10 +142,12 @@ async fn youtube_search_returns_canonical_videos_without_sending_actor_messages(
         std::str::from_utf8(&body).expect("UTF-8 search results"),
         r#"[{"title":"Étoile \"live\"","url":"https://www.youtube.com/watch?v=abcdefghij0"},{"title":"Second result","url":"https://www.youtube.com/watch?v=abcdefghij1"}]"#
     );
-    assert!(
-        fixture.mailbox.try_recv().is_err(),
-        "search sends no actor messages"
+    assert_eq!(
+        fixture.diagnostics().await,
+        before,
+        "search leaves state unchanged"
     );
+    fixture.stop().await;
 }
 
 #[tokio::test]
@@ -142,9 +178,15 @@ async fn youtube_search_rejects_invalid_busy_or_unauthorized_requests() {
         fixture.request("Étoile karaoke").await.status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
+    fixture.headers.remove(header::AUTHORIZATION);
+    assert_eq!(
+        fixture.request("Étoile karaoke").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
     fixture.headers.remove(header::ORIGIN);
     assert_eq!(
         fixture.request("Étoile karaoke").await.status(),
         StatusCode::FORBIDDEN
     );
+    fixture.stop().await;
 }

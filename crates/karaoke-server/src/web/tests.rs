@@ -52,6 +52,7 @@ fn host_checks_loopback_host_and_origin_without_trusting_forwarded_headers() {
             origin: "http://127.0.0.1:8788".to_owned(),
         },
         role: WireRole::Host,
+        invitation: crate::web::TEST_INVITATION,
         actor,
         shutdown: CancellationToken::new(),
         connections: TaskTracker::new(),
@@ -147,6 +148,7 @@ async fn library_handler_returns_search_results_from_the_actor() {
         .expect("post catalog");
     let mut headers = HeaderMap::new();
     headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:8787"));
+    headers.insert(header::AUTHORIZATION, admitted_header(&actor).await);
     let peer = ConnectInfo("127.0.0.1:44000".parse().expect("valid peer"));
     let query = Query(LibraryQuery {
         q: Some("e\u{301}TO".to_owned()),
@@ -181,9 +183,56 @@ fn guest_listener(
             origin: "http://127.0.0.1:8787".to_owned(),
         },
         role: WireRole::Guest,
+        invitation: crate::web::TEST_INVITATION,
         actor,
         shutdown,
         connections: TaskTracker::new(),
         debug_state: false,
     }
+}
+
+#[tokio::test]
+async fn guest_catalog_requires_an_admitted_participant() {
+    use axum::{
+        extract::{ConnectInfo, Query, State},
+        http::StatusCode,
+    };
+    use karaoke_protocol::LibraryQuery;
+
+    let (actor, mut mailbox) = mpsc::channel(1);
+    let listener = guest_listener(actor, CancellationToken::new());
+    let mut headers = HeaderMap::new();
+    headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:8787"));
+    let peer = ConnectInfo("127.0.0.1:44000".parse().unwrap());
+    let response = tokio::select! {
+        response = super::browse_library(State(listener), peer, headers, Query(LibraryQuery::default())) => response,
+        message = mailbox.recv() => panic!("unauthenticated request reached the actor: {}", message.is_some()),
+    };
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+pub(super) async fn admitted_header(actor: &mpsc::Sender<crate::actor::Message>) -> HeaderValue {
+    use crate::actor::Message;
+    use karaoke_protocol::ServerMessage;
+    use tokio::sync::oneshot;
+    let (outbound, mut incoming) = mpsc::channel(64);
+    let (response, joined) = oneshot::channel();
+    actor
+        .send(Message::Join {
+            role: WireRole::Guest,
+            token: None,
+            outbound,
+            cancelled: CancellationToken::new(),
+            response,
+        })
+        .await
+        .unwrap();
+    joined.await.unwrap().unwrap();
+    let ServerMessage::Welcome {
+        token: Some(token), ..
+    } = incoming.recv().await.unwrap()
+    else {
+        panic!("actor must issue a participant token");
+    };
+    format!("Bearer {}", String::from(token)).parse().unwrap()
 }

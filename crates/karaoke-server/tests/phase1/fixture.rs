@@ -103,6 +103,7 @@ impl Fixture {
                 authority: bind.to_string(),
             },
             role,
+            invitation: web::TEST_INVITATION,
             actor: self.actor.clone(),
             shutdown: stop.clone(),
             connections: self.connections.clone(),
@@ -209,6 +210,7 @@ impl Peer {
             &ClientMessage::Hello {
                 protocol_version: VERSION,
                 token: saved,
+                invitation: saved.is_none().then_some(web::TEST_INVITATION),
                 last_revision,
             },
         )
