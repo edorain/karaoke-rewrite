@@ -1,5 +1,12 @@
 # Status
 
+## UI motion effects (2026-12-20)
+
+- [x] [UI07](SPEC.md#phase-2-guest-phone-preview) adds brief page and playback-settings reveals, pressed-button scale feedback, and feedback banner and notice entrance effects. Both queue views animate newly confirmed rows and changed positions by stable entry ID. Large moves fade in instead of sweeping across the page. Starting a drag cancels queue movement. All new motion respects reduced-motion preferences, including live preference changes.
+- VERIFIED. The [Chromium motion regression](../crates/karaoke-server/tests/ui-motion.mjs) failed on the original server and passed after implementation. It covers visible page and settings animation, control transitions, confirmed insertion and reorder across guest and host, cancellation and reduced-motion behavior. The final complete Chromium workflow passed, including playback controls, queue keyboard focus and drag, library edits, reconnects, and downloads. An earlier run encountered an existing test harness page-load race when a newly opened tab's download banner was queried before its DOM existed. The existing assertion is preserved and the harness correction awaits human review.
+- VERIFIED. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Perceived animation smoothness on physical phones, browser engines beyond Chromium, and deployment to the running Compose stack. See the [manual walkthrough](manual-checks.md#playback-settings-and-queue-keyboard-navigation).
+
 ## UI polish implementation (2026-12-20)
 
 - [x] Implemented [UI06, HOSTUI05 and HOSTUI06](SPEC.md#phase-2-guest-phone-preview) following the review below. Guest Queue puts the full current title and Restart side by side, retains audio selection and Volume, and collapses detailed tuning into Playback settings. The host moves detailed tuning, subtitle and lyric controls and normalization into a separate expandable section outside the sticky transport. Host Pause and Resume retain the accent background and readable text. Queue redraws restore keyboard focus by stable entry ID and action, with adjacent-action or heading fallback.

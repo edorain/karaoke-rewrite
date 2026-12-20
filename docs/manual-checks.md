@@ -136,6 +136,7 @@ Play a local MP4 from the host's Queue. Drag Seek forward while it plays, then p
 1. With a song playing and two pending requests, open guest Queue on a small phone. Confirm the current song, Restart and Volume are available and the pending list starts close below them. Open Playback settings, try pitch, tempo and timing, then close it. Repeat with lyrics and instrumental audio available.
 2. Open host controls on a short desktop window. Confirm Pause and Resume are readable at rest and on hover. Open Playback settings and Advanced normalization settings. Scroll to the Library and Queue, including while a download result is visible, and confirm the sticky transport stays accessible.
 3. Use the keyboard to focus a pending row's Down or Up button and press Enter. Confirm focus remains on that entry's available move button. Edit the queue from another tab and confirm focus follows the entry or moves to an available adjacent control when it is removed.
+4. Switch guest pages, press playback buttons, open settings and add or reorder pending songs. Check that the short motion effects remain smooth and the queue order stays synchronized in both views. Enable reduced motion in the device or browser settings and repeat. Confirm the same controls remain available and no new motion plays.
 
 ## Phase 3 shared pitch and tempo on the attached TV
 

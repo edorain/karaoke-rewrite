@@ -128,6 +128,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **UI04** The guest sticky header and dock have backgrounds that reach both viewport edges. The header stays solid behind playback controls and fades at the lower edge. The playback row uses space below it for separation. The row and bottom navigation retain their inset layout.
 - **UI05** Guest buttons and links use a pressed state in place of the browser tap highlight. Keyboard focus remains visible.
 - **UI06** Guest Queue keeps the current song, Restart, audio selection and Volume visible. Pitch, Tempo, Subtitles, Find lyrics and lyric and video timing are in a Playback settings disclosure, closed on page load. The first pending entry is visible without scrolling on a 320 × 568 CSS pixel viewport with short song titles and no download banner or additional audio choices. Opening the disclosure exposes the same shared controls.
+- **UI07** Both phone interfaces use short animation effects for control presses, opening settings and displaying feedback. Guest page changes fade into view. Newly confirmed pending rows fade in, and changed queue positions animate using stable entry IDs after rendering the server-confirmed order. Starting a queue drag stops in-progress row movement. Reduced-motion preferences disable these effects, including cancellation of ongoing queue movement when the preference changes.
 
 ## Phase 2 library browsing
 

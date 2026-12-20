@@ -59,6 +59,7 @@ const joinQrStatus = pick("join-qr-status");
 const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
 const queueRows = pick("queue-entries") ?? pick("queue");
+const queueMotion = matchMedia("(prefers-reduced-motion: no-preference)");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
 const clearQueue = pick("clear-queue");
@@ -611,6 +612,43 @@ function cancelQueueDrag() {
     clearQueueDropIndicator();
 }
 
+function stopQueueMotion() {
+    for (const item of queueRows.children) {
+        for (const animation of item.getAnimations()) animation.cancel();
+    }
+}
+
+queueMotion.addEventListener("change", () => {
+    if (!queueMotion.matches) stopQueueMotion();
+});
+
+function queuePositions() {
+    if (!live || !queueMotion.matches || !queueRows.getClientRects().length) return null;
+    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
+    return new Map([...queueRows.children].map(item => [
+        item.dataset.entryId, item.getBoundingClientRect().top - origin,
+    ]));
+}
+
+function animateQueue(entries, previousPositions) {
+    if (!previousPositions) return;
+    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
+    // Measure before starting any movement so subsequent rows use the confirmed layout.
+    const movements = entries.map(item => {
+        const previous = previousPositions.get(item.dataset.entryId);
+        return { item, distance: previous === undefined ? null : previous - (item.getBoundingClientRect().top - origin) };
+    });
+    for (const { item, distance } of movements) {
+        if (distance === null || Math.abs(distance) > 320) {
+            item.animate([{ opacity: .5, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
+                { duration: 180, easing: "ease-out" });
+        } else if (Math.abs(distance) > 1) {
+            item.animate([{ transform: `translateY(${distance}px)` }, { transform: "translateY(0)" }],
+                { duration: 220, easing: "cubic-bezier(.2,.75,.3,1)" });
+        }
+    }
+}
+
 function enableQueueDrag(item, entry) {
     const handle = document.createElement("span");
     handle.className = "queue-drag-handle";
@@ -625,6 +663,7 @@ function enableQueueDrag(item, entry) {
             event.preventDefault();
             return;
         }
+        stopQueueMotion();
         cancelQueueDrag();
         queueDrag = { row: item, entryId: entry.entry_id };
         item.classList.add("dragging");
@@ -662,6 +701,7 @@ function enableQueueDrag(item, entry) {
 }
 
 function renderQueue() {
+    const previousPositions = queuePositions();
     const focused = document.activeElement;
     const focusedRow = focused?.closest("li[data-entry-id]");
     const restoreFocus = focusedRow && queueRows.contains(focusedRow);
@@ -692,6 +732,7 @@ function renderQueue() {
         return item;
     });
     queueRows.replaceChildren(...entries);
+    animateQueue(entries, previousPositions);
     if (restoreFocus) {
         const sameRow = entries.find(item => item.dataset.entryId === focusedRow.dataset.entryId);
         const row = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
