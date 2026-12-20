@@ -39,3 +39,41 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(0x4c59_5249),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn lyric_timing_requires_an_active_generation_for_both_roles(
+        host in any::<bool>(),
+        fresh in any::<bool>(),
+        phase in 0_u8..3,
+        steps in -40_i16..=40,
+    ) {
+        let loading = enqueue(&idle(), 1);
+        let generation = token(&loading);
+        let state = match phase {
+            0 => loading,
+            1 => loaded(&loading),
+            _ => command(&loaded(&loading), Command::Pause, Role::Guest),
+        };
+        let role = if host { Role::Host } else { Role::Guest };
+        let target = if fresh { generation } else { PlayToken::new(0) };
+        let offset = crate::LyricOffset::new(steps.saturating_mul(50)).unwrap();
+        let selection = Command::Tune(target, PitchTempoChange::LyricOffset(SubtitleChoice::new(1), offset));
+        match apply(&state, selection, &context(role, 2)) {
+            Ok(applied) => {
+                prop_assert!(fresh && phase != 0);
+                prop_assert_eq!(&applied.state, &state);
+                prop_assert!(applied.events.is_empty());
+            }
+            Err(reason) => {
+                prop_assert!(!fresh || phase == 0);
+                prop_assert_eq!(reason, if fresh { Rejection::InvalidPlaybackState } else { Rejection::StalePlayback });
+            }
+        }
+    }
+}

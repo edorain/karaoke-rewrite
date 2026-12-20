@@ -46,3 +46,37 @@ fn subtitle_intents_and_snapshots_are_generation_bound() {
     insta::assert_snapshot!(json, @r#"{"type":"subtitles","protocol_version":1,"play_token":7,"tracks":[{"id":2,"label":"歌詞"}],"selected":0,"changing":false}"#);
     assert_eq!(decode_server(&json).unwrap(), frame);
 }
+
+#[test]
+fn lyric_timing_intents_are_bounded_and_generation_bound() {
+    use karaoke_core::{LyricOffset, PitchTempoChange, PlayToken};
+    let valid = Intent::SetLyricOffset {
+        play_token: 7,
+        track_id: 2,
+        offset_ms: -150,
+    };
+    assert_eq!(
+        Command::try_from(valid).unwrap(),
+        Command::Tune(
+            PlayToken::new(7),
+            PitchTempoChange::LyricOffset(SubtitleChoice::new(2), LyricOffset::new(-150).unwrap())
+        )
+    );
+    for offset_ms in [-2050, 1, 2050] {
+        assert!(
+            Command::try_from(Intent::SetLyricOffset {
+                play_token: 7,
+                track_id: 2,
+                offset_ms
+            })
+            .is_err()
+        );
+    }
+    let frame = ServerMessage::LyricTiming {
+        protocol_version: VERSION,
+        play_token: 7,
+        track_id: 2,
+        offset_ms: -150,
+    };
+    insta::assert_snapshot!(serde_json::to_string(&frame).unwrap(), @r#"{"type":"lyric_timing","protocol_version":1,"play_token":7,"track_id":2,"offset_ms":-150}"#);
+}

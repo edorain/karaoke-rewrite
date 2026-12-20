@@ -144,6 +144,7 @@ pub(crate) struct TuningRequest {
     pub(crate) token: PlayToken,
     pub(crate) change: karaoke_core::PitchTempoChange,
     pub(crate) previous: karaoke_core::PitchTempoChange,
+    pub(crate) lyric_offsets: Option<(karaoke_core::LyricOffset, karaoke_core::LyricOffset)>,
 }
 
 pub(crate) struct Controls {
@@ -530,6 +531,18 @@ fn service_audio(
         .is_ok()
 }
 
+fn apply_tuning(
+    player: &mut MpvPlayer,
+    change: karaoke_core::PitchTempoChange,
+    offset: Option<karaoke_core::LyricOffset>,
+) -> io::Result<()> {
+    player.tune(change)?;
+    if let (karaoke_core::PitchTempoChange::Subtitle(choice), Some(offset)) = (change, offset) {
+        player.tune(karaoke_core::PitchTempoChange::LyricOffset(choice, offset))?;
+    }
+    Ok(())
+}
+
 fn service_tuning(
     player: &mut MpvPlayer,
     actor: &mpsc::Sender<Message>,
@@ -545,10 +558,18 @@ fn service_tuning(
         debug!(play_token = token.get(), "discarding stale tuning request");
         return true;
     }
-    if let Err(error) = player.tune(request.change) {
+    if let Err(error) = apply_tuning(
+        player,
+        request.change,
+        request.lyric_offsets.map(|(next, _)| next),
+    ) {
         warn!(play_token = token.get(), %error, "playback tuning change failed");
         // A timed-out IPC request may have changed the engine before its reply.
-        if let Err(restore) = player.tune(request.previous) {
+        if let Err(restore) = apply_tuning(
+            player,
+            request.previous,
+            request.lyric_offsets.map(|(_, previous)| previous),
+        ) {
             warn!(play_token = token.get(), %restore, "restoring playback tuning failed");
             stop_after_terminal(player);
             if actor
@@ -723,7 +744,7 @@ fn loaded(
         return report_failure(player, actor, Some(track), &Failure::from(error));
     }
     if let Some(actor) = startup.subtitle_actor
-        && let Err(error) = subtitles::restore(player, actor, token)
+        && let Err(error) = subtitles::restore(player, actor, token, (sources.store, &track.song))
     {
         return report_failure(player, actor, Some(track), &Failure::from(error));
     }

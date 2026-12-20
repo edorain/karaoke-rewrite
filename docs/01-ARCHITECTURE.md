@@ -61,6 +61,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | SetTempo (Phase 3) | yes | yes |
 | SetVideoOffset (Phase 3) | yes | yes |
 | SelectSubtitle (Phase 3) | yes | yes |
+| SetLyricOffset (Phase 3) | yes | yes |
 | SetNormalization (Phase 3) | yes | no |
 | RenameSelf | yes | yes |
 | SelectPicture | yes | yes |

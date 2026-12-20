@@ -694,3 +694,83 @@ fn exercise_real_loudness(
     }
     player.stop().unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires FFmpeg and mpv"]
+async fn local_subtitles_load_without_selecting_an_unrelated_track() {
+    use karaoke_core::{LyricOffset, PitchTempoChange, PlayToken, SubtitleChoice};
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let root = tempfile::tempdir().unwrap();
+        make_video(root.path());
+        let song = SongId::new("sample.mp4".into()).unwrap();
+        let store = FileMediaStore::new(root.path().to_str().unwrap().into());
+        make_lyric_fixtures(root.path());
+        let mut player = MpvPlayer::new(
+            runtime,
+            MpvOptions {
+                output: MpvOutput::Headless,
+                ..MpvOptions::default()
+            },
+        );
+        let token = PlayToken::new(1);
+        player
+            .load_file(store.open_song(&song).unwrap(), token)
+            .unwrap();
+        assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+        let mut ids = Vec::new();
+        for track in store.local_subtitles(&song).unwrap() {
+            let (name, file) = track.unwrap();
+            let result = player.add_local_subtitle(&name, &file);
+            if name.contains(".fr.") {
+                assert!(result.is_err());
+            } else {
+                ids.push(result.unwrap());
+            }
+        }
+        assert_eq!(player.subtitles().unwrap().0.len(), 5);
+        let choice = SubtitleChoice::new(ids[1]);
+        player.tune(PitchTempoChange::Subtitle(choice)).unwrap();
+        player
+            .tune(PitchTempoChange::LyricOffset(
+                choice,
+                LyricOffset::new(-150).unwrap(),
+            ))
+            .unwrap();
+        assert_eq!(player.subtitles().unwrap().1, choice);
+        player.play().unwrap();
+        loop {
+            let event = next_engine_event(&mut player);
+            if matches!(event, PlayerEvent::Ended(_) | PlayerEvent::Error { .. }) {
+                assert_eq!(event, PlayerEvent::Ended(token));
+                break;
+            }
+        }
+        player.stop().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+fn make_lyric_fixtures(root: &std::path::Path) {
+    fs::write(
+        root.join("sample.srt"),
+        "1\n00:00:00,000 --> 00:00:00,900\n歌詞\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("sample.en.lrc"),
+        "[00:00.00]Hello\n[00:00.70]World\n",
+    )
+    .unwrap();
+    fs::write(root.join("sample.fr.srt"), "invalid").unwrap();
+    fs::write(
+        root.join("sample.ja.vtt"),
+        "WEBVTT\n\n00:00.000 --> 00:00.900\n歌詞\n",
+    )
+    .unwrap();
+    let ass = "[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,12,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:00.90,Default,,0,0,0,,歌詞\n";
+    fs::write(root.join("sample.ko.ass"), ass).unwrap();
+    fs::write(root.join("sample.zh.ssa"), ass).unwrap();
+}

@@ -403,7 +403,7 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 #subtitle-control { flex-basis: 100%; min-width: 0; }
 #subtitles { min-width: 0; max-width: 100%; flex: 1; }
 
-.video-timing {
+.video-timing:not([hidden]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px 44px auto;
     align-items: center;

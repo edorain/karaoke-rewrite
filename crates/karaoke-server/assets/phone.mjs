@@ -20,6 +20,11 @@ const normalizationToggle = pick("normalization");
 const normalizationStatus = pick("normalization-status");
 const subtitleControl = pick("subtitle-control");
 const subtitleSelect = pick("subtitles");
+const lyricControl = pick("lyric-timing-control");
+const lyricOffset = pick("lyric-offset");
+const lyricEarlier = pick("lyric-earlier");
+const lyricLater = pick("lyric-later");
+const lyricReset = pick("lyric-reset");
 const pitchControl = pick("pitch");
 const tempoControl = pick("tempo");
 const videoOffset = pick("video-offset");
@@ -124,6 +129,7 @@ let audioSelection = null;
 let seekRange = null;
 let confirmedTuning = null;
 let confirmedSubtitles = null;
+let confirmedLyrics = null;
 let normalization = null;
 let loudness = null;
 let seekGesture = null;
@@ -325,6 +331,7 @@ function render(model, identity) {
         seekRange = null;
         confirmedTuning = null;
         confirmedSubtitles = null;
+        confirmedLyrics = null;
     }
     renderSeek();
     if (guestPlayback) {
@@ -405,6 +412,15 @@ function renderSubtitles() {
         && ["playing", "paused"].includes(view?.playback.type);
     subtitleControl.hidden = !active;
     subtitleSelect.disabled = !active || confirmedSubtitles.changing;
+    const lyricsActive = active && confirmedLyrics && confirmedSubtitles.selected !== 0
+        && confirmedLyrics.play_token === confirmedSubtitles.play_token
+        && confirmedLyrics.track_id === confirmedSubtitles.selected;
+    lyricControl.hidden = !lyricsActive;
+    const offset = confirmedLyrics?.offset_ms ?? 0;
+    lyricEarlier.disabled = !lyricsActive || subtitleSelect.disabled || offset <= -2000;
+    lyricLater.disabled = !lyricsActive || subtitleSelect.disabled || offset >= 2000;
+    lyricReset.disabled = !lyricsActive || subtitleSelect.disabled || offset === 0;
+    write(lyricOffset, offset === 0 ? "0 ms" : `${Math.abs(offset)} ms ${offset < 0 ? "earlier" : "later"}`);
     if (!active) return;
     const options = [{ id: 0, label: "Off" }, ...confirmedSubtitles.tracks];
     if (subtitleSelect.options.length !== options.length
@@ -721,6 +737,7 @@ const session = createSessionClient({
             seekRange = null;
             confirmedTuning = null;
             confirmedSubtitles = null;
+            confirmedLyrics = null;
             normalization = null;
             loudness = null;
             refreshLoudness();
@@ -747,7 +764,7 @@ const session = createSessionClient({
     },
     onRejected(reason, intent) {
         if (intent?.type === "seek") renderSeek();
-        if (intent?.type === "select_subtitle") renderSubtitles();
+        if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
@@ -778,7 +795,8 @@ const session = createSessionClient({
         }
     },
     onSubtitles(frame) {
-        confirmedSubtitles = frame;
+        if (frame.type === "lyric_timing") confirmedLyrics = frame;
+        else confirmedSubtitles = frame;
         renderSubtitles();
     },
     onTuning(frame) {
@@ -939,6 +957,16 @@ subtitleSelect.addEventListener("change", () => {
     }
     renderSubtitles();
 });
+
+function adjustLyrics(offset) {
+    if (confirmedLyrics && !lyricControl.hidden && !subtitleSelect.disabled) {
+        dispatch({ type: "set_lyric_offset", play_token: confirmedLyrics.play_token,
+            track_id: confirmedLyrics.track_id, offset_ms: offset });
+    }
+}
+lyricEarlier.addEventListener("click", () => adjustLyrics(confirmedLyrics.offset_ms - 50));
+lyricLater.addEventListener("click", () => adjustLyrics(confirmedLyrics.offset_ms + 50));
+lyricReset.addEventListener("click", () => adjustLyrics(0));
 
 pitchControl.addEventListener("change", () => {
     if (!pitchControl.disabled && confirmedTuning) {

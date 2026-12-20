@@ -227,6 +227,7 @@ impl Session {
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
+            | Intent::SetLyricOffset { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetJoinQr { .. }

@@ -201,6 +201,12 @@ impl Session {
             PitchTempoChange::Subtitle(choice) => {
                 PitchTempoChange::Subtitle(self.subtitles.previous(choice)?)
             }
+            PitchTempoChange::LyricOffset(choice, _) => {
+                if choice.get() == 0 || choice != self.subtitles.selected {
+                    return Err(WireRejection::InvalidCommand);
+                }
+                PitchTempoChange::LyricOffset(choice, self.subtitles.offset)
+            }
             PitchTempoChange::Pitch(_) => PitchTempoChange::Pitch(self.tuning.pitch),
             PitchTempoChange::Tempo(_) => PitchTempoChange::Tempo(self.tuning.tempo),
             PitchTempoChange::VideoOffset(_) => {
@@ -213,11 +219,17 @@ impl Session {
             }
             return Ok(());
         }
+        let lyric_offsets = if let PitchTempoChange::Subtitle(choice) = change {
+            Some((self.lyric_offset(choice), self.subtitles.offset))
+        } else {
+            None
+        };
         let request = TuningRequest {
             connection,
             token,
             change,
             previous,
+            lyric_offsets,
         };
         worker.try_send(request).map_err(|error| match error {
             mpsc::error::TrySendError::Full(_) => WireRejection::Busy,
@@ -244,7 +256,15 @@ impl Session {
         self.tuning.pending = None;
         if success {
             match request.change {
-                PitchTempoChange::Subtitle(choice) => self.remember_subtitle(choice),
+                PitchTempoChange::Subtitle(choice) => {
+                    self.remember_subtitle(choice);
+                    if let Some((offset, _)) = request.lyric_offsets {
+                        self.subtitles.offset = offset;
+                    }
+                }
+                PitchTempoChange::LyricOffset(choice, offset) => {
+                    self.remember_lyric_offset(choice, offset);
+                }
                 PitchTempoChange::Pitch(pitch) => self.tuning.pitch = pitch,
                 PitchTempoChange::Tempo(tempo) => self.tuning.tempo = tempo,
                 PitchTempoChange::VideoOffset(offset) => self.tuning.video_offset = offset,

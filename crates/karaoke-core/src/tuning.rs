@@ -67,6 +67,8 @@ pub enum PitchTempoChange {
     VideoOffset(VideoOffset),
     /// Select a subtitle track, or turn subtitles off.
     Subtitle(SubtitleChoice),
+    /// Adjust lyric timing for the selected track.
+    LyricOffset(SubtitleChoice, LyricOffset),
 }
 
 /// Signed video timing relative to audio, in 50 ms increments.
@@ -108,6 +110,31 @@ impl SubtitleChoice {
     /// Returns the track ID, or zero for Off.
     #[must_use]
     pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+/// Signed lyric timing in 50 ms increments, independent of video timing.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LyricOffset(i16);
+
+impl LyricOffset {
+    /// Original subtitle timing.
+    pub const NEUTRAL: Self = Self(0);
+
+    /// Validates a signed offset between -2000 and +2000 ms.
+    #[must_use]
+    pub const fn new(milliseconds: i16) -> Option<Self> {
+        if VideoOffset::new(milliseconds).is_some() {
+            Some(Self(milliseconds))
+        } else {
+            None
+        }
+    }
+
+    /// Signed offset in milliseconds; positive values display lyrics later.
+    #[must_use]
+    pub const fn get(self) -> i16 {
         self.0
     }
 }

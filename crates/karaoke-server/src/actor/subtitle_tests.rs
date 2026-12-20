@@ -219,3 +219,176 @@ fn restored_subtitle_choices_follow_rename_and_expire_on_replacement() {
     );
     assert!(updates.borrow().is_empty());
 }
+
+#[test]
+fn local_lyric_choice_and_offset_follow_identity_when_track_ids_shift() {
+    use crate::actor::{SubtitleMessage, SubtitleSource};
+    use crate::player_worker::remembered::subtitles::TrackIdentity;
+    use karaoke_core::LyricOffset;
+    use std::collections::BTreeMap;
+
+    let mut scenario = Scenario::new();
+    let root = tempfile::tempdir().unwrap();
+    let song = SongId::new("song.mp4".into()).unwrap();
+    let source = fixture_version(root.path(), "song.mp4");
+    let local = fixture_version(root.path(), "song.lrc");
+    let offset = LyricOffset::new(-150).unwrap();
+    let mut choices = Choices::new();
+    choices.save_selection(song.clone(), source, SubtitleChoice::new(2), Some(local));
+    choices.save_offset(song, source, TrackIdentity::Local(local), offset);
+    let (sender, updates) = watch::channel(choices.clone());
+    scenario.session.subtitles.configure((choices, sender));
+    scenario.session.source_tuning(scenario.token, Some(source));
+    let (reply, mut response) = oneshot::channel();
+    scenario.session.subtitle_message(SubtitleMessage::Source(
+        scenario.token,
+        SubtitleSource {
+            tracks: vec![
+                WireSubtitleTrack {
+                    id: 2,
+                    label: "Other".into(),
+                },
+                WireSubtitleTrack {
+                    id: 3,
+                    label: "Local: song.lrc".into(),
+                },
+            ],
+            local: BTreeMap::from([(3, local)]),
+            default: SubtitleChoice::new(2),
+        },
+        reply,
+    ));
+    assert_eq!(
+        response.try_recv().unwrap(),
+        (Some(SubtitleChoice::new(3)), offset)
+    );
+    scenario.session.subtitle_message(SubtitleMessage::Loaded(
+        scenario.token,
+        SubtitleChoice::new(3),
+        SubtitleRestore::Retained,
+        offset,
+    ));
+    scenario
+        .session
+        .player_observed(PlaybackObservation::Loaded(scenario.token));
+    verify_track_offsets(&mut scenario);
+    assert_lyric_reconnect(&mut scenario.session);
+    assert_eq!(updates.borrow().timing.len(), 2);
+}
+
+fn fixture_version(root: &std::path::Path, name: &str) -> SourceVersion {
+    let path = root.join(name);
+    std::fs::write(&path, name).unwrap();
+    SourceVersion::from(&std::fs::metadata(path).unwrap())
+}
+
+fn verify_track_offsets(scenario: &mut Scenario) {
+    use karaoke_core::LyricOffset;
+
+    let token = scenario.token;
+    send(&mut scenario.session, scenario.host, 1, select(token, 2));
+    let request = scenario.requests.try_recv().unwrap();
+    assert_eq!(
+        request.lyric_offsets,
+        Some((LyricOffset::NEUTRAL, LyricOffset::new(-150).unwrap()))
+    );
+    scenario.session.tuning_finished(request, true);
+    send(
+        &mut scenario.session,
+        scenario.guest,
+        2,
+        Intent::SetLyricOffset {
+            play_token: token.get(),
+            track_id: 3,
+            offset_ms: 100,
+        },
+    );
+    assert!(scenario.requests.try_recv().is_err());
+    send(
+        &mut scenario.session,
+        scenario.guest,
+        3,
+        Intent::SetLyricOffset {
+            play_token: token.get(),
+            track_id: 2,
+            offset_ms: 100,
+        },
+    );
+    let request = scenario.requests.try_recv().unwrap();
+    scenario.session.tuning_finished(request, true);
+    assert!(matches!(
+        scenario.session.lyric_snapshot(),
+        Some(ServerMessage::LyricTiming {
+            track_id: 2,
+            offset_ms: 100,
+            ..
+        })
+    ));
+    send(&mut scenario.session, scenario.host, 2, select(token, 3));
+    let request = scenario.requests.try_recv().unwrap();
+    assert_eq!(
+        request.lyric_offsets,
+        Some((
+            LyricOffset::new(-150).unwrap(),
+            LyricOffset::new(100).unwrap()
+        ))
+    );
+    scenario.session.tuning_finished(request, true);
+}
+
+fn assert_lyric_reconnect(session: &mut Session) {
+    let (_, mut reconnect) = join(session, WireRole::Guest);
+    assert!(
+        std::iter::from_fn(|| reconnect.try_recv().ok()).any(|frame| matches!(
+            frame,
+            ServerMessage::LyricTiming {
+                track_id: 3,
+                offset_ms: -150,
+                ..
+            }
+        ))
+    );
+}
+
+#[test]
+fn replaced_local_lyric_retires_saved_selection_and_timing_even_with_same_id() {
+    use crate::actor::{SubtitleMessage, SubtitleSource};
+    use crate::player_worker::remembered::subtitles::TrackIdentity;
+    use karaoke_core::LyricOffset;
+    use std::collections::BTreeMap;
+
+    let mut scenario = Scenario::new();
+    let root = tempfile::tempdir().unwrap();
+    let song = SongId::new("song.mp4".into()).unwrap();
+    let source = fixture_version(root.path(), "song.mp4");
+    let before = fixture_version(root.path(), "old.lrc");
+    let after = fixture_version(root.path(), "new.lrc");
+    let mut choices = Choices::new();
+    choices.save_selection(song.clone(), source, SubtitleChoice::new(1), Some(before));
+    choices.save_offset(
+        song,
+        source,
+        TrackIdentity::Local(before),
+        LyricOffset::new(200).unwrap(),
+    );
+    let (sender, updates) = watch::channel(choices.clone());
+    scenario.session.subtitles.configure((choices, sender));
+    scenario.session.source_tuning(scenario.token, Some(source));
+    let (reply, mut response) = oneshot::channel();
+    scenario.session.subtitle_message(SubtitleMessage::Source(
+        scenario.token,
+        SubtitleSource {
+            tracks: vec![WireSubtitleTrack {
+                id: 1,
+                label: "Local: song.lrc".into(),
+            }],
+            local: BTreeMap::from([(1, after)]),
+            default: SubtitleChoice::new(1),
+        },
+        reply,
+    ));
+    assert_eq!(response.try_recv().unwrap(), (None, LyricOffset::NEUTRAL));
+    assert!(updates.borrow().selected.is_empty());
+    assert!(updates.borrow().local.is_empty());
+    assert!(updates.borrow().timing.is_empty());
+}

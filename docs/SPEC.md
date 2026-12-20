@@ -28,7 +28,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Skip, pause, resume, restart, volume | Allow | Allow |
 | Reorder, remove any pending entry, rescan | Allow | Deny |
 | Seek (Phase 3) | Allow | Deny |
-| Select subtitles (Phase 3) | Allow | Allow |
+| Select subtitles and adjust lyric timing (Phase 3) | Allow | Allow |
 | Rename a library song (Phase 2) | Allow | Deny |
 | Delete a library song (Phase 2) | Allow | Deny |
 | Download and queue (Phase 2) | Allow | Allow |
@@ -51,7 +51,7 @@ VERIFIED in core and in-process server tests. Q01 and Q02 cover request attribut
 | Pause | Reject | Reject | Pause → Paused | No change |
 | Resume | Reject | Reject | No change | Resume → Playing |
 | Seek to a position within the current load (Phase 3) | Reject | Reject | Seek, remain Playing | Seek, remain Paused |
-| Select subtitles (Phase 3) | Reject | Reject | Select, remain Playing | Select, remain Paused |
+| Select subtitles or adjust lyric timing (Phase 3) | Reject | Reject | Adjust, remain Playing | Adjust, remain Paused |
 | Set volume (integer 0–100) | Store for next load | Set | Set | Set |
 | Loaded, current token | Ignore | Play → Playing | Ignore | Ignore |
 | Ended, current token | Ignore | Advance | Advance | Advance |
@@ -150,7 +150,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 - **LIB04** The host can rename a catalogued MP4 from the host controls. The new title is a filename stem of at most 251 UTF-8 bytes, with visible text and no separators or control characters. Preserve the folder, extension spelling and new title spelling. The new path is the new SongId under D6.
 - **LIB05** Reject edits when either the source or destination is current or pending. While the worker checks and moves the files, reject competing renames and queue additions targeting either ID as Busy. On success, the catalog publishes the new ID and retires the old one before the private command receipt. A repeat of the in-flight command ID waits for the same result.
-- **LIB06** Move same-folder, same-stem `.srt`, `.vtt`, `.ass` and `.ssa` files, including language suffixes such as `.en` and `.zh-Hant`. Preserve the subtitle suffix and extension spelling. Reject ambiguous ownership and occupied paths. Move the video after its companions and restore earlier moves on failure. Keep playback and pending requests intact.
+- **LIB06** Move same-folder, same-stem `.srt`, `.vtt`, `.ass`, `.ssa` and `.lrc` files, including language suffixes such as `.en` and `.zh-Hant`. Preserve the subtitle suffix and extension spelling. Reject ambiguous ownership and occupied paths. Move the video after its companions and restore earlier moves on failure. Keep playback and pending requests intact.
 
 ## Phase 2 library deletion
 
@@ -217,7 +217,9 @@ The worker stages and publishes audio in a private cache outside the catalog. By
 
 ## Phase 3 shared subtitle selection
 
-- **SUB01** Show a Subtitles selector in the guest Queue and host player during playing or paused playback when mpv reports subtitle tracks. Offer Off and every available track, using its title, language or track number as the label. Both roles may select the shared track. The initial selection follows mpv's default if the song has no saved choice. This slice controls tracks already loaded by mpv, including embedded creator captions.
+- **SUB01** Show a Subtitles selector in the guest Queue and host player during playing or paused playback when mpv reports subtitle tracks. Offer Off and every available track, using its title, language or track number as the label. Both roles may select the shared track. The initial selection follows mpv's default if the song has no saved choice. Offer embedded creator captions and the local tracks described in SUB04.
 - **SUB02** Validate the current play token, phase and available track ID on the actor. Serialize selection with the existing tuning requests and publish the player-confirmed choice to all connections, including reconnecting tabs. Restore the previous selection on failure and notify the requester. Duplicate command IDs and stale callbacks follow TUNE02. Keep position, phase, queue, audio selection and other tuning intact.
-- **SUB03** Remember explicit confirmed choices, including Off, per song across server restarts. Restore the choice before playback resumes. Follow SYNC03 for source identity, atomic private storage, rename, deletion, catalog removal and replacement. Retire an unavailable saved track and continue with the player's default. A storage failure is logged and playback remains available.
-- **Acceptance.** Check both roles, invalid and stale selections, loading, paused playback, replay, private failure, reconnect, source changes, and saved Off and track choices. Exercise headless mpv with two embedded tracks and both browser views, including a server restart and a song without subtitles.
+- **SUB03** Remember explicit confirmed choices, including Off, per song across server restarts. Restore the choice before playback resumes. Follow SYNC03 for source identity, atomic private storage, rename, deletion, catalog removal and replacement. Retire an unavailable saved track and continue with the player's default. For local tracks, resolve the saved file version to its current engine track ID. A storage failure is logged and playback remains available.
+- **SUB04** At each load, discover same-folder, same-stem UTF-8 `.srt`, `.vtt`, `.ass`, `.ssa` and `.lrc` files, with the optional language suffix and ownership rules of LIB06. Open regular files by contained descriptor, bound discovery to 32 candidates and each file to 1 MiB, and require timed text before offering a player-confirmed track. Label local and embedded sources. Skip invalid, inaccessible and ambiguous companions with a correlated log. Host rename and delete include LRC companions. Text tracks use a consistent large white font with dark outline and shadow on the TV. The container includes Noto CJK fonts for offline glyph coverage.
+- **SUB05** Both roles can move the selected track's lyrics earlier or later by 50 ms per step, from −2000 to +2000 ms, and reset to zero. Display the confirmed offset in the guest Queue and host player. Hide timing controls when subtitles are Off or no track is available. Validate the generation and selected track ID, serialize with tuning, and preserve the previous selection and timing on failure. Restore individual track offsets across restart, using the source version of the video and the identity of the embedded or local track. Switching tracks restores their own timing, and a replaced or removed file retires its setting. The controls adjust subtitle timing independently of video and audio timing.
+- **Acceptance.** Check both roles, invalid and stale selections, loading, paused playback, replay, private failure, reconnect, source changes, and saved Off and track choices. Exercise headless mpv with two embedded tracks and both browser views, including a server restart and a song without subtitles. Exercise local timed files, invalid and ambiguous companions, rename and deletion, changed track IDs, replaced lyric files, per-track timing, stale track requests, switching, reset and offline restoration.

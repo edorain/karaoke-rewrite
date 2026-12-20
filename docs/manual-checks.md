@@ -165,8 +165,11 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 
 1. Queue an MP4 with multiple embedded subtitle tracks. Open the host player and two guest Queues. Select a different track from one guest and confirm the displayed lyrics and all selectors agree.
 2. Pause from the host, select Off, and resume. Confirm video position and audio remain consistent and subtitles disappear. Switch to another track, seek, adjust pitch and tempo, and switch audio variants when an instrumental is available.
-3. Restart the song and confirm the selected track returns. Stop the server cleanly, start it again and queue the same song. Verify the selection returns. Repeat with Off selected. Queue a song without embedded subtitle tracks and confirm the selector is hidden.
+3. Restart the song and confirm the selected track returns. Stop the server cleanly, start it again and queue the same song. Verify the selection returns. Repeat with Off selected. Queue a song without embedded or local subtitle tracks and confirm the selector is hidden.
 4. In a disposable library, rename an unused song with a saved selection and queue it again. Confirm the selection follows the rename. Replace the source and rescan, then queue it and check that the player's default applies.
+5. Supply same-stem local SRT, VTT, ASS/SSA or LRC tracks, including a language-tagged Unicode file, and queue the MP4. Select each source in the guest Queue or host player. Check readability on bright and dark scenes, long lines, Chinese characters and with the join QR visible. Check rendering when baked-in lyrics overlap.
+6. Use Earlier, Later and Reset while playing and paused on both phone views. Check that only lyrics shift, that switching tracks restores their own offsets, and that a clean server restart restores a confirmed selection and offset. Add or remove a sidecar, restart playback and confirm the intended remaining track is selected.
+7. Rename and delete an unused MP4 with a matching LRC. Verify its companion follows the edit. Replace a selected sidecar between loads and confirm its prior timing is retired. Queue a video with an invalid sidecar and check playback continues.
 
 ## Shared TV join QR
 

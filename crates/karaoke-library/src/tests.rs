@@ -391,3 +391,34 @@ fn a_removed_queued_source_can_report_an_error_and_advance() {
 }
 
 mod delete;
+
+#[test]
+fn local_lyrics_follow_companion_ownership_and_survive_rename() {
+    let (root, store) = fixture();
+    let song = SongId::new("歌.mp4".into()).unwrap();
+    for name in [
+        "歌.mp4",
+        "歌.srt",
+        "歌.zh-Hant.lrc",
+        "歌 notes.srt",
+        "歌.en.mp4",
+        "歌.en.srt",
+    ] {
+        fs::write(root.path().join(name), "fixture").unwrap();
+    }
+    symlink(root.path().join("歌.srt"), root.path().join("歌.fr.srt")).unwrap();
+    let tracks = store.local_subtitles(&song).unwrap();
+    let names: Vec<_> = tracks
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["歌.srt", "歌.zh-Hant.lrc"]);
+    fs::remove_file(root.path().join("歌.fr.srt")).unwrap();
+    fs::remove_file(root.path().join("歌.en.srt")).unwrap();
+    let rename = crate::SongRename::new(song, "新曲".into()).unwrap();
+    store.rename_song(&rename).unwrap();
+    assert!(root.path().join("新曲.zh-Hant.lrc").is_file());
+    store.delete_song(rename.destination()).unwrap();
+    assert!(!root.path().join("新曲.zh-Hant.lrc").exists());
+}

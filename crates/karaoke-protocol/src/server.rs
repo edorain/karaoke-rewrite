@@ -334,6 +334,17 @@ pub enum ServerMessage {
         /// A change is awaiting player confirmation.
         changing: bool,
     },
+    /// Confirmed offset of the selected subtitle track.
+    LyricTiming {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Current playback generation.
+        play_token: u64,
+        /// Confirmed selected subtitle track.
+        track_id: u32,
+        /// Signed lyric delay in milliseconds.
+        offset_ms: i16,
+    },
     /// Private notice that a playback tuning request failed.
     PitchTempoFailed {
         /// Protocol version.

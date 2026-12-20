@@ -3,7 +3,7 @@
 mod playback;
 mod queue;
 mod tuning;
-pub use tuning::{PitchTempoChange, Semitones, SubtitleChoice, Tempo, VideoOffset};
+pub use tuning::{LyricOffset, PitchTempoChange, Semitones, SubtitleChoice, Tempo, VideoOffset};
 
 pub use playback::{Playback, PlaybackFailure, PlaybackObservation};
 pub use queue::{

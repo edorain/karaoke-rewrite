@@ -17,6 +17,25 @@ impl MpvPlayer {
         let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         match change {
             PitchTempoChange::Subtitle(choice) => self.select_subtitle(choice)?,
+            PitchTempoChange::LyricOffset(_, offset) => {
+                let seconds = f64::from(offset.get()) / 1000.0_f64;
+                self.runtime.block_on(engine.exchange(json!([
+                    "set_property",
+                    "sub-delay",
+                    seconds
+                ])))?;
+                let confirmed = self
+                    .runtime
+                    .block_on(engine.exchange(json!(["get_property", "sub-delay"])))?;
+                if confirmed
+                    .as_f64()
+                    .is_none_or(|actual| (actual - seconds).abs() > 0.000_5_f64)
+                {
+                    return Err(io::Error::other(
+                        "mpv did not apply the requested lyric offset",
+                    ));
+                }
+            }
             PitchTempoChange::Pitch(pitch) => {
                 let loudness = engine.loudness.clone();
                 self.runtime

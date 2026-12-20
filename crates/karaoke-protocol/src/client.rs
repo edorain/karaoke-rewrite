@@ -1,6 +1,6 @@
 use karaoke_core::{
-    Command, DisplayName, EntryId, Picture, PitchTempoChange, PlayToken, Semitones, SongId,
-    SubtitleChoice, Tempo, VideoOffset, Volume,
+    Command, DisplayName, EntryId, LyricOffset, Picture, PitchTempoChange, PlayToken, Semitones,
+    SongId, SubtitleChoice, Tempo, VideoOffset, Volume,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -176,6 +176,15 @@ pub enum Intent {
         /// Signed video offset in milliseconds.
         offset_ms: i16,
     },
+    /// Adjust the selected lyric track timing.
+    SetLyricOffset {
+        /// Current play generation.
+        play_token: u64,
+        /// Currently selected track.
+        track_id: u32,
+        /// Signed lyric delay in milliseconds.
+        offset_ms: i16,
+    },
     /// Select an available subtitle track or Off (zero).
     SelectSubtitle {
         /// Current play generation.
@@ -229,6 +238,7 @@ impl Intent {
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
+            | Self::SetLyricOffset { .. }
             | Self::SelectSubtitle { .. }
             | Self::SetJoinQr { .. }
             | Self::SetVolume { .. } => false,
@@ -260,6 +270,7 @@ impl Intent {
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
+            | Self::SetLyricOffset { .. }
             | Self::SelectSubtitle { .. }
             | Self::SetVolume { .. }
             | Self::SetJoinQr { .. }
@@ -301,37 +312,71 @@ impl TryFrom<Intent> for Command {
             Intent::Resume => Self::Resume,
             Intent::Seek { play_token, .. } => Self::Seek(PlayToken::new(play_token)),
             Intent::SelectAudio { play_token, .. } => Self::SelectAudio(PlayToken::new(play_token)),
-            Intent::SetPitch {
-                play_token,
-                semitones,
-            } => Self::Tune(
-                PlayToken::new(play_token),
-                PitchTempoChange::Pitch(Semitones::new(semitones).ok_or(invalid)?),
-            ),
-            Intent::SetTempo {
-                play_token,
-                percent,
-            } => Self::Tune(
-                PlayToken::new(play_token),
-                PitchTempoChange::Tempo(Tempo::new(percent).ok_or(invalid)?),
-            ),
-            Intent::SetVideoOffset {
-                play_token,
-                offset_ms,
-            } => Self::Tune(
-                PlayToken::new(play_token),
-                PitchTempoChange::VideoOffset(VideoOffset::new(offset_ms).ok_or(invalid)?),
-            ),
-            Intent::SelectSubtitle {
-                play_token,
-                track_id,
-            } => Self::Tune(
-                PlayToken::new(play_token),
-                PitchTempoChange::Subtitle(SubtitleChoice::new(track_id)),
-            ),
+            Intent::SetPitch { .. }
+            | Intent::SetTempo { .. }
+            | Intent::SetLyricOffset { .. }
+            | Intent::SetVideoOffset { .. }
+            | Intent::SelectSubtitle { .. } => return tuning_command(&intent),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
     }
+}
+
+fn tuning_command(intent: &Intent) -> Result<Command, WireRejection> {
+    let invalid = WireRejection::InvalidCommand;
+    let (token, change) = if let Intent::SetPitch {
+        play_token,
+        semitones,
+    } = *intent
+    {
+        (
+            play_token,
+            PitchTempoChange::Pitch(Semitones::new(semitones).ok_or(invalid)?),
+        )
+    } else if let Intent::SetTempo {
+        play_token,
+        percent,
+    } = *intent
+    {
+        (
+            play_token,
+            PitchTempoChange::Tempo(Tempo::new(percent).ok_or(invalid)?),
+        )
+    } else if let Intent::SetVideoOffset {
+        play_token,
+        offset_ms,
+    } = *intent
+    {
+        (
+            play_token,
+            PitchTempoChange::VideoOffset(VideoOffset::new(offset_ms).ok_or(invalid)?),
+        )
+    } else if let Intent::SetLyricOffset {
+        play_token,
+        track_id,
+        offset_ms,
+    } = *intent
+    {
+        (
+            play_token,
+            PitchTempoChange::LyricOffset(
+                SubtitleChoice::new(track_id),
+                LyricOffset::new(offset_ms).ok_or(invalid)?,
+            ),
+        )
+    } else if let Intent::SelectSubtitle {
+        play_token,
+        track_id,
+    } = *intent
+    {
+        (
+            play_token,
+            PitchTempoChange::Subtitle(SubtitleChoice::new(track_id)),
+        )
+    } else {
+        return Err(invalid);
+    };
+    Ok(Command::Tune(PlayToken::new(token), change))
 }
 
 fn valid_name(name: String) -> Result<DisplayName, WireRejection> {

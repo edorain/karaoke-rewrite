@@ -95,7 +95,31 @@ impl Session {
         role: WireRole,
         request: &ReceiptRequest,
     ) -> Result<(), WireRejection> {
-        let edit = match &request.command {
+        let edit = self.checked_edit(role, &request.command)?;
+        if self.edits.pending.is_some() {
+            return Err(WireRejection::Busy);
+        }
+        match &edit {
+            Edit::Rename(rename) => send_edit(self.renames.0.as_ref(), rename.clone())?,
+            Edit::Delete(song) => send_edit(self.edits.deletes.as_ref(), song.clone())?,
+        }
+        debug!(
+            client_id = singer.get(),
+            command_id = request.command_id,
+            ?edit,
+            "library edit scheduled"
+        );
+        self.edits.pending = Some(Pending {
+            edit,
+            singer,
+            request: request.clone(),
+            listeners: BTreeSet::from([connection]),
+        });
+        Ok(())
+    }
+
+    fn checked_edit(&self, role: WireRole, intent: &Intent) -> Result<Edit, WireRejection> {
+        Ok(match intent {
             Intent::RenameSong { song_id, title } => {
                 let rename = SongId::new(song_id.clone())
                     .and_then(|source| SongRename::new(source, title.clone()))
@@ -130,31 +154,12 @@ impl Session {
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
+            | Intent::SetLyricOffset { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return Err(WireRejection::InvalidCommand),
-        };
-        if self.edits.pending.is_some() {
-            return Err(WireRejection::Busy);
-        }
-        match &edit {
-            Edit::Rename(rename) => send_edit(self.renames.0.as_ref(), rename.clone())?,
-            Edit::Delete(song) => send_edit(self.edits.deletes.as_ref(), song.clone())?,
-        }
-        debug!(
-            client_id = singer.get(),
-            command_id = request.command_id,
-            ?edit,
-            "library edit scheduled"
-        );
-        self.edits.pending = Some(Pending {
-            edit,
-            singer,
-            request: request.clone(),
-            listeners: BTreeSet::from([connection]),
-        });
-        Ok(())
+        })
     }
 
     pub(super) fn rename_finished(&mut self, result: io::Result<()>) {

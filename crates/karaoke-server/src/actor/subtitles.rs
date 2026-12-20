@@ -1,15 +1,24 @@
-use karaoke_core::{PlayToken, Playback, SongId, SubtitleChoice};
+use std::collections::BTreeMap;
+
+use karaoke_core::{LyricOffset, PlayToken, Playback, SongId, SubtitleChoice};
 use karaoke_protocol::{ServerMessage, VERSION, WireRejection, WireSubtitleTrack};
-use tokio::sync::{oneshot, watch};
+#[cfg(test)]
+use tokio::sync::oneshot;
+use tokio::sync::watch;
 use tracing::debug;
 
 use super::{Session, SubtitleMessage, SubtitleRestore};
-use crate::player_worker::remembered::subtitles::{Choices, Persistence};
+use crate::player_worker::remembered::{
+    SourceVersion,
+    subtitles::{Choices, Persistence, TrackIdentity},
+};
 
 #[derive(Default)]
 pub(super) struct Subtitles {
     tracks: Option<Vec<WireSubtitleTrack>>,
-    selected: SubtitleChoice,
+    pub(super) selected: SubtitleChoice,
+    pub(super) offset: LyricOffset,
+    local: BTreeMap<u32, SourceVersion>,
     remembered: Choices,
     persistence: Option<watch::Sender<Choices>>,
 }
@@ -35,6 +44,8 @@ impl Subtitles {
     pub(super) fn reset(&mut self) {
         self.tracks = None;
         self.selected = SubtitleChoice::default();
+        self.offset = LyricOffset::NEUTRAL;
+        self.local.clear();
     }
 
     fn available(&self, choice: SubtitleChoice) -> bool {
@@ -56,10 +67,32 @@ impl Subtitles {
 impl Session {
     pub(super) fn subtitle_message(&mut self, message: SubtitleMessage) {
         match message {
-            SubtitleMessage::Source(token, tracks, reply) => {
-                self.subtitle_source(token, tracks, reply);
+            SubtitleMessage::Source(token, source, reply) => {
+                if !matches!(self.state.playback(), Playback::Loading(current) if current.play_token == token)
+                {
+                    if reply.send((None, LyricOffset::NEUTRAL)).is_err() {
+                        debug!(
+                            play_token = token.get(),
+                            "stale subtitle source disconnected"
+                        );
+                    }
+                    return;
+                }
+                self.subtitles.local = source.local;
+                let choice = self.restore_subtitle(token, source.tracks);
+                let offset = self.lyric_offset(choice.unwrap_or(source.default));
+                if reply.send((choice, offset)).is_err() {
+                    debug!(
+                        play_token = token.get(),
+                        "subtitle source requester disconnected"
+                    );
+                }
             }
-            SubtitleMessage::Loaded(token, selected, restored) => {
+            SubtitleMessage::Loaded(token, selected, restored, offset) => {
+                if matches!(self.state.playback(), Playback::Loading(current) if current.play_token == token)
+                {
+                    self.subtitles.offset = offset;
+                }
                 self.subtitle_loaded(token, selected, restored);
             }
         }
@@ -75,6 +108,7 @@ impl Session {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn subtitle_source(
         &mut self,
         token: PlayToken,
@@ -103,11 +137,43 @@ impl Session {
         }
         self.subtitles.tracks = Some(tracks);
         let song = &current.entry.song;
-        if let Some(&(version, choice)) = self.subtitles.remembered.get(song) {
-            if Some(version) == self.tuning.source && self.subtitles.available(choice) {
-                return Some(choice);
+        let local = &self.subtitles.local;
+        let source = self.tuning.source;
+        self.subtitles
+            .remembered
+            .timing
+            .retain(|(id, track), (version, _)| {
+                id != song
+                    || (Some(*version) == source
+                        && match track {
+                            TrackIdentity::Embedded(id) => {
+                                self.subtitles.tracks.as_ref().is_some_and(|tracks| {
+                                    tracks.iter().any(|track| track.id == *id)
+                                }) && !local.contains_key(id)
+                            }
+                            TrackIdentity::Local(version) => {
+                                local.values().any(|current| current == version)
+                            }
+                        })
+            });
+        self.subtitles.persist();
+        if let Some(&(version, choice)) = self.subtitles.remembered.selected.get(song) {
+            if Some(version) == source {
+                let restored = if let Some(identity) = self.subtitles.remembered.local.get(song) {
+                    local
+                        .iter()
+                        .find(|(_, version)| *version == identity)
+                        .map(|(id, _)| SubtitleChoice::new(*id))
+                } else if self.subtitles.available(choice) && !local.contains_key(&choice.get()) {
+                    Some(choice)
+                } else {
+                    None
+                };
+                if restored.is_some() {
+                    return restored;
+                }
             }
-            self.subtitles.remembered.remove(song);
+            self.subtitles.remembered.remove_selection(song);
             self.subtitles.persist();
             debug!(
                 play_token = token.get(),
@@ -132,7 +198,9 @@ impl Session {
         if restored == SubtitleRestore::FellBack
             && let Some(current) = self.state.current()
         {
-            self.subtitles.remembered.remove(&current.entry.song);
+            self.subtitles
+                .remembered
+                .remove_selection(&current.entry.song);
             self.subtitles.persist();
         }
         self.publish_subtitles();
@@ -144,31 +212,91 @@ impl Session {
             && let Some(current) = self.state.current()
             && self.state.has_song(&current.entry.song)
         {
-            self.subtitles
-                .remembered
-                .insert(current.entry.song.clone(), (source, choice));
+            self.subtitles.remembered.save_selection(
+                current.entry.song.clone(),
+                source,
+                choice,
+                self.subtitles.local.get(&choice.get()).copied(),
+            );
+            self.subtitles.persist();
+        }
+    }
+
+    pub(super) fn lyric_snapshot(&self) -> Option<ServerMessage> {
+        self.subtitles.tracks.as_ref()?;
+        Some(ServerMessage::LyricTiming {
+            protocol_version: VERSION,
+            play_token: self.state.current()?.play_token.get(),
+            track_id: self.subtitles.selected.get(),
+            offset_ms: self.subtitles.offset.get(),
+        })
+    }
+
+    fn track_identity(&self, choice: SubtitleChoice) -> TrackIdentity {
+        self.subtitles.local.get(&choice.get()).map_or_else(
+            || TrackIdentity::Embedded(choice.get()),
+            |version| TrackIdentity::Local(*version),
+        )
+    }
+
+    pub(super) fn lyric_offset(&self, choice: SubtitleChoice) -> LyricOffset {
+        if choice.get() == 0 {
+            return LyricOffset::NEUTRAL;
+        }
+        match (self.state.current(), self.tuning.source) {
+            (Some(current), Some(source)) => self.subtitles.remembered.offset(
+                &current.entry.song,
+                source,
+                self.track_identity(choice),
+            ),
+            _ => LyricOffset::NEUTRAL,
+        }
+    }
+
+    pub(super) fn remember_lyric_offset(&mut self, choice: SubtitleChoice, offset: LyricOffset) {
+        self.subtitles.offset = offset;
+        if let Some(source) = self.tuning.source
+            && let Some(current) = self.state.current()
+            && self.state.has_song(&current.entry.song)
+            && choice.get() != 0
+        {
+            let identity = self.track_identity(choice);
+            self.subtitles.remembered.save_offset(
+                current.entry.song.clone(),
+                source,
+                identity,
+                offset,
+            );
             self.subtitles.persist();
         }
     }
 
     pub(super) fn migrate_subtitles(&mut self, previous: &SongId, next: Option<&SongId>) {
-        if let Some(saved) = self.subtitles.remembered.remove(previous)
-            && let Some(next) = next
-        {
-            self.subtitles.remembered.insert(next.clone(), saved);
-        }
+        self.subtitles.remembered.migrate(previous, next);
         self.subtitles.persist();
     }
 
     pub(super) fn prune_subtitles(&mut self) {
         self.subtitles
             .remembered
+            .selected
             .retain(|song, _| self.state.has_song(song));
+        self.subtitles
+            .remembered
+            .local
+            .retain(|song, _| self.state.has_song(song));
+        self.subtitles
+            .remembered
+            .timing
+            .retain(|(song, _), _| self.state.has_song(song));
         self.subtitles.persist();
     }
 
     pub(super) fn publish_subtitles(&mut self) {
         if let Some(frame) = self.subtitle_snapshot() {
+            self.broadcast_feature(&frame);
+        }
+        if let Some(frame) = self.lyric_snapshot() {
             self.broadcast_feature(&frame);
         }
     }

@@ -11,7 +11,7 @@ RUN curl --fail --silent --show-error --location \
 
 FROM node:24-trixie-slim AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg mpv python3 socat \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg mpv fonts-noto-cjk python3 socat \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/docker/karaoke-tv-player /usr/local/bin/karaoke-tv-player
 RUN chmod 0555 /usr/local/bin/karaoke-tv-player

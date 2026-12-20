@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fs::File,
     io,
     os::fd::{AsFd, BorrowedFd},
 };
@@ -61,7 +62,41 @@ impl SongRename {
     }
 }
 
+/// A local subtitle's filename and contained file descriptor, or an individual error.
+pub type SubtitleCandidate = io::Result<(String, File)>;
+
+type CompanionCandidates = (BTreeMap<String, usize>, Vec<String>);
+
 impl FileMediaStore {
+    /// Opens eligible timed lyric companions without following symbolic links.
+    ///
+    /// Individual invalid companions are returned as errors so other tracks remain usable.
+    ///
+    /// # Errors
+    /// Returns an error if the source directory cannot be inspected.
+    pub fn local_subtitles(&self, song: &SongId) -> io::Result<Vec<SubtitleCandidate>> {
+        let source = Utf8Path::new(song.as_str());
+        let stem = source.file_stem().ok_or(io::ErrorKind::InvalidInput)?;
+        let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let directory = self.open_parent(parent)?;
+        let directory = directory.as_fd();
+        let (videos, names) = companion_candidates(directory, stem, None)?;
+        Ok(names
+            .into_iter()
+            .take(32)
+            .map(|name| {
+                if ambiguous(&videos, stem, &name) {
+                    return Err(io::Error::other(format!(
+                        "ambiguous lyric companion: {name}"
+                    )));
+                }
+                let file = open_media(directory, Utf8Path::new(&name))
+                    .map_err(|error| io::Error::other(format!("{name}: {error}")))?;
+                Ok((name, file))
+            })
+            .collect())
+    }
+
     /// Renames an MP4 and its same-stem subtitles without overwriting any path.
     ///
     /// # Errors
@@ -104,6 +139,31 @@ pub(super) fn companions(
     old: &str,
     new: Option<&str>,
 ) -> io::Result<Vec<String>> {
+    let (videos, subtitles) = companion_candidates(directory, old, new)?;
+    for name in &subtitles {
+        let Some(suffix) = subtitle_suffix(name, old) else {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        };
+        if ambiguous(&videos, old, name) {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        if new.is_some_and(|stem| {
+            Utf8Path::new(&format!("{stem}{suffix}"))
+                .file_stem()
+                .is_some_and(|stem| videos.contains_key(stem))
+        }) {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        open_media(directory, Utf8Path::new(name))?;
+    }
+    Ok(subtitles)
+}
+
+fn companion_candidates(
+    directory: BorrowedFd<'_>,
+    old: &str,
+    new: Option<&str>,
+) -> io::Result<CompanionCandidates> {
     let mut videos = BTreeMap::<String, usize>::new();
     let mut subtitles = Vec::new();
     for entry in Dir::read_from(directory)? {
@@ -124,34 +184,21 @@ pub(super) fn companions(
     }
 
     subtitles.sort_unstable();
-    for name in &subtitles {
-        let Some(suffix) = subtitle_suffix(name, old) else {
-            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
-        };
-        let shared = videos.get(old).is_some_and(|count| *count > 1);
-        let other_stem = Utf8Path::new(name)
+    Ok((videos, subtitles))
+}
+
+fn ambiguous(videos: &BTreeMap<String, usize>, stem: &str, name: &str) -> bool {
+    videos.get(stem).is_some_and(|count| *count > 1)
+        || Utf8Path::new(name)
             .file_stem()
-            .is_some_and(|stem| stem != old && videos.contains_key(stem));
-        if shared || other_stem {
-            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
-        }
-        if new.is_some_and(|stem| {
-            Utf8Path::new(&format!("{stem}{suffix}"))
-                .file_stem()
-                .is_some_and(|stem| videos.contains_key(stem))
-        }) {
-            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
-        }
-        open_media(directory, Utf8Path::new(name))?;
-    }
-    Ok(subtitles)
+            .is_some_and(|other| other != stem && videos.contains_key(other))
 }
 
 fn subtitle_suffix<'a>(name: &'a str, stem: &str) -> Option<&'a str> {
     let suffix = name.strip_prefix(stem)?;
     let (tag, extension) = suffix.rsplit_once('.')?;
     let extension = extension.to_ascii_lowercase();
-    if !matches!(extension.as_str(), "srt" | "vtt" | "ass" | "ssa") {
+    if !matches!(extension.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc") {
         return None;
     }
     if tag.is_empty() || tag.strip_prefix('.').is_some_and(language_tag) {

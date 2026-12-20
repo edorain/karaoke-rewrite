@@ -118,13 +118,27 @@ pub(crate) enum Message {
     },
 }
 
+pub(crate) struct SubtitleSource {
+    pub(crate) tracks: Vec<karaoke_protocol::WireSubtitleTrack>,
+    pub(crate) local: BTreeMap<u32, crate::player_worker::remembered::SourceVersion>,
+    pub(crate) default: karaoke_core::SubtitleChoice,
+}
+
 pub(crate) enum SubtitleMessage {
     Source(
         PlayToken,
-        Vec<karaoke_protocol::WireSubtitleTrack>,
-        oneshot::Sender<Option<karaoke_core::SubtitleChoice>>,
+        SubtitleSource,
+        oneshot::Sender<(
+            Option<karaoke_core::SubtitleChoice>,
+            karaoke_core::LyricOffset,
+        )>,
     ),
-    Loaded(PlayToken, karaoke_core::SubtitleChoice, SubtitleRestore),
+    Loaded(
+        PlayToken,
+        karaoke_core::SubtitleChoice,
+        SubtitleRestore,
+        karaoke_core::LyricOffset,
+    ),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -352,6 +366,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.subtitle_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.lyric_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         Some(())

@@ -56,6 +56,15 @@
                         <label id="subtitle-control" for="subtitles" hidden>Subtitles
                             <select id="subtitles" disabled></select>
                         </label>
+                        <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
+                            <div class="video-timing-value">
+                                <span>Lyric timing</span>
+                                <output id="lyric-offset" aria-live="polite">0 ms</output>
+                            </div>
+                            <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−</button>
+                            <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+</button>
+                            <button id="lyric-reset" type="button" disabled>Reset</button>
+                        </div>
                         <div class="video-timing" role="group" aria-label="Video timing relative to audio">
                             <div class="video-timing-value">
                                 <span>Video timing</span>
