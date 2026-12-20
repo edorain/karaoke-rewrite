@@ -32,7 +32,7 @@ use std::{
 
 use karaoke_jobs::{Separator, YtDlp};
 use karaoke_library::FileMediaStore;
-use karaoke_protocol::WireRole;
+use karaoke_protocol::{SessionToken, WireRole};
 use thiserror::Error;
 use tokio::{
     net::TcpListener,
@@ -55,6 +55,8 @@ enum RunError {
     },
     #[error("listener or shutdown signal failed")]
     Io(#[from] io::Error),
+    #[error("cannot generate a session invitation")]
+    Invitation,
     #[error("cannot encode the configured guest join URL as a QR code")]
     JoinQr(#[from] qrcode::types::QrError),
     #[error("server worker failed")]
@@ -75,10 +77,21 @@ async fn bind(address: SocketAddr) -> Result<TcpListener, RunError> {
         .map_err(|source| RunError::Listen { address, source })
 }
 
+fn new_invitation(origin: &str) -> Result<(SessionToken, String), RunError> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_error| RunError::Invitation)?;
+    let invitation = SessionToken::new(bytes);
+    Ok((
+        invitation,
+        format!("{origin}/#invite={}", String::from(invitation)),
+    ))
+}
+
 async fn run(config: Config) -> Result<(), RunError> {
     let guest = bind(config.guest.bind).await?;
     let host = bind(config.host.bind).await?;
-    let tv_routes = tv_routes(&config).await?;
+    let (invitation, join_url) = new_invitation(&config.guest.origin)?;
+    let tv_routes = tv_routes(&config, &join_url).await?;
     let shutdown = CancellationToken::new();
     let connections = TaskTracker::new();
     let (tx, rx) = mpsc::channel(actor::MAILBOX_CAPACITY);
@@ -89,7 +102,7 @@ async fn run(config: Config) -> Result<(), RunError> {
         &mut workers,
         &shutdown,
         (tx.clone(), rx),
-        &config,
+        (&config, &join_url),
         (downloader.clone(), separator),
     )
     .await;
@@ -104,6 +117,7 @@ async fn run(config: Config) -> Result<(), RunError> {
             Listener {
                 endpoint,
                 role,
+                invitation,
                 actor: tx.clone(),
                 shutdown: shutdown.clone(),
                 connections: connections.clone(),
@@ -126,6 +140,14 @@ async fn run(config: Config) -> Result<(), RunError> {
             .await
         });
     }
+    finish(workers, shutdown, connections).await
+}
+
+async fn finish(
+    mut workers: JoinSet<io::Result<()>>,
+    shutdown: CancellationToken,
+    connections: TaskTracker,
+) -> Result<(), RunError> {
     let outcome = tokio::select! {
         signal = shutdown_signal() => signal.map_err(RunError::Io),
         worker = workers.join_next() => worker.map_or(Ok(()), worker_result),
@@ -145,9 +167,9 @@ async fn shutdown_signal() -> io::Result<()> {
     }
 }
 
-async fn tv_routes(config: &Config) -> Result<axum::Router, RunError> {
+async fn tv_routes(config: &Config, join_url: &str) -> Result<axum::Router, RunError> {
     let startup_host_origin = config.startup_qr.then_some(config.host.origin.as_str());
-    let (routes, banner) = web::tv_routes(&config.guest.origin, startup_host_origin)?;
+    let (routes, banner) = web::tv_routes(join_url, &config.host, startup_host_origin)?;
     if config.startup_qr {
         show_startup_qr(banner).await;
     }
@@ -225,7 +247,7 @@ async fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     (tx, rx): (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
-    config: &Config,
+    (config, join_url): (&Config, &str),
     (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
     if let Some(root) = config.library_root.as_deref() {
@@ -233,7 +255,7 @@ async fn start_actor(
             workers,
             shutdown,
             (tx, rx),
-            (config, FileMediaStore::new(root.into())),
+            (config, join_url, FileMediaStore::new(root.into())),
             (downloader, separator),
         )
         .await;
@@ -250,7 +272,7 @@ async fn start_library_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     (tx, rx): (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
-    (config, store): (&Config, FileMediaStore),
+    (config, join_url, store): (&Config, &str, FileMediaStore),
     (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
     let (actor_shutdown, volume) = (shutdown.clone(), config.volume);
@@ -279,7 +301,7 @@ async fn start_library_actor(
     let (normalization, join_qr, lyrics) = start_player_worker(
         workers,
         (store, audio),
-        (config.mpv.clone(), &config.guest.origin),
+        (config.mpv.clone(), join_url),
         player_worker::Controls {
             desired,
             seeks: Some(seek_requests),
@@ -363,7 +385,7 @@ async fn start_subtitle_settings(
 fn start_player_worker(
     workers: &mut JoinSet<io::Result<()>>,
     media: (FileMediaStore, Option<player_worker::AudioInput>),
-    (options, guest_origin): (karaoke_player::MpvOptions, &str),
+    (options, join_url): (karaoke_player::MpvOptions, &str),
     controls: player_worker::Controls,
     lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
 ) -> (
@@ -382,7 +404,7 @@ fn start_player_worker(
         shutdown.clone(),
     );
     let (normalization, plans) = watch::channel(player_worker::normalization::Plan::default());
-    let (join_qr, overlay) = start_join_qr(guest_origin, options.output);
+    let (join_qr, overlay) = start_join_qr(join_url, options.output);
     workers.spawn_blocking(move || {
         let sources = player_worker::Sources {
             store: &store,
@@ -400,16 +422,16 @@ fn start_player_worker(
 }
 
 fn start_join_qr(
-    guest_origin: &str,
+    join_url: &str,
     output: karaoke_player::MpvOutput,
 ) -> (
     Option<watch::Sender<bool>>,
     Option<player_worker::JoinQrOverlay>,
 ) {
-    match web::join_qr_overlay(guest_origin) {
+    match web::join_qr_overlay(join_url) {
         Ok(Some(drawing)) => {
             let idle = if output == karaoke_player::MpvOutput::Fullscreen {
-                match web::idle_qr_overlay(guest_origin) {
+                match web::idle_qr_overlay(join_url) {
                     Ok(idle) => idle,
                     Err(error) => {
                         tracing::warn!(%error, "could not create idle QR overlay");

@@ -16,7 +16,7 @@ KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server
 
 The default executable is `mpv`. Set `KARAOKE_MPV_BIN` to override it, `KARAOKE_MPV_SCREEN` to choose a fullscreen output by name, or `KARAOKE_VOLUME` to set a startup percentage from 0 to 100. Set `KARAOKE_MPV_HEADLESS=true` to use null outputs. The same keys work in the configuration file.
 
-Open `http://127.0.0.1:8787/` in a browser. Once the status reads Live, enter a singer name, search the library and add a song. The host page at `http://127.0.0.1:8788/` adds rescan and pending queue controls.
+Open `http://127.0.0.1:8788/tv` and select **Join on this computer**. Once the status reads Live, enter a singer name, search the library and add a song. The host page at `http://127.0.0.1:8788/` adds rescan and pending queue controls.
 
 - Verify that the video opens fullscreen on the expected display and audio goes to the TV.
 - Add a second song and check Up next and the pending queue. Try Pause, Resume, Restart, Skip and Volume. Check the page in a second tab while playback changes, and reload it to check that the singer name is retained.
@@ -36,10 +36,10 @@ cargo run --locked --offline -p karaoke-server
 
 Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output. Confirm the fullscreen idle screen opens automatically on the TV with no browser interaction. Open `http://127.0.0.1:8788/` on the host for playback controls. The **Open TV display** link remains available for the browser view, including the incoming title and singer during loading.
 
-1. Confirm the idle screen shows the host's LAN URL and a scannable QR. Join from both phones, give them distinct singer names, and search for local songs.
+1. Confirm the idle screen shows the private session URL and a scannable QR. Open the LAN origin directly in a fresh browser and confirm it requests an invitation. Scan the QR on both phones, check that the invitation fragment disappears, give them distinct singer names, and search for local songs.
 2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.
 3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
-4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes.
+4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes. Restart and check that the old invitation link and saved identity require a new scan.
 
 ## Phase 2 native download check
 

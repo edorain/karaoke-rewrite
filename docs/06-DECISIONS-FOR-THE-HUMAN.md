@@ -4,7 +4,7 @@ D1–D4 record the household policy. D5–D12 were selected under delegated auth
 
 | ID | Accepted decision |
 |---|---|
-| D1 | [Local host authority](adr/0001-local-host-authority.md) — Grant Host authority only on a dedicated loopback listener. Check the accepted socket peer, allowed Host and browser Origin on each upgrade. The LAN listener always assigns Guest, even for a previously local token. |
+| D1 | [Session invitation and host authority](adr/0015-session-invitation-authority.md) — Approved 2026-12-21, session admission implemented; remote Host mode pending. Require a per-session invitation for new participants. Any admitted participant may switch between Guest and Host on the LAN without a PIN. The [original loopback-only authority](adr/0001-local-host-authority.md) still governs Host authority until cutover. |
 | D2 | [Duplicate queue entries](adr/0002-duplicate-queue-entries.md) — Allow any singer to queue the same song repeatedly. Give each intentional add its own EntryId. |
 | D3 | [Guest playback controls](adr/0003-guest-playback-controls.md) — Grant guests skip, pause, resume, restart and volume for the shared player. Apply the same playback-state validation as for the host. |
 | D4 | [Clear pending entries](adr/0004-clear-pending-entries.md) — Host clear removes all pending entries and preserves the current entry, playback state and play token. Retain the Phase 2 confirmation step. |

@@ -38,6 +38,7 @@ Applied { state: State, events: Vec<Event> }
 
 ## 4. Identity and roles
 - A client is identified by an opaque, server-issued, random 128-bit token stored in the browser (not an IP, not a username).
+- New LAN identities require the random invitation generated at server startup (ADR 0015). It is distinct from participant tokens and appears in the fragment of the private join URL. The actor validates participant tokens for protected LAN HTTP requests. Both credentials expire at restart. Local TV routes require the configured Host and loopback peer.
 - One client may hold many connections (second tab, reconnect). Connections are tracked per connection id, clients per token.
 - Roles: `Host`, `Guest`. A client cannot claim a role. Host authority comes from a mechanism chosen in an ADR (see decisions D1). It must be enforced on the server.
 - Display names are cosmetic and not unique.
@@ -88,7 +89,7 @@ Every row has a test for each role. Adding a command without adding its row and 
 
 ## 7. Wire protocol (WebSocket, JSON)
 - Every message has `protocol_version`. Unknown fields in client messages are rejected (`deny_unknown_fields`). Maximum message size enforced. Origin checked on upgrade.
-- Client to server: `Hello { token?, last_revision? }`, `Command { command_id, expected_revision?, command }`, `Ping`.
+- Client to server: `Hello { token?, invitation?, last_revision? }`, `Command { command_id, expected_revision?, command }`, `Ping`.
 - Server to client: `Welcome { client_id, role, token? }`, `Snapshot { revision, state }`, `Event { revision, events }`, `Accepted { command_id, revision }`, `Rejected { command_id, reason }`, `Pong`.
 - Reconnect: client sends token and last revision. Server replies with a snapshot (simple, always correct). Event replay is an optimization for later.
 - The protocol crate has snapshot tests (insta) for every message. Changing a snapshot is a deliberate, reviewed act.

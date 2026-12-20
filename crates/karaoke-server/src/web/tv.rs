@@ -29,8 +29,16 @@ struct Join {
 }
 
 impl Display {
-    pub(super) fn new(guest_origin: &str) -> Result<Self, QrError> {
-        if guest_origin
+    pub(super) fn new(join_url: &str) -> Result<Self, QrError> {
+        let text = join_url
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;");
+        if join_url
+            .split('#')
+            .next()
+            .unwrap_or_default()
             .parse::<Uri>()
             .ok()
             .as_ref()
@@ -40,22 +48,20 @@ impl Display {
             return Ok(Self {
                 page: PAGE.replace(
                     "{{join}}",
-                    "<p>Set KARAOKE_GUEST_BIND to your LAN address to let phones join.</p>",
+                    &format!(r#"<p>Set KARAOKE_GUEST_BIND to your LAN address to let phones join.</p><p><a id="join-link" href="{text}">Join on this computer</a></p>"#),
                 ),
                 join: None,
             });
         }
-        let url = format!("{guest_origin}/");
+        let url = join_url.to_owned();
         let code = QrCode::new(&url)?;
         let svg = code
             .render::<svg::Color<'_>>()
             .min_dimensions(256, 256)
             .build();
-        let text = url
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
-        let join = format!(r#"<img src="/tv/join.svg" alt="Scan to join karaoke"><p>{text}</p>"#);
+        let join = format!(
+            r#"<img src="/tv/join.svg" alt="Scan to join karaoke"><p><a id="join-link" href="{text}">{text}</a></p>"#
+        );
         Ok(Self {
             page: PAGE.replace("{{join}}", &join),
             join: Some(Arc::new(Join { url, code, svg })),
@@ -174,7 +180,7 @@ fn response(content_type: &'static str, body: String) -> Response {
     (
         [
             (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "no-cache"),
+            (header::CACHE_CONTROL, "no-store"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         body,

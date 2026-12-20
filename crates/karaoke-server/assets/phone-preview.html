@@ -10,6 +10,10 @@
     <script type="module" src="/assets/phone-preview.mjs"></script>
 </head>
 <body class="guest-phone">
+    <dialog id="join-prompt" aria-labelledby="join-title" aria-describedby="join-description">
+        <h2 id="join-title">Join karaoke</h2>
+        <p id="join-description">Scan the QR on the TV or open a shared invitation link to join this session.</p>
+    </dialog>
     <svg class="symbols" aria-hidden="true">
         <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5m-3 0h6"/></symbol>
         <symbol id="i-library" viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="16" rx="2"/><path d="M4 6v12m6-6 2.5 2.5L17 10"/></symbol>

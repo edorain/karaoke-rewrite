@@ -91,6 +91,7 @@ pub(crate) enum Message {
     },
     Disconnect(ConnectionId),
     Inspect(oneshot::Sender<Diagnostics>),
+    Authenticate(SessionToken, oneshot::Sender<bool>),
     #[cfg(test)]
     LibraryScanned(io::Result<Scanned>),
     LibraryScannedAt(u64, io::Result<Scanned>),
@@ -253,6 +254,12 @@ impl Session {
         Self {
             join_randomness,
             ..Self::new(catalog)
+        }
+    }
+
+    fn authenticate(&self, token: SessionToken, reply: oneshot::Sender<bool>) {
+        if reply.send(self.tokens.contains_key(&token)).is_err() {
+            debug!("authentication requester disconnected");
         }
     }
 

@@ -43,6 +43,7 @@ fn dispatch(session: &mut Session, message: Message) {
             request,
         } => session.command(connection, request),
         Message::Disconnect(connection) => session.disconnect(connection),
+        Message::Authenticate(token, reply) => session.authenticate(token, reply),
         Message::Inspect(reply) => {
             if reply.send(session.diagnostics()).is_err() {
                 debug!("diagnostic requester disconnected");

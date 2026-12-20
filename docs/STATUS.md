@@ -1,5 +1,16 @@
 # Status
 
+## Session admission and remote host access (approved 2026-12-21)
+
+- The human approved Option A: generate a private join link per running session for all QR presentations, require the invitation for new browser identities and retain individual reconnect tokens for admitted participants. Any admitted participant can open Host controls from Session on the LAN without a PIN or approval.
+- The [replacement D1 decision and implementation plan](adr/0015-session-invitation-authority.md) covers session admission, remote Host mode and deployment. The current runtime still uses loopback-only Host authority.
+- [x] Step 1, session admission. One random invitation is generated per running session and used in the idle TV QR, playback overlay and startup QR. New LAN participants must present it. The guest page prompts for a current invitation, clears the fragment after admission and retains the participant token for reconnect. LAN catalog and YouTube requests authenticate with that token. The local TV routes require the configured Host header and loopback peer.
+- VERIFIED. The initial catalog regression failed before implementation. New Rust scenario tests cover missing, invalid and obsolete credentials, invitation access versus participant access, independent identities, same-token reconnect and catalog authentication. The reviewed existing fixtures and protocol snapshot reflect the updated admission requirements. Two new JavaScript tests cover the prompt, invitation removal callback, expired identity and recovery using a current invitation.
+- VERIFIED. `just check` passed with 196 Rust tests passed and twelve skipped, ten JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- VERIFIED. The full native Chromium workflow exercised the join prompt, two invited browsers, fragment removal, authenticated catalog and YouTube access, rejection of an incorrect TV Host header, guest reconnect, obsolete invitation rejection and fresh admission after two restarts, plus existing queue, playback, and download behavior. The opt-in FFmpeg/zbarimg test decoded both rendered mpv QR drawings to the private invitation URL. The TV and startup banner tests compare the invitation QR payload.
+- UNVERIFIED. Physical QR scanning, physical phones and attached-TV display, and deployment to the live Compose stack.
+- Next slice: [ADR 0015 step 2](adr/0015-session-invitation-authority.md#implementation-plan), remote Host mode on the LAN origin. The dedicated loopback Host listener remains available until the cutover.
+
 ## Download filename review (2026-12-20)
 
 - Implemented the first slice of the [download title plan](DOWNLOAD-TITLE-PLAN.md) under [DWQ07](SPEC.md#phase-2-third-slice-download-quality-and-captions) and LIB04. The library resolves titles consistently for scanning, download publication and rename. Existing MP4 names retain the source identifier and options. Host renames retain recognized suffixes and move companions using the complete resulting filename stem.
@@ -61,6 +72,8 @@
 - Potential subsequent maintenance work: consolidate historical status entries and split oversized source files by responsibility as their features are revisited. The `target/` directory also contains active audition material, model files and experiment records. Retain those when cleaning build artifacts.
 
 ## Next development slice
+
+The next active slice is remote Host mode under [ADR 0015](adr/0015-session-invitation-authority.md).
 
 - Priority 1 local lyrics and lyric-only timing ([SUB01–SUB05](SPEC.md#phase-3-shared-subtitle-selection), D19) discovers same-stem UTF-8 SRT, VTT, ASS, SSA and LRC files at playback load. The shared Subtitles selector labels embedded and local sources and restores explicit track choices and Off. Local identities survive changed engine track IDs and host rename. Replaced or removed lyric files retire their settings. Both phone views offer Earlier, Later and Reset for the selected track in 50 ms steps within ±2000 ms. The confirmed per-track timing is persisted with the existing subtitle settings. mpv uses a large high-contrast text style, and the runtime image includes Noto CJK.
 - VERIFIED on 2026-12-20. Seven new default Rust tests cover generation and role admission, strict and bounded timing frames, local companion ownership and lifecycle, timed-text validation, persistent track identities and offsets, changed IDs and replacement. The new opt-in headless mpv test loaded all five supported extensions, rejected malformed input, confirmed a selected track and lyric offset, and reached EOF. The native Chromium regression with local sidecars exercised both roles, independent timing for two tracks, paused adjustments, same-token reconnect, reset, 320 CSS pixel layout and restoration across two server restarts. All eleven opt-in Rust tests passed, including the existing offline soak.
@@ -273,7 +286,7 @@
 
 ## Development launch
 
-Run `KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server`. Open `http://127.0.0.1:8787/` for the guest page, `http://127.0.0.1:8788/` for local host controls, or `http://127.0.0.1:8788/tv` on the attached TV. Both listeners also expose `/health`, `/ws` and `/library`. Omitting the library root leaves the catalog empty.
+Run `KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server`. Open `http://127.0.0.1:8788/` for local host controls or `http://127.0.0.1:8788/tv` for the invitation and TV display. Use the invitation link to admit a guest at `http://127.0.0.1:8787/`. Both listeners also expose `/health`, `/ws` and `/library`. Omitting the library root leaves the catalog empty.
 
 Set `KARAOKE_GUEST_BIND`, `KARAOKE_GUEST_ORIGIN`, `KARAOKE_HOST_BIND` or `KARAOKE_HOST_ORIGIN` as needed. A file named by `KARAOKE_CONFIG` accepts the same keys and `KARAOKE_LIBRARY_ROOT` as `key=value` lines, and environment values take precedence. A wildcard guest bind requires an explicit origin. A debug build with `KARAOKE_DEBUG_STATE=true` exposes `/debug/state` on the host listener.
 

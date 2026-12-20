@@ -11,7 +11,7 @@ use karaoke_jobs::YtDlp;
 use karaoke_protocol::{YouTubeQuery, YouTubeResult, encode_youtube};
 use tokio::sync::Semaphore;
 
-use super::{Listener, authorized};
+use super::{Listener, authorized, participant_authenticated};
 
 #[derive(Clone)]
 pub(super) struct SearchListener {
@@ -34,6 +34,9 @@ pub(super) async fn search(
 ) -> Response {
     if !authorized(&state.listener, peer, &headers) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if !participant_authenticated(&state.listener, &headers).await {
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     let terms = query.q.trim();
     if terms.is_empty()

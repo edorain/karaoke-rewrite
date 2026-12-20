@@ -881,7 +881,7 @@ async function browse(offset = 0) {
     if (libraryFolder.value) params.set("folder", libraryFolder.value === "/" ? "" : libraryFolder.value);
 
     try {
-        const response = await fetch(`/library?${params}`, { signal: request.signal, cache: "no-store" });
+        const response = await fetch(`/library?${params}`, { signal: request.signal, cache: "no-store", headers: session.authorizationHeaders() });
         if (!response.ok) throw new Error("Search failed");
         const page = await response.json();
         if (browseRequest !== request || request.signal.aborted) return;
@@ -934,7 +934,7 @@ async function searchYoutube(event) {
     try {
         const params = new URLSearchParams({ q });
         const response = await fetch(`/youtube/search?${params}`, {
-            method: "POST", signal: request.signal, cache: "no-store",
+            method: "POST", signal: request.signal, cache: "no-store", headers: session.authorizationHeaders(),
         });
         if (youtubeRequest !== request) return;
         if (response.status === 429) {
@@ -960,10 +960,26 @@ async function searchYoutube(event) {
     }
 }
 
+const joinPrompt = document.getElementById("join-prompt");
+function invitationFromFragment() {
+    const value = new URLSearchParams(location.hash.slice(1)).get("invite");
+    return /^[0-9a-f]{32}$/i.test(value ?? "") ? value : null;
+}
+joinPrompt?.addEventListener("cancel", event => event.preventDefault());
+window.addEventListener("hashchange", () => {
+    if (joinPrompt && invitationFromFragment()) location.reload();
+});
 const session = createSessionClient({
+    requiresInvitation: Boolean(joinPrompt),
+    invitation: joinPrompt ? invitationFromFragment() : null,
+    onAdmitted() {
+        if (invitationFromFragment()) history.replaceState(null, "", location.pathname + location.search);
+    },
     onState: render,
     onStatus(status) {
         live = status === "Live";
+        if (joinPrompt && status === "Join required" && !joinPrompt.open) joinPrompt.showModal();
+        if (live && joinPrompt?.open) joinPrompt.close();
         connection.dataset.live = String(live);
         write(connection, status);
         if (!live) {

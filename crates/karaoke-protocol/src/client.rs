@@ -18,6 +18,9 @@ pub enum ClientMessage {
         protocol_version: ProtocolVersion,
         /// Previously issued token, if reconnecting.
         token: Option<SessionToken>,
+        /// Invitation to admit a new participant.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        invitation: Option<SessionToken>,
         /// Last revision applied by this client, if known.
         last_revision: Option<u64>,
     },

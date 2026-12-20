@@ -146,6 +146,9 @@ export function createSessionClient({
     makeSocket = browserSocket,
     schedule = setTimeout,
     storage,
+    requiresInvitation = false,
+    invitation = null,
+    onAdmitted = () => {},
     onState = () => {},
     onStatus = () => {},
     onNotice = () => {},
@@ -167,6 +170,7 @@ export function createSessionClient({
     let model = null;
     let identity = null;
     let rememberedToken = null;
+    let authenticatedToken = null;
     let retryDelay = 500;
     const pending = new Map();
 
@@ -197,6 +201,7 @@ export function createSessionClient({
         if (!started || reconnectScheduled) return;
         ready = false;
         identity = null;
+        authenticatedToken = null;
         reconnectScheduled = true;
         onStatus("Reconnecting");
         if (pending.size) {
@@ -221,6 +226,7 @@ export function createSessionClient({
                         throw new Error("Invalid welcome");
                     }
                     identity = { clientId: frame.client_id, role: frame.role };
+                    authenticatedToken = frame.token ?? submittedToken;
                     if (frame.token) {
                         saveToken(frame.token);
                         onNewSession();
@@ -231,6 +237,10 @@ export function createSessionClient({
                     model = installSnapshot(frame);
                     if (!model) throw new Error("Invalid snapshot");
                     ready = true;
+                    if (invitation) {
+                        invitation = null;
+                        onAdmitted();
+                    }
                     retryDelay = 500;
                     onStatus("Live");
                     onState(model, identity);
@@ -305,7 +315,10 @@ export function createSessionClient({
                 case "pong":
                     break;
                 case "error":
-                    if (frame.code === "invalid_session" && savedToken() === submittedToken) saveToken(null);
+                    if (frame.code === "invalid_session") {
+                        if (savedToken() === submittedToken) saveToken(null);
+                        if (requiresInvitation && !submittedToken) invitation = null;
+                    }
                     connection.close();
                     break;
                 default:
@@ -317,6 +330,11 @@ export function createSessionClient({
     }
 
     function connect() {
+        const submittedToken = savedToken();
+        if (requiresInvitation && !submittedToken && !invitation) {
+            onStatus("Join required");
+            return;
+        }
         let connection;
         try {
             connection = makeSocket();
@@ -325,11 +343,13 @@ export function createSessionClient({
             return;
         }
         socket = connection;
-        const submittedToken = savedToken();
         connection.addEventListener("open", () => {
             if (socket !== connection) return;
             try {
-                send(connection, { type: "hello", token: submittedToken, last_revision: model?.revision ?? null });
+                send(connection, {
+                    type: "hello", token: submittedToken, last_revision: model?.revision ?? null,
+                    ...(invitation ? { invitation } : {}),
+                });
             } catch {
                 connection.close();
             }
@@ -348,6 +368,9 @@ export function createSessionClient({
             started = true;
             onStatus("Connecting");
             connect();
+        },
+        authorizationHeaders() {
+            return authenticatedToken ? { Authorization: `Bearer ${authenticatedToken}` } : {};
         },
         resync() {
             if (ready) socket.close();

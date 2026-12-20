@@ -14,8 +14,9 @@ use axum::{
 };
 use karaoke_core::SongId;
 use karaoke_protocol::{
-    ClientMessage, DecodeError, ErrorCode, LibraryQuery, MAX_INBOUND_BYTES, ServerMessage, VERSION,
-    WireRejection, WireRole, decode_client, encode_diagnostics, encode_library, encode_server,
+    ClientMessage, DecodeError, ErrorCode, LibraryQuery, MAX_INBOUND_BYTES, ServerMessage,
+    SessionToken, VERSION, WireRejection, WireRole, decode_client, encode_diagnostics,
+    encode_library, encode_server,
 };
 use tokio::{
     sync::{Semaphore, mpsc, oneshot},
@@ -43,11 +44,15 @@ mod youtube_tests;
 pub(crate) struct Listener {
     pub(crate) endpoint: Endpoint,
     pub(crate) role: WireRole,
+    pub(crate) invitation: SessionToken,
     pub(crate) actor: mpsc::Sender<Message>,
     pub(crate) shutdown: CancellationToken,
     pub(crate) connections: TaskTracker,
     pub(crate) debug_state: bool,
 }
+
+#[cfg(test)]
+pub(crate) const TEST_INVITATION: SessionToken = SessionToken::new([42; 16]);
 
 const HELLO_LIMIT: Duration = Duration::from_secs(10);
 
@@ -111,24 +116,38 @@ pub(crate) fn router_with_youtube(
 }
 
 pub(crate) fn tv_routes(
-    guest_origin: &str,
+    join_url: &str,
+    host: &Endpoint,
     startup_host_origin: Option<&str>,
 ) -> Result<(Router, Option<String>), qrcode::types::QrError> {
-    let display = tv::Display::new(guest_origin)?;
+    let display = tv::Display::new(join_url)?;
     let banner = startup_host_origin.and_then(|origin| display.startup_banner(origin));
-    Ok((display.router(), banner))
+    let authority = host.authority.clone();
+    let router = display.router().layer(axum::middleware::from_fn(
+        move |ConnectInfo(peer): ConnectInfo<SocketAddr>,
+              request: axum::extract::Request,
+              next: axum::middleware::Next| {
+            let authority = authority.clone();
+            async move {
+                if peer.ip().is_loopback()
+                    && header_matches(request.headers(), header::HOST, &authority)
+                {
+                    next.run(request).await
+                } else {
+                    StatusCode::FORBIDDEN.into_response()
+                }
+            }
+        },
+    ));
+    Ok((router, banner))
 }
 
-pub(crate) fn join_qr_overlay(
-    guest_origin: &str,
-) -> Result<Option<String>, qrcode::types::QrError> {
-    Ok(tv::Display::new(guest_origin)?.overlay())
+pub(crate) fn join_qr_overlay(join_url: &str) -> Result<Option<String>, qrcode::types::QrError> {
+    Ok(tv::Display::new(join_url)?.overlay())
 }
 
-pub(crate) fn idle_qr_overlay(
-    guest_origin: &str,
-) -> Result<Option<String>, qrcode::types::QrError> {
-    Ok(tv::Display::new(guest_origin)?.idle_overlay())
+pub(crate) fn idle_qr_overlay(join_url: &str) -> Result<Option<String>, qrcode::types::QrError> {
+    Ok(tv::Display::new(join_url)?.idle_overlay())
 }
 
 async fn browse_library(
@@ -142,6 +161,9 @@ async fn browse_library(
             && !header_matches(&headers, header::ORIGIN, &listener.endpoint.origin))
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if !participant_authenticated(&listener, &headers).await {
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     if query
         .q
@@ -167,12 +189,40 @@ async fn browse_library(
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     match encode_library(&page) {
-        Ok(text) => ([(header::CONTENT_TYPE, "application/json")], text).into_response(),
+        Ok(text) => (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            text,
+        )
+            .into_response(),
         Err(error) => {
             debug!(%error, "library page could not be serialized");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
+}
+
+async fn participant_authenticated(listener: &Listener, headers: &HeaderMap) -> bool {
+    if listener.role == WireRole::Host {
+        return true;
+    }
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let token = values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|value| SessionToken::try_from(value.to_owned()).ok());
+    let Some(token) = token.filter(|_| values.next().is_none()) else {
+        return false;
+    };
+    let (reply, response) = oneshot::channel();
+    listener
+        .actor
+        .try_send(Message::Authenticate(token, reply))
+        .is_ok()
+        && response.await.unwrap_or(false)
 }
 
 async fn debug_state(
@@ -240,10 +290,18 @@ async fn serve_connection(mut socket: WebSocket, listener: Listener) {
         () = cancelled.cancelled() => return,
         hello = timeout(HELLO_LIMIT, read_hello(&mut socket)) => hello.ok().and_then(Result::ok),
     };
-    let Some(token) = hello else {
+    let Some((token, invitation)) = hello else {
         send_connection_error(&mut socket, ErrorCode::InvalidMessage, &cancelled).await;
         return;
     };
+    if listener.role == WireRole::Guest
+        && token.is_none()
+        && invitation != Some(listener.invitation)
+    {
+        debug!("session admission rejected");
+        send_connection_error(&mut socket, ErrorCode::InvalidSession, &cancelled).await;
+        return;
+    }
     let (outbound, mut incoming) = mpsc::channel(OUTBOUND_CAPACITY);
     let (response, joined) = oneshot::channel();
     let join = Message::Join {
@@ -289,7 +347,7 @@ async fn serve_connection(mut socket: WebSocket, listener: Listener) {
 
 async fn read_hello(
     socket: &mut WebSocket,
-) -> Result<Option<karaoke_protocol::SessionToken>, ErrorCode> {
+) -> Result<(Option<SessionToken>, Option<SessionToken>), ErrorCode> {
     loop {
         let frame = socket
             .recv()
@@ -299,7 +357,9 @@ async fn read_hello(
         match frame {
             Frame::Text(text) => {
                 match decode_client(text.as_str()).map_err(|_error| ErrorCode::InvalidMessage)? {
-                    ClientMessage::Hello { token, .. } => return Ok(token),
+                    ClientMessage::Hello {
+                        token, invitation, ..
+                    } => return Ok((token, invitation)),
                     ClientMessage::Command { .. } | ClientMessage::Ping { .. } => {
                         return Err(ErrorCode::InvalidMessage);
                     }
