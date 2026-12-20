@@ -11,7 +11,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "quer
 getrandom = "0.3.4"
 qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 thiserror = "=2.0.18"
-tokio = { version = "1.54.2", features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }

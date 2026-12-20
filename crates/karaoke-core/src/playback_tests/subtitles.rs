@@ -77,3 +77,39 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn lyric_retrieval_allows_both_roles_only_during_the_current_active_load() {
+    let loading = enqueue(&idle(), 1);
+    let generation = token(&loading);
+    let playing = loaded(&loading);
+    let paused = command(&playing, Command::Pause, Role::Guest);
+    for role in [Role::Host, Role::Guest] {
+        for state in [&playing, &paused] {
+            let applied = apply(
+                state,
+                Command::RetrieveLyrics(generation),
+                &context(role, 2),
+            )
+            .unwrap();
+            assert_eq!(&applied.state, state);
+            assert_eq!(applied.events, Vec::new());
+            assert_eq!(
+                apply(
+                    state,
+                    Command::RetrieveLyrics(PlayToken::new(0)),
+                    &context(role, 2)
+                ),
+                Err(Rejection::StalePlayback)
+            );
+        }
+        assert_eq!(
+            apply(
+                &loading,
+                Command::RetrieveLyrics(generation),
+                &context(role, 2)
+            ),
+            Err(Rejection::InvalidPlaybackState)
+        );
+    }
+}

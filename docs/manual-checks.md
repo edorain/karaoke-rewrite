@@ -179,3 +179,11 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 4. Show the QR again and finish or skip the final song. Confirm the idle TV QR returns. Queue another song and confirm its overlay starts hidden.
 
 The opt-in rendering test `rendered_overlay_decodes_to_the_configured_join_url` requires FFmpeg with libass and `zbarimg`; it verifies the generated symbol without the physical display.
+
+## Phase 3 synchronized lyric retrieval
+
+- Start playback of a song without local or embedded lyrics. On the guest Queue, select Find lyrics, refine the query if needed and choose a synchronized recording. Check the artist, album and duration against the video before selecting Use lyrics.
+- Verify that the lyrics appear on the TV, the host and another guest see the selected shared track, and the previously confirmed audio, position and playback phase are retained. Repeat while paused and with an existing subtitle selected.
+- Adjust lyric timing, stop the server gracefully, disconnect internet access, restart and replay the same song. Verify the retrieved track and timing are restored.
+- Try an unavailable provider, a search with no synchronized match and a song skipped during lookup. Verify the feedback and continued playback. Try a different candidate if the text drifts.
+- Rename an unused song with retrieved lyrics and replay it offline. Delete a disposable song and check that the associated cached lyrics are removed.

@@ -37,6 +37,9 @@ struct Pending {
 }
 
 impl Edits {
+    pub(super) const fn has_pending(&self) -> bool {
+        self.pending.is_some()
+    }
     pub(super) fn reserves(&self, song: &SongId) -> bool {
         self.pending
             .as_ref()
@@ -96,7 +99,7 @@ impl Session {
         request: &ReceiptRequest,
     ) -> Result<(), WireRejection> {
         let edit = self.checked_edit(role, &request.command)?;
-        if self.edits.pending.is_some() {
+        if self.edits.pending.is_some() || self.lyrics.installing.is_some() {
             return Err(WireRejection::Busy);
         }
         match &edit {
@@ -156,6 +159,8 @@ impl Session {
             | Intent::SetVideoOffset { .. }
             | Intent::SetLyricOffset { .. }
             | Intent::SelectSubtitle { .. }
+            | Intent::FindLyrics { .. }
+            | Intent::ChooseLyrics { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return Err(WireRejection::InvalidCommand),

@@ -15,10 +15,10 @@ use crate::player_worker::remembered::{
 
 #[derive(Default)]
 pub(super) struct Subtitles {
-    tracks: Option<Vec<WireSubtitleTrack>>,
+    pub(super) tracks: Option<Vec<WireSubtitleTrack>>,
     pub(super) selected: SubtitleChoice,
     pub(super) offset: LyricOffset,
-    local: BTreeMap<u32, SourceVersion>,
+    pub(super) local: BTreeMap<u32, SourceVersion>,
     remembered: Choices,
     persistence: Option<watch::Sender<Choices>>,
 }
@@ -104,7 +104,7 @@ impl Session {
             play_token: self.state.current()?.play_token.get(),
             tracks: self.subtitles.tracks.clone()?,
             selected: self.subtitles.selected.get(),
-            changing: self.tuning.pending.is_some(),
+            changing: self.tuning.pending.is_some() || self.lyrics.installing.is_some(),
         })
     }
 

@@ -229,6 +229,8 @@ impl Session {
             | Intent::SetVideoOffset { .. }
             | Intent::SetLyricOffset { .. }
             | Intent::SelectSubtitle { .. }
+            | Intent::FindLyrics { .. }
+            | Intent::ChooseLyrics { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return None,

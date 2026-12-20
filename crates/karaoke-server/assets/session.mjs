@@ -259,6 +259,7 @@ export function createSessionClient({
                     break;
                 case "subtitles":
                 case "lyric_timing":
+                case "lyrics":
                     if (ready) onSubtitles(frame);
                     break;
                 case "pitch_tempo":

@@ -203,6 +203,8 @@ pub enum Command {
     Seek(PlayToken),
     /// Requests a shared playback tuning adjustment for a loaded generation.
     Tune(PlayToken, crate::PitchTempoChange),
+    /// Find or install synchronized lyrics for the active song.
+    RetrieveLyrics(PlayToken),
     /// Requests a host-only change of the session loudness leveling preference.
     SetNormalization,
     /// Shows or hides the join QR during the current playback session.

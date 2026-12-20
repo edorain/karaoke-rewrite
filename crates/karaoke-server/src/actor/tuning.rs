@@ -194,7 +194,7 @@ impl Session {
             .worker
             .as_ref()
             .ok_or(WireRejection::InvalidPlaybackState)?;
-        if self.tuning.pending.is_some() {
+        if self.tuning.pending.is_some() || self.lyrics.installing.is_some() {
             return Err(WireRejection::Busy);
         }
         let previous = match change {

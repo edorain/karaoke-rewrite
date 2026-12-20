@@ -118,3 +118,8 @@ main:has(.download-banner:not([hidden])) .host-stack > section {
 }
 
 #delete-song-target { overflow-wrap: anywhere; }
+
+.find-lyrics { grid-column: 1 / -1; min-width: 0; }
+.lyric-search-row { display: flex; gap: .5rem; }
+.lyric-search-row input { min-width: 0; flex: 1; }
+#lyric-candidates { width: 100%; min-width: 0; }

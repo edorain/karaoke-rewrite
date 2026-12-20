@@ -77,6 +77,8 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::TuningSource(token, source, reply) => session.source_reply(token, source, reply),
         Message::StartupTuningFinished(token, settings) => session.started_tuning(token, settings),
         Message::Subtitles(message) => session.subtitle_message(message),
+        Message::LyricsFound(request, result) => session.lyrics_found(&request, result),
+        Message::LyricsInstalled(result) => session.lyrics_installed(result),
         Message::BrowseLibrary { query, reply } => session.browse_reply(&query, reply),
     }
 }

@@ -78,5 +78,9 @@ impl From<ProtocolVersion> for u8 {
     }
 }
 
+mod lyrics;
+#[cfg(test)]
+mod lyrics_tests;
 #[cfg(test)]
 mod subtitle_tests;
+pub use lyrics::{LyricCandidate, LyricStatus, RetrievedLyrics, decode_lyric_candidates};

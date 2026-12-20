@@ -11,7 +11,7 @@ RUN curl --fail --silent --show-error --location \
 
 FROM node:24-trixie-slim AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg mpv fonts-noto-cjk python3 socat \
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg mpv fonts-noto-cjk python3 socat \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/docker/karaoke-tv-player /usr/local/bin/karaoke-tv-player
 RUN chmod 0555 /usr/local/bin/karaoke-tv-player
@@ -20,7 +20,7 @@ ENTRYPOINT ["/usr/local/bin/karaoke-server"]
 FROM runtime AS instrumentals
 ARG KARAOKE_TORCH_VARIANT=cu126
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl python3-venv \
+    && apt-get install -y --no-install-recommends python3-venv \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/karaoke-demucs \
     && /opt/karaoke-demucs/bin/pip install --no-cache-dir \

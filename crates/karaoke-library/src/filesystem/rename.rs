@@ -1,13 +1,14 @@
 use std::{
     collections::BTreeMap,
-    fs::File,
-    io,
+    fs::{File, Metadata},
+    io::{self, Read as _, Write as _},
     os::fd::{AsFd, BorrowedFd},
+    os::unix::fs::MetadataExt,
 };
 
 use camino::Utf8Path;
 use karaoke_core::SongId;
-use rustix::fs::{self, AtFlags, Dir, RenameFlags};
+use rustix::fs::{self, AtFlags, Dir, Mode, OFlags, RenameFlags};
 
 use super::{FileMediaStore, is_mp4, open_media};
 
@@ -80,12 +81,19 @@ impl FileMediaStore {
         let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
         let directory = self.open_parent(parent)?;
         let directory = directory.as_fd();
-        let (videos, names) = companion_candidates(directory, stem, None)?;
+        let (videos, mut names) = companion_candidates(directory, stem, None)?;
+        let source = self.open_song(song)?.metadata()?;
+        let version = source_key(&source);
+        names.extend(private_lyrics(directory, &source)?);
         Ok(names
             .into_iter()
+            .filter(|name| {
+                retrieved_suffix(name, stem)
+                    .is_none_or(|suffix| suffix.ends_with(&format!("-{version}.lrc")))
+            })
             .take(32)
             .map(|name| {
-                if ambiguous(&videos, stem, &name) {
+                if !name.starts_with(".karaoke-lrclib-") && ambiguous(&videos, stem, &name) {
                     return Err(io::Error::other(format!(
                         "ambiguous lyric companion: {name}"
                     )));
@@ -95,6 +103,78 @@ impl FileMediaStore {
                 Ok((name, file))
             })
             .collect())
+    }
+
+    /// Installs a provider track without replacing an existing file.
+    /// The filename includes the source version so replacement retires old lyrics.
+    ///
+    /// # Errors
+    /// Returns an error if the source has changed, the name is ambiguous or installation fails.
+    pub fn install_lyrics(
+        &self,
+        song: &SongId,
+        source: &Metadata,
+        id: u64,
+        text: &str,
+    ) -> io::Result<(String, File)> {
+        let path = Utf8Path::new(song.as_str());
+        let stem = path.file_stem().ok_or(io::ErrorKind::InvalidInput)?;
+        let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let version = source_key(source);
+        let companion = format!("{stem}.lrclib-{id}-{version}.lrc");
+        let private = format!(".karaoke-lrclib-{version}-{id}.lrc");
+        let directory = self.open_parent(parent)?;
+        let directory = directory.as_fd();
+        let (videos, mut names) = companion_candidates(directory, stem, None)?;
+        let private_names = private_lyrics(directory, source)?;
+        let name = if companion.len() > 247 || private_names.contains(&private) {
+            private
+        } else {
+            companion
+        };
+        names.extend(private_names);
+        if ambiguous(&videos, stem, &name)
+            || text.len() > 1024 * 1024
+            || source_key(&self.open_song(song)?.metadata()?) != version
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        if let Ok(file) = open_media(directory, Utf8Path::new(&name)) {
+            let mut existing = String::new();
+            file.try_clone()?
+                .take(1024 * 1024 + 1)
+                .read_to_string(&mut existing)?;
+            if existing == text {
+                return Ok((name.clone(), open_media(directory, Utf8Path::new(&name))?));
+            }
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        check_lyric_capacity(&names, stem, &version)?;
+        let (staging, fd) = lyric_staging(directory, &name)?;
+        let result = (|| {
+            let mut file = File::from(fd);
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            if source_key(&self.open_song(song)?.metadata()?) != version {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            fs::renameat_with(
+                directory,
+                staging.as_str(),
+                directory,
+                name.as_str(),
+                RenameFlags::NOREPLACE,
+            )?;
+            fs::fsync(directory)?;
+            Ok((name.clone(), open_media(directory, Utf8Path::new(&name))?))
+        })();
+        if result.is_err() {
+            match fs::unlinkat(directory, staging.as_str(), AtFlags::empty()) {
+                Ok(()) | Err(rustix::io::Errno::NOENT) => (),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        result
     }
 
     /// Renames an MP4 and its same-stem subtitles without overwriting any path.
@@ -125,7 +205,7 @@ impl FileMediaStore {
         for name in companions(directory, stem, Some(rename.title()))? {
             let suffix = subtitle_suffix(&name, stem)
                 .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-            let target = format!("{}{suffix}", rename.title());
+            let target = renamed_companion(&name, stem, rename.title(), suffix);
             check_vacant(directory, &target)?;
             moves.push((name, target));
         }
@@ -201,10 +281,45 @@ fn subtitle_suffix<'a>(name: &'a str, stem: &str) -> Option<&'a str> {
     if !matches!(extension.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc") {
         return None;
     }
-    if tag.is_empty() || tag.strip_prefix('.').is_some_and(language_tag) {
+    if tag.is_empty()
+        || tag.strip_prefix('.').is_some_and(language_tag)
+        || retrieved_suffix(name, stem).is_some()
+    {
         return Some(suffix);
     }
     None
+}
+
+fn renamed_companion(name: &str, old: &str, new: &str, suffix: &str) -> String {
+    let target = format!("{new}{suffix}");
+    if target.len() > 247
+        && let Some(retrieved) = retrieved_suffix(name, old)
+        && let Some((id, version)) = retrieved
+            .strip_suffix(".lrc")
+            .and_then(|value| value.split_once('-'))
+    {
+        return format!(".karaoke-lrclib-{version}-{id}.lrc");
+    }
+    target
+}
+
+fn retrieved_suffix<'a>(name: &'a str, stem: &str) -> Option<&'a str> {
+    let suffix = name.strip_prefix(stem)?.strip_prefix(".lrclib-")?;
+    let key = suffix.strip_suffix(".lrc")?;
+    key.bytes()
+        .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        .then_some(suffix)
+}
+
+fn source_key(source: &Metadata) -> String {
+    format!(
+        "{:x}-{:x}-{:x}-{:x}-{:x}",
+        source.dev(),
+        source.ino(),
+        source.len(),
+        source.mtime(),
+        source.mtime_nsec()
+    )
 }
 
 fn language_tag(tag: &str) -> bool {
@@ -253,6 +368,65 @@ pub(super) fn move_between(
         completed.push((from.as_str(), to.as_str()));
     }
     Ok(())
+}
+
+pub(super) fn private_lyrics(
+    directory: BorrowedFd<'_>,
+    source: &Metadata,
+) -> io::Result<Vec<String>> {
+    let prefix = format!(".karaoke-lrclib-{}-", source_key(source));
+    let mut names = Vec::new();
+    for entry in Dir::read_from(directory)? {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().to_str() else {
+            continue;
+        };
+        if name
+            .strip_prefix(&prefix)
+            .and_then(|suffix| suffix.strip_suffix(".lrc"))
+            .is_some_and(|id| id.parse::<u64>().is_ok())
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+fn check_lyric_capacity(names: &[String], stem: &str, version: &str) -> io::Result<()> {
+    if names
+        .iter()
+        .filter(|name| {
+            retrieved_suffix(name, stem)
+                .is_none_or(|suffix| suffix.ends_with(&format!("-{version}.lrc")))
+        })
+        .take(32)
+        .count()
+        >= 32
+    {
+        return Err(io::ErrorKind::StorageFull.into());
+    }
+    Ok(())
+}
+
+fn lyric_staging(
+    directory: BorrowedFd<'_>,
+    name: &str,
+) -> io::Result<(String, std::os::fd::OwnedFd)> {
+    for attempt in 0..32_u32 {
+        let staging = format!("{name}.new-{attempt}");
+        match fs::openat(
+            directory,
+            staging.as_str(),
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        ) {
+            Ok(fd) => return Ok((staging, fd)),
+            Err(rustix::io::Errno::EXIST) => (),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
 }
 
 #[cfg(test)]

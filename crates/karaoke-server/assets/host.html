@@ -56,6 +56,19 @@
                         <label id="subtitle-control" for="subtitles" hidden>Subtitles
                             <select id="subtitles" disabled></select>
                         </label>
+                        <div id="find-lyrics-control" class="find-lyrics" hidden>
+                            <label for="lyric-query">Find lyrics</label>
+                            <div class="lyric-search-row">
+                                <input id="lyric-query" type="search" maxlength="128" placeholder="Song or artist">
+                                <button type="button" id="find-lyrics">Find</button>
+                            </div>
+                            <output id="lyric-search-status" aria-live="polite"></output>
+                            <div id="lyric-candidate-control" hidden>
+                                <label for="lyric-candidates">Recording</label>
+                                <select id="lyric-candidates"></select>
+                                <button id="choose-lyrics" type="button">Use lyrics</button>
+                            </div>
+                        </div>
                         <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
                             <div class="video-timing-value">
                                 <span>Lyric timing</span>

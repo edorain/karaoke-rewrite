@@ -36,6 +36,7 @@ mod instrumentals;
 #[cfg(test)]
 mod join_qr_tests;
 mod library;
+mod lyrics;
 mod mailbox;
 mod normalization;
 #[cfg(test)]
@@ -109,6 +110,11 @@ pub(crate) enum Message {
     ),
     StartupTuningFinished(PlayToken, crate::player_worker::remembered::Settings),
     Subtitles(SubtitleMessage),
+    LyricsFound(
+        crate::lyrics_worker::Lookup,
+        Result<Vec<karaoke_protocol::RetrievedLyrics>, karaoke_protocol::LyricStatus>,
+    ),
+    LyricsInstalled(crate::player_worker::lyrics::Installed),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     InstrumentalsReconciled(Reconciled),
@@ -198,6 +204,7 @@ pub(crate) struct Session {
     seek: seek::Seek,
     tuning: tuning::Tuning,
     subtitles: subtitles::Subtitles,
+    lyrics: lyrics::Lyrics,
     normalization: normalization::Normalization,
     player: Option<watch::Sender<Desired>>,
     join_qr: Option<watch::Sender<bool>>,
@@ -228,6 +235,7 @@ impl Session {
             seek: seek::Seek::default(),
             tuning: tuning::Tuning::default(),
             subtitles: subtitles::Subtitles::default(),
+            lyrics: lyrics::Lyrics::default(),
             normalization: normalization::Normalization::default(),
             player: None,
             join_qr: None,
@@ -369,6 +377,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.lyric_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.lyrics.frame(singer, self.lyric_duration()) {
             outbound.try_send(frame).ok()?;
         }
         Some(())
@@ -616,7 +627,12 @@ impl Session {
         intent: &Intent,
         tuning: Option<(PlayToken, karaoke_core::PitchTempoChange)>,
     ) -> Option<Outcome> {
-        let result = if let Some((token, change)) = tuning {
+        let result = if matches!(
+            intent,
+            Intent::FindLyrics { .. } | Intent::ChooseLyrics { .. }
+        ) {
+            self.lyrics_command(id, intent)
+        } else if let Some((token, change)) = tuning {
             self.request_tuning(id, token, change)
         } else if let Intent::Seek {
             play_token,
@@ -652,6 +668,7 @@ impl Session {
         if load_changed {
             self.reset_audio();
             self.reset_tuning();
+            self.lyrics.reset();
             self.reset_normalization();
         }
         self.update_player();
@@ -762,6 +779,7 @@ pub(crate) async fn run_with_library(
             video_timing: None,
             subtitle_settings: None,
             join_qr: None,
+            lyrics: None,
         },
         None,
         None,
@@ -785,6 +803,11 @@ pub(crate) type NormalizationChannels = (
     watch::Sender<crate::player_worker::normalization::Plan>,
 );
 
+pub(crate) type LyricsWorkers = (
+    mpsc::Sender<crate::lyrics_worker::Lookup>,
+    mpsc::Sender<crate::player_worker::lyrics::Install>,
+);
+
 pub(crate) struct LibraryWorkers {
     pub(crate) requests: mpsc::Sender<()>,
     pub(crate) player: watch::Sender<Desired>,
@@ -797,6 +820,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
     pub(crate) subtitle_settings: Option<crate::player_worker::remembered::subtitles::Persistence>,
     pub(crate) join_qr: Option<watch::Sender<bool>>,
+    pub(crate) lyrics: Option<LyricsWorkers>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -811,6 +835,7 @@ pub(crate) async fn run_with_workers(
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
     session.join_qr = workers.join_qr;
+    session.lyrics.workers = workers.lyrics;
     session.seek.worker = seeks;
     session.tuning.worker = tuning;
     if let Some(persistence) = workers.video_timing {

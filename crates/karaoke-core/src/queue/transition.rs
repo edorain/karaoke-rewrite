@@ -52,7 +52,10 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
         Command::Resume => playback::resume(&mut next)?,
-        Command::SelectAudio(token) | Command::Seek(token) | Command::Tune(token, _) => {
+        Command::SelectAudio(token)
+        | Command::Seek(token)
+        | Command::Tune(token, _)
+        | Command::RetrieveLyrics(token) => {
             if next
                 .current()
                 .is_none_or(|current| current.play_token != token)
@@ -145,6 +148,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Resume
         | Command::SelectAudio(_)
         | Command::Tune(_, _)
+        | Command::RetrieveLyrics(_)
         | Command::SetJoinQr(_)
         | Command::SetVolume(_) => false,
     }

@@ -21,6 +21,13 @@ const normalizationStatus = pick("normalization-status");
 const subtitleControl = pick("subtitle-control");
 const subtitleSelect = pick("subtitles");
 const lyricControl = pick("lyric-timing-control");
+const findLyricsControl = pick("find-lyrics-control");
+const lyricQuery = pick("lyric-query");
+const findLyrics = pick("find-lyrics");
+const lyricSearchStatus = pick("lyric-search-status");
+const lyricCandidateControl = pick("lyric-candidate-control");
+const lyricCandidates = pick("lyric-candidates");
+const chooseLyrics = pick("choose-lyrics");
 const lyricOffset = pick("lyric-offset");
 const lyricEarlier = pick("lyric-earlier");
 const lyricLater = pick("lyric-later");
@@ -130,6 +137,8 @@ let seekRange = null;
 let confirmedTuning = null;
 let confirmedSubtitles = null;
 let confirmedLyrics = null;
+let lyricRetrieval = null;
+let lyricQueryToken = null;
 let normalization = null;
 let loudness = null;
 let seekGesture = null;
@@ -332,6 +341,8 @@ function render(model, identity) {
         confirmedTuning = null;
         confirmedSubtitles = null;
         confirmedLyrics = null;
+        lyricRetrieval = null;
+        lyricQueryToken = null;
     }
     renderSeek();
     if (guestPlayback) {
@@ -407,7 +418,37 @@ function renderTuning() {
     }
 }
 
+function renderLyricRetrieval() {
+    const token = confirmedSubtitles?.play_token;
+    const active = live && token != null && ["playing", "paused"].includes(view?.playback.type);
+    findLyricsControl.hidden = !active;
+    if (!active) return;
+    if (lyricQueryToken !== token) {
+        lyricQueryToken = token;
+        lyricQuery.value = (view.playback.entry?.title ?? "").slice(0, 128);
+        lyricCandidates.replaceChildren();
+    }
+    const result = lyricRetrieval?.play_token === token ? lyricRetrieval : null;
+    const busy = ["searching", "installing"].includes(result?.status);
+    findLyrics.disabled = busy;
+    lyricQuery.disabled = busy;
+    const messages = { searching: "Finding synchronized lyrics…", results: "Choose the matching recording.", empty: "No synchronized lyrics found.", failed: "Couldn’t reach LRCLIB. Try again.", timeout: "LRCLIB took too long. Try again.", invalid_response: "LRCLIB returned unusable data. Try again.", rate_limited: "LRCLIB is busy. Try again later.", installing: "Saving lyrics…", selected: "Lyrics selected.", installation_failed: "Couldn’t activate lyrics. Try again." };
+    write(lyricSearchStatus, result?.status === "results" && result.duration_ms ? `Choose the matching recording · video ${formatPosition(result.duration_ms)}` : messages[result?.status] ?? "");
+    const candidates = result?.candidates ?? [];
+    lyricCandidateControl.hidden = candidates.length === 0 || result?.status === "selected";
+    if (lyricCandidates.options.length !== candidates.length || candidates.some((candidate, index) => lyricCandidates.options[index]?.value !== String(candidate.id))) {
+        lyricCandidates.replaceChildren(...candidates.map(candidate => {
+            const option = document.createElement("option");
+            option.value = String(candidate.id);
+            option.textContent = [candidate.title, candidate.artist, candidate.album, formatPosition(candidate.duration_ms)].filter(Boolean).join(" · ");
+            return option;
+        }));
+    }
+    chooseLyrics.disabled = busy || !candidates.length || confirmedSubtitles.changing;
+}
+
 function renderSubtitles() {
+    renderLyricRetrieval();
     const active = live && confirmedSubtitles && confirmedSubtitles.tracks.length > 0
         && ["playing", "paused"].includes(view?.playback.type);
     subtitleControl.hidden = !active;
@@ -738,6 +779,8 @@ const session = createSessionClient({
             confirmedTuning = null;
             confirmedSubtitles = null;
             confirmedLyrics = null;
+        lyricRetrieval = null;
+        lyricQueryToken = null;
             normalization = null;
             loudness = null;
             refreshLoudness();
@@ -795,7 +838,8 @@ const session = createSessionClient({
         }
     },
     onSubtitles(frame) {
-        if (frame.type === "lyric_timing") confirmedLyrics = frame;
+        if (frame.type === "lyrics") lyricRetrieval = frame;
+        else if (frame.type === "lyric_timing") confirmedLyrics = frame;
         else confirmedSubtitles = frame;
         renderSubtitles();
     },
@@ -951,6 +995,19 @@ for (let value = 75; value <= 125; value += 1) {
     tempoControl.append(option);
 }
 
+findLyrics.addEventListener("click", () => {
+    if (!findLyrics.disabled && confirmedSubtitles && lyricQuery.value.trim()) {
+        dispatch({ type: "find_lyrics", play_token: confirmedSubtitles.play_token, query: lyricQuery.value.trim() });
+    }
+});
+lyricQuery.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); findLyrics.click(); }
+});
+chooseLyrics.addEventListener("click", () => {
+    if (!chooseLyrics.disabled && confirmedSubtitles) {
+        dispatch({ type: "choose_lyrics", play_token: confirmedSubtitles.play_token, candidate_id: Number(lyricCandidates.value) });
+    }
+});
 subtitleSelect.addEventListener("change", () => {
     if (!subtitleSelect.disabled && confirmedSubtitles) {
         dispatch({ type: "select_subtitle", play_token: confirmedSubtitles.play_token, track_id: Number(subtitleSelect.value) });

@@ -7,7 +7,7 @@ use camino::Utf8Path;
 use karaoke_core::SongId;
 use rustix::fs::{self, AtFlags, Mode};
 
-use super::rename::{companions, move_between};
+use super::rename::{companions, move_between, private_lyrics};
 use super::{DIRECTORY_FLAGS, FileMediaStore, is_mp4, open_beneath, open_media};
 
 impl FileMediaStore {
@@ -31,8 +31,12 @@ impl FileMediaStore {
         }
         let directory = self.open_parent(parent)?;
         let directory = directory.as_fd();
-        open_media(directory, Utf8Path::new(source))?;
+        let media = open_media(directory, Utf8Path::new(source))?;
         let mut files = companions(directory, stem, None)?;
+        for name in private_lyrics(directory, &media.metadata()?)? {
+            open_media(directory, Utf8Path::new(&name))?;
+            files.push(name);
+        }
         // Keep the video in its original location until all subtitles move.
         files.push(source.to_owned());
         let moves: Vec<_> = files

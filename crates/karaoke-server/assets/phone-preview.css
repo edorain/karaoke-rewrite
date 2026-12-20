@@ -413,3 +413,8 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 }
 .video-timing-value { display: grid; font-size: .85rem; }
 .video-timing button { min-width: 44px; min-height: 44px; padding-inline: 8px; }
+
+.find-lyrics { grid-column: 1 / -1; min-width: 0; }
+.lyric-search-row { display: flex; gap: .5rem; }
+.lyric-search-row input { min-width: 0; flex: 1; }
+#lyric-candidates { width: 100%; min-width: 0; }

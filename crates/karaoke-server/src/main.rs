@@ -5,6 +5,7 @@ pub mod config;
 pub mod download_worker;
 pub mod library_worker;
 pub mod loudness_worker;
+pub mod lyrics_worker;
 pub mod player_worker;
 pub mod separator_worker;
 pub mod web;
@@ -274,7 +275,7 @@ async fn start_library_actor(
         })
         .unzip();
     let (options, volume) = (config.mpv.clone(), config.volume);
-    let (normalization, join_qr) = start_player_worker(
+    let (normalization, join_qr, lyrics) = start_player_worker(
         workers,
         (store, audio),
         (options, &config.guest.origin),
@@ -301,6 +302,7 @@ async fn start_library_actor(
                 video_timing,
                 subtitle_settings,
                 join_qr,
+                lyrics: Some(lyrics),
             },
             Some(seeks),
             Some(tuning),
@@ -362,9 +364,14 @@ fn start_player_worker(
     (options, guest_origin): (karaoke_player::MpvOptions, &str),
     controls: player_worker::Controls,
     lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
-) -> (actor::NormalizationChannels, Option<watch::Sender<bool>>) {
+) -> (
+    actor::NormalizationChannels,
+    Option<watch::Sender<bool>>,
+    actor::LyricsWorkers,
+) {
     let (store, audio) = media;
     let (actor, shutdown) = lifetime;
+    let (lyrics, installs) = start_lyrics_worker(workers, &actor, &shutdown);
     let analyzer = loudness_worker::start(
         workers,
         store.clone(),
@@ -382,12 +389,12 @@ fn start_player_worker(
         player_worker::run_with_normalization(
             sources,
             options,
-            (controls, Some(plans), overlay),
+            (controls, Some(plans), overlay, Some(installs)),
             &actor,
             &shutdown,
         )
     });
-    ((analyzer, normalization), join_qr)
+    ((analyzer, normalization), join_qr, lyrics)
 }
 
 fn start_join_qr(
@@ -464,4 +471,18 @@ async fn drain(
     connections.close();
     connections.wait().await;
     result
+}
+
+fn start_lyrics_worker(
+    workers: &mut JoinSet<io::Result<()>>,
+    actor: &mpsc::Sender<actor::Message>,
+    shutdown: &CancellationToken,
+) -> (
+    actor::LyricsWorkers,
+    mpsc::Receiver<player_worker::lyrics::Install>,
+) {
+    let (lookup, lookups) = mpsc::channel(1);
+    let (install, installs) = mpsc::channel(1);
+    workers.spawn(lyrics_worker::run(lookups, actor.clone(), shutdown.clone()));
+    ((lookup, install), installs)
 }

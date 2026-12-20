@@ -422,3 +422,61 @@ fn local_lyrics_follow_companion_ownership_and_survive_rename() {
     store.delete_song(rename.destination()).unwrap();
     assert!(!root.path().join("新曲.zh-Hant.lrc").exists());
 }
+#[test]
+fn retrieved_lyrics_survive_rename_but_not_source_replacement() {
+    let root = tempfile::tempdir().unwrap();
+    let store = FileMediaStore::new(root.path().to_str().unwrap().into());
+    let song = SongId::new("Song.mp4".to_owned()).unwrap();
+    fs::write(root.path().join("Song.mp4"), b"video").unwrap();
+    let source = store.open_song(&song).unwrap().metadata().unwrap();
+    store
+        .install_lyrics(&song, &source, 42, "[00:01.00] line")
+        .unwrap();
+    assert_eq!(store.local_subtitles(&song).unwrap().len(), 1);
+    let rename = crate::SongRename::new(song, "New".to_owned()).unwrap();
+    store.rename_song(&rename).unwrap();
+    assert_eq!(
+        store.local_subtitles(rename.destination()).unwrap().len(),
+        1
+    );
+    fs::write(root.path().join("New.mp4"), b"replacement video").unwrap();
+    assert!(
+        store
+            .local_subtitles(rename.destination())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn retrieval_supports_a_maximum_length_song_name_and_deletes_the_private_cache() {
+    let root = tempfile::tempdir().unwrap();
+    let store = FileMediaStore::new(root.path().to_str().unwrap().into());
+    let name = format!("{}.mp4", "a".repeat(251));
+    let song = SongId::new(name.clone()).unwrap();
+    fs::write(root.path().join(name), b"video").unwrap();
+    let source = store.open_song(&song).unwrap().metadata().unwrap();
+    store
+        .install_lyrics(&song, &source, 42, "[00:01.00] line")
+        .unwrap();
+    assert_eq!(store.local_subtitles(&song).unwrap().len(), 1);
+    let rename = crate::SongRename::new(song, "Short".to_owned()).unwrap();
+    store.rename_song(&rename).unwrap();
+    assert_eq!(
+        store.local_subtitles(rename.destination()).unwrap().len(),
+        1
+    );
+    let source = store
+        .open_song(rename.destination())
+        .unwrap()
+        .metadata()
+        .unwrap();
+    store
+        .install_lyrics(rename.destination(), &source, 43, "[00:02.00] second")
+        .unwrap();
+    let long = crate::SongRename::new(rename.destination().clone(), "a".repeat(251)).unwrap();
+    store.rename_song(&long).unwrap();
+    assert_eq!(store.local_subtitles(long.destination()).unwrap().len(), 2);
+    store.delete_song(long.destination()).unwrap();
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+}

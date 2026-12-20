@@ -66,7 +66,7 @@ impl MpvPlayer {
             "sub-add",
             path,
             "auto",
-            format!("Local: {name}")
+            subtitle_label(name)
         ])));
         self.runtime.block_on(engine.exchange(json!([
             "set_property",
@@ -291,5 +291,24 @@ mod local_tests {
             "webvtt",
             "WEBVTT\n\n00:03.000 --> 00:01.000\nLyrics"
         ));
+    }
+}
+
+fn subtitle_label(name: &str) -> String {
+    if name.starts_with(".karaoke-lrclib-")
+        && let Some(id) = name
+            .strip_suffix(".lrc")
+            .and_then(|stem| stem.rsplit_once('-'))
+            .map(|(_, id)| id)
+    {
+        return format!("LRCLIB: recording {id}");
+    }
+    if let Some((_, suffix)) = name.rsplit_once(".lrclib-")
+        && let Some((id, _)) = suffix.split_once('-')
+        && id.parse::<u64>().is_ok()
+    {
+        format!("LRCLIB: recording {id}")
+    } else {
+        format!("Local: {name}")
     }
 }

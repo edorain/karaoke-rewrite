@@ -24,6 +24,8 @@ use tracing::{debug, warn};
 use crate::actor::{ConnectionId, Message};
 
 pub mod join_qr;
+/// Retrieved lyric installation.
+pub mod lyrics;
 pub mod normalization;
 pub mod remembered;
 mod subtitles;
@@ -164,7 +166,7 @@ pub(crate) fn run_with_controls(
     run_engine(
         sources,
         options,
-        (controls, None, None, None),
+        (controls, None, None, None, None),
         actor,
         shutdown,
     )
@@ -180,7 +182,7 @@ pub(crate) fn run_with_normalization(
     run_engine(
         sources,
         options,
-        (controls.0, controls.1, Some(actor), controls.2),
+        (controls.0, controls.1, Some(actor), controls.2, controls.3),
         actor,
         shutdown,
     )
@@ -190,6 +192,7 @@ type NormalizationControls = (
     Controls,
     Option<watch::Receiver<Plan>>,
     Option<JoinQrOverlay>,
+    Option<mpsc::Receiver<lyrics::Install>>,
 );
 
 type EngineControls<'a> = (
@@ -197,6 +200,7 @@ type EngineControls<'a> = (
     Option<watch::Receiver<Plan>>,
     Option<&'a mpsc::Sender<Message>>,
     Option<JoinQrOverlay>,
+    Option<mpsc::Receiver<lyrics::Install>>,
 );
 
 fn run_engine(
@@ -215,11 +219,10 @@ fn run_engine(
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    (controls, plans, subtitle_actor, mut join_qr): EngineControls<'_>,
+    (controls, plans, subtitle_actor, mut join_qr, mut lyrics): EngineControls<'_>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
-    let runtime = Handle::current();
     let mut startup = Startup::new(&controls, actor, subtitle_actor, plans);
     let Controls {
         mut desired,
@@ -254,6 +257,9 @@ fn follow(
         {
             break;
         }
+        if !lyrics::service(player, sources.store, actor, &desired, &mut lyrics) {
+            break;
+        }
         if let Some(track) = previous
             .track
             .as_ref()
@@ -267,7 +273,7 @@ fn follow(
             }
         } else {
             // watch::Receiver::changed and cancellation are cancel safe.
-            let changed = runtime.block_on(async {
+            let changed = Handle::current().block_on(async {
                 tokio::select! {
                     () = shutdown.cancelled() => false,
                     change = desired.changed() => change.is_ok(),

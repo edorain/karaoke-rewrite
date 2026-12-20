@@ -190,6 +190,19 @@ pub enum WireLoudness {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServerMessage {
+    /// Private synchronized-lyric lookup result.
+    Lyrics {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Active playback generation.
+        play_token: u64,
+        /// Current lookup or installation outcome.
+        status: crate::LyricStatus,
+        /// Current media duration when known.
+        duration_ms: Option<u64>,
+        /// Available recording candidates.
+        candidates: Vec<crate::LyricCandidate>,
+    },
     /// Private confirmation of connection identity and authority.
     Welcome {
         /// Protocol version.

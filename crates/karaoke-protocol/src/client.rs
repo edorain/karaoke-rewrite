@@ -192,6 +192,20 @@ pub enum Intent {
         /// Engine track ID, or zero for Off.
         track_id: u32,
     },
+    /// Searches for synchronized lyrics for the active load.
+    FindLyrics {
+        /// Current playback generation.
+        play_token: u64,
+        /// Search keywords.
+        query: String,
+    },
+    /// Chooses a result from the requester's most recent search.
+    ChooseLyrics {
+        /// Current playback generation.
+        play_token: u64,
+        /// Provider result ID.
+        candidate_id: u64,
+    },
     /// Enable or bypass automatic loudness leveling for this session.
     SetNormalization {
         /// Whether automatic leveling is enabled.
@@ -240,6 +254,8 @@ impl Intent {
             | Self::SetVideoOffset { .. }
             | Self::SetLyricOffset { .. }
             | Self::SelectSubtitle { .. }
+            | Self::FindLyrics { .. }
+            | Self::ChooseLyrics { .. }
             | Self::SetJoinQr { .. }
             | Self::SetVolume { .. } => false,
         }
@@ -272,6 +288,8 @@ impl Intent {
             | Self::SetVideoOffset { .. }
             | Self::SetLyricOffset { .. }
             | Self::SelectSubtitle { .. }
+            | Self::FindLyrics { .. }
+            | Self::ChooseLyrics { .. }
             | Self::SetVolume { .. }
             | Self::SetJoinQr { .. }
             | Self::SetNormalization { .. } => false,
@@ -312,6 +330,9 @@ impl TryFrom<Intent> for Command {
             Intent::Resume => Self::Resume,
             Intent::Seek { play_token, .. } => Self::Seek(PlayToken::new(play_token)),
             Intent::SelectAudio { play_token, .. } => Self::SelectAudio(PlayToken::new(play_token)),
+            Intent::FindLyrics { play_token, .. } | Intent::ChooseLyrics { play_token, .. } => {
+                Self::RetrieveLyrics(PlayToken::new(play_token))
+            }
             Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
             | Intent::SetLyricOffset { .. }
