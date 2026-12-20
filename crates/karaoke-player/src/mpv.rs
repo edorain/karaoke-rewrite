@@ -22,6 +22,7 @@ use crate::{Player, PlayerCaps, PlayerEvent};
 
 mod audio;
 mod events;
+mod loudness;
 mod tuning;
 use audio::AudioTracks;
 use events::IpcEvents;
@@ -208,6 +209,8 @@ struct Engine {
     request: u64,
     started: Instant,
     audio_tracks: Option<AudioTracks>,
+    pitch: karaoke_core::Semitones,
+    loudness: Option<String>,
     queued: VecDeque<PlayerEvent>,
 }
 
@@ -231,6 +234,8 @@ impl Engine {
             request: 0,
             started: Instant::now(),
             audio_tracks: None,
+            pitch: karaoke_core::Semitones::NEUTRAL,
+            loudness: None,
             queued: VecDeque::new(),
         };
         if let Err(error) = engine.begin_load(options.output).await {

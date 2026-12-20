@@ -54,6 +54,10 @@
                             <select id="tempo" disabled aria-label="Tempo percentage"></select>
                         </label>
                     </div>
+                    <div id="normalization-control" hidden>
+                        <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>
+                        <p id="normalization-status" class="secondary" role="status"></p>
+                    </div>
                     <label class="seek" id="seek-control" for="seek" hidden>
                         <span>Seek</span>
                         <input id="seek" type="range" min="0" max="0" value="0" disabled>

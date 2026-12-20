@@ -4,6 +4,7 @@ pub mod actor;
 pub mod config;
 pub mod download_worker;
 pub mod library_worker;
+pub mod loudness_worker;
 pub mod player_worker;
 pub mod separator_worker;
 pub mod web;
@@ -239,7 +240,7 @@ fn start_actor(
             })
             .unzip();
         let (options, volume) = (config.mpv.clone(), config.volume);
-        start_player_worker(
+        let normalization = start_player_worker(
             workers,
             (store, audio),
             options,
@@ -262,6 +263,7 @@ fn start_actor(
                     separator: preparation,
                     rename: Some(library.renames),
                     delete: Some(library.deletes),
+                    normalization: Some(normalization),
                 },
                 Some(seeks),
                 Some(tuning),
@@ -283,16 +285,31 @@ fn start_player_worker(
     options: karaoke_player::MpvOptions,
     controls: player_worker::Controls,
     lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
-) {
+) -> actor::NormalizationChannels {
     let (store, audio) = media;
     let (actor, shutdown) = lifetime;
+    let analyzer = loudness_worker::start(
+        workers,
+        store.clone(),
+        audio.as_ref().map(player_worker::AudioInput::separator),
+        actor.clone(),
+        shutdown.clone(),
+    );
+    let (normalization, plans) = watch::channel(player_worker::normalization::Plan::default());
     workers.spawn_blocking(move || {
         let sources = player_worker::Sources {
             store: &store,
             audio,
         };
-        player_worker::run_with_controls(sources, options, controls, &actor, &shutdown)
+        player_worker::run_with_normalization(
+            sources,
+            options,
+            (controls, Some(plans)),
+            &actor,
+            &shutdown,
+        )
     });
+    (analyzer, normalization)
 }
 
 struct LibraryChannels {

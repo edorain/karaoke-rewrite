@@ -36,7 +36,7 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
         Command::ClearQueue => clear_pending(&mut next),
         Command::RenameSelf(name) => rename(&mut next, ctx.client, name),
         Command::SelectPicture(picture) => select_picture(&mut next, ctx.client, picture)?,
-        Command::RescanLibrary => Vec::new(),
+        Command::RescanLibrary | Command::SetNormalization => Vec::new(),
         Command::Skip => playback::skip(&mut next)?,
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
@@ -121,7 +121,8 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Reorder { .. }
         | Command::ClearQueue
         | Command::RescanLibrary
-        | Command::Seek(_) => true,
+        | Command::Seek(_)
+        | Command::SetNormalization => true,
         Command::AddToQueue(_)
         | Command::QueueDownload(_)
         | Command::RemoveOwnEntry(_)

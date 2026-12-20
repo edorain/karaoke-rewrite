@@ -23,7 +23,9 @@ use tracing::{debug, warn};
 
 use crate::actor::{ConnectionId, Message};
 
+pub mod normalization;
 pub mod remembered;
+use normalization::{Leveling, Plan};
 use remembered::{Settings, SourceVersion};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
@@ -147,10 +149,21 @@ pub(crate) struct Controls {
     pub(crate) tuning: Option<mpsc::Receiver<TuningRequest>>,
 }
 
+#[cfg(test)]
 pub(crate) fn run_with_controls(
     sources: Sources<'_>,
     options: MpvOptions,
     controls: Controls,
+    actor: &mpsc::Sender<Message>,
+    shutdown: &CancellationToken,
+) -> io::Result<()> {
+    run_with_normalization(sources, options, (controls, None), actor, shutdown)
+}
+
+pub(crate) fn run_with_normalization(
+    sources: Sources<'_>,
+    options: MpvOptions,
+    controls: (Controls, Option<watch::Receiver<Plan>>),
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
@@ -163,7 +176,7 @@ pub(crate) fn run_with_controls(
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    controls: Controls,
+    (controls, plans): (Controls, Option<watch::Receiver<Plan>>),
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
@@ -178,6 +191,7 @@ fn follow(
         actor: tuning.as_ref().map(|_| actor),
         settings: None,
         seeks_enabled: seeks.is_some(),
+        leveling: Leveling::new(plans),
     };
     while !shutdown.is_cancelled() {
         let next = desired.borrow_and_update().clone();
@@ -190,7 +204,7 @@ fn follow(
             continue;
         }
         if let Some(input) = &mut sources.audio
-            && !service_audio(player, actor, &desired, input)
+            && !service_audio(player, actor, &desired, input, &mut startup.leveling)
         {
             break;
         }
@@ -247,6 +261,7 @@ struct Startup<'a> {
     actor: Option<&'a mpsc::Sender<Message>>,
     settings: Option<Settings>,
     seeks_enabled: bool,
+    leveling: Leveling,
 }
 
 impl Startup<'_> {
@@ -305,6 +320,7 @@ fn reconcile(
     let new_token = new.map(|track| track.token);
     if old_token != new_token {
         startup.settings = None;
+        startup.leveling.reset();
         player.stop()?;
         if let Some(input) = &mut sources.audio {
             input.source = None;
@@ -329,6 +345,7 @@ fn reconcile(
                 input.capture_source(&media, &track.song);
             }
             startup.capture(&media, track.token)?;
+            startup.leveling.capture(&media, track.token);
             player.load_file(media, track.token)?;
         }
         return Ok(());
@@ -377,9 +394,17 @@ impl AudioInput {
         };
     }
 
-    fn select(&self, player: &mut MpvPlayer, mode: WireAudioMode) -> io::Result<()> {
+    pub(crate) fn separator(&self) -> Arc<Separator> {
+        Arc::clone(&self.separator)
+    }
+
+    fn select(
+        &self,
+        player: &mut MpvPlayer,
+        mode: WireAudioMode,
+    ) -> io::Result<Option<SourceVersion>> {
         match mode {
-            WireAudioMode::Original => player.select_audio(None),
+            WireAudioMode::Original => player.select_audio(None).map(|()| None),
             WireAudioMode::Instrumental => {
                 let (source, version) = self.source.as_ref().ok_or(io::ErrorKind::NotFound)?;
                 if !Separator::same_source(version, &source.metadata()?) {
@@ -392,7 +417,19 @@ impl AudioInput {
                         "instrumental does not match the loaded source",
                     ));
                 }
-                player.select_audio(Some(&path))
+                let version = SourceVersion::from(&std::fs::metadata(&path)?);
+                player.select_audio(Some(&path))?;
+                match std::fs::metadata(&path) {
+                    Ok(metadata) if SourceVersion::from(&metadata) == version => Ok(Some(version)),
+                    Ok(_) => {
+                        warn!("instrumental changed while switching audio");
+                        Ok(None)
+                    }
+                    Err(error) => {
+                        warn!(%error, "could not recheck selected instrumental");
+                        Ok(None)
+                    }
+                }
             }
         }
     }
@@ -403,6 +440,7 @@ fn service_audio(
     actor: &mpsc::Sender<Message>,
     desired: &watch::Receiver<Desired>,
     input: &mut AudioInput,
+    leveling: &mut Leveling,
 ) -> bool {
     let Ok(request) = input.requests.try_recv() else {
         return true;
@@ -418,6 +456,9 @@ fn service_audio(
         return true;
     };
     let result = input.select(player, request.mode);
+    if let Ok(version) = &result {
+        leveling.selected(request.mode, *version);
+    }
     if let Err(error) = &result {
         warn!(play_token = request.token.get(), song_id = track.song.as_str(), %error, "audio switch failed");
     }
@@ -502,21 +543,13 @@ fn poll(
     sources: &Sources<'_>,
     startup: &mut Startup<'_>,
 ) -> bool {
+    if !startup.leveling.sync(player, actor) {
+        return false;
+    }
     let token = track.token;
     let observation = match player.poll_event(POLL_INTERVAL) {
         Ok(Some(PlayerEvent::Loaded(token))) => {
-            // mpv starts paused. Settle audio and tuning before allowing playback.
-            let mode = (track.mode == Mode::LoadingInstrumental)
-                .then(|| startup_audio(sources.audio.as_ref(), player, track));
-            if let Err(error) = startup.finish(player, token) {
-                return report_failure(player, actor, Some(track), &Failure::from(error));
-            }
-            if let Some(mode) = mode {
-                return actor
-                    .blocking_send(Message::StartupAudioLoaded(token, mode))
-                    .is_ok();
-            }
-            PlaybackObservation::Loaded(token)
+            return loaded(player, actor, (track, token), sources, startup);
         }
         Ok(Some(PlayerEvent::Duration { token, length })) if startup.seeks_enabled => {
             return actor
@@ -562,15 +595,15 @@ fn startup_audio(
     input: Option<&AudioInput>,
     player: &mut MpvPlayer,
     track: &Selection,
-) -> WireAudioMode {
+) -> (WireAudioMode, Option<SourceVersion>) {
     let result = input
         .ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))
         .and_then(|input| input.select(player, WireAudioMode::Instrumental));
     match result {
-        Ok(()) => WireAudioMode::Instrumental,
+        Ok(version) => (WireAudioMode::Instrumental, version),
         Err(error) => {
             warn!(play_token = track.token.get(), song_id = track.song.as_str(), %error, "starting playback with original audio");
-            WireAudioMode::Original
+            (WireAudioMode::Original, None)
         }
     }
 }
@@ -611,4 +644,29 @@ const fn failure_reason(kind: io::ErrorKind) -> PlaybackFailure {
     } else {
         PlaybackFailure::EngineOperation
     }
+}
+
+fn loaded(
+    player: &mut MpvPlayer,
+    actor: &mpsc::Sender<Message>,
+    (track, token): (&Selection, PlayToken),
+    sources: &Sources<'_>,
+    startup: &mut Startup<'_>,
+) -> bool {
+    // mpv starts paused. Settle audio and tuning before allowing playback.
+    startup.leveling.ready(player);
+    let mode = (track.mode == Mode::LoadingInstrumental)
+        .then(|| startup_audio(sources.audio.as_ref(), player, track));
+    if let Some((mode, version)) = mode {
+        startup.leveling.selected(mode, version);
+    }
+    if let Err(error) = startup.finish(player, token) {
+        return report_failure(player, actor, Some(track), &Failure::from(error));
+    }
+    let message = if let Some((mode, _)) = mode {
+        Message::StartupAudioLoaded(token, mode)
+    } else {
+        Message::PlayerObserved(PlaybackObservation::Loaded(token))
+    };
+    actor.blocking_send(message).is_ok() && startup.leveling.sync(player, actor)
 }

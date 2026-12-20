@@ -160,6 +160,16 @@ impl Session {
         }
     }
 
+    pub(super) fn browse_reply(
+        &self,
+        query: &LibraryQuery,
+        reply: tokio::sync::oneshot::Sender<LibraryPage>,
+    ) {
+        if reply.send(self.library_page(query)).is_err() {
+            tracing::debug!("library requester disconnected");
+        }
+    }
+
     pub(super) fn library_page(&self, query: &LibraryQuery) -> LibraryPage {
         let offset = query.offset.unwrap_or(0);
         let catalog = &self.library.catalog;

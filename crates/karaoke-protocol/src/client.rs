@@ -166,6 +166,11 @@ pub enum Intent {
         /// Whole percentage of original speed.
         percent: u8,
     },
+    /// Enable or bypass automatic loudness leveling for this session.
+    SetNormalization {
+        /// Whether automatic leveling is enabled.
+        enabled: bool,
+    },
     /// Set the playback volume.
     SetVolume {
         /// Whole percentage from zero to 100.
@@ -185,7 +190,8 @@ impl Intent {
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
             | Self::CancelDownload { .. }
-            | Self::Seek { .. } => true,
+            | Self::Seek { .. }
+            | Self::SetNormalization { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
             | Self::RequestDownloadAndQueue { .. }
@@ -228,7 +234,8 @@ impl Intent {
             | Self::Seek { .. }
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
-            | Self::SetVolume { .. } => false,
+            | Self::SetVolume { .. }
+            | Self::SetNormalization { .. } => false,
         }
     }
 }
@@ -256,6 +263,7 @@ impl TryFrom<Intent> for Command {
             | Intent::RenameSong { .. }
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
+            Intent::SetNormalization { .. } => Self::SetNormalization,
             Intent::SelectPicture { picture } => Self::SelectPicture(if picture == 0 {
                 None
             } else {

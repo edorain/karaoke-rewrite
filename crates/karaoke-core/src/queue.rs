@@ -203,6 +203,8 @@ pub enum Command {
     Seek(PlayToken),
     /// Requests a shared pitch or tempo adjustment for a loaded generation.
     Tune(PlayToken, crate::PitchTempoChange),
+    /// Requests a host-only change of the session loudness leveling preference.
+    SetNormalization,
     /// Sets the shared volume to a validated percentage.
     SetVolume(Volume),
 }

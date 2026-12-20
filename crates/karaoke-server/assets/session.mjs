@@ -155,6 +155,7 @@ export function createSessionClient({
     onAudio = () => {},
     onSeek = () => {},
     onTuning = () => {},
+    onLoudness = () => {},
 } = {}) {
     let socket = null;
     let ready = false;
@@ -250,6 +251,11 @@ export function createSessionClient({
                 case "pitch_tempo":
                 case "pitch_tempo_failed":
                     if (ready) onTuning(frame);
+                    break;
+                case "loudness_catalog":
+                case "loudness_changed":
+                case "normalization":
+                    if (ready) onLoudness(frame);
                     break;
                 case "seek_range":
                 case "seek_failed":

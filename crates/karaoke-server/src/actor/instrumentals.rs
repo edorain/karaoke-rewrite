@@ -90,6 +90,7 @@ impl Session {
         background.available = result.available;
         self.broadcast_instrumental_snapshot();
         self.schedule_instrumental();
+        self.schedule_loudness();
     }
 
     pub(super) fn schedule_instrumental(&mut self) {
@@ -180,6 +181,7 @@ impl Session {
             }
         }
         self.schedule_instrumental();
+        self.schedule_loudness();
     }
 
     pub(super) fn reconcile_instrumentals(&mut self) {

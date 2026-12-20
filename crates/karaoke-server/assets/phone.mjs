@@ -15,6 +15,9 @@ const nextSinger = pick("next-singer");
 const position = pick("position");
 const seek = pick("seek");
 const tuningControls = pick("pitch-tempo");
+const normalizationControl = pick("normalization-control");
+const normalizationToggle = pick("normalization");
+const normalizationStatus = pick("normalization-status");
 const pitchControl = pick("pitch");
 const tempoControl = pick("tempo");
 const seekControl = pick("seek-control");
@@ -111,6 +114,8 @@ let instrumentals = null;
 let audioSelection = null;
 let seekRange = null;
 let confirmedTuning = null;
+let normalization = null;
+let loudness = null;
 let seekGesture = null;
 let searchTimer = null;
 let browseRequest = null;
@@ -232,6 +237,7 @@ function syncControls() {
     const phase = view?.playback.type;
     renderAudio();
     renderTuning();
+    renderNormalization();
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
     skip.disabled = restart.disabled;
@@ -466,6 +472,43 @@ function updateFolders(folders) {
     return true;
 }
 
+function describeLoudness(analysis) {
+    if (!analysis) return "Waiting for analysis";
+    if (analysis.status === "analyzing") return "Analyzing…";
+    if (analysis.status === "failed") return "Analysis unavailable";
+    return `${(analysis.integrated_tenths / 10).toFixed(1)} LUFS`;
+}
+
+function renderLoudnessRow(element) {
+    const song = element.dataset.loudnessSong;
+    const original = loudness?.original.get(song);
+    const instrumental = loudness?.instrumental.get(song);
+    const hasInstrumental = instrumental || instrumentals?.get(song) === "ready";
+    element.hidden = !loudness;
+    write(element, `Original: ${describeLoudness(original)}${hasInstrumental ? ` · Instrumental: ${describeLoudness(instrumental)}` : ""}`);
+}
+
+function renderNormalization() {
+    if (!normalizationControl) return;
+    normalizationControl.hidden = !normalization;
+    normalizationToggle.disabled = !live || !normalization;
+    if (!normalization) return;
+    normalizationToggle.checked = normalization.enabled;
+    const current = view?.playback.entry;
+    const mode = audioSelection?.mode ?? "original";
+    const analysis = loudness?.[mode]?.get(current?.song_id);
+    const label = !normalization.enabled ? "Bypassed for this session" : normalization.active ? "Leveling active" : !current ? "Enabled" : analysis?.status === "ready" ? "Leveling unconfirmed" : analysis?.status === "failed" ? "Analysis unavailable; playing unprocessed audio" : "Waiting for analysis; playing unprocessed audio";
+    const details = analysis?.status === "ready" ? ` · ${describeLoudness(analysis)} · ${analysis.peak_tenths === null ? "Silent" : `${(analysis.peak_tenths / 10).toFixed(1)} dBTP`} · ${(analysis.range_tenths / 10).toFixed(1)} LU` : "";
+    write(normalizationStatus, label + details);
+}
+
+function refreshLoudness(song) {
+    for (const element of songs.querySelectorAll("[data-loudness-song]")) {
+        if (song === undefined || song === element.dataset.loudnessSong) renderLoudnessRow(element);
+    }
+    renderNormalization();
+}
+
 function renderLibrary(page, offset) {
     const entries = page.songs.map(song => {
         const actions = [
@@ -474,7 +517,14 @@ function renderLibrary(page, offset) {
         if (renameSongDialog && member?.role === "host") {
             actions.unshift(renameButton(song), deleteButton(song));
         }
-        return row(song.title, "", actions, song.song_id);
+        const item = row(song.title, "", actions, song.song_id);
+        if (normalizationControl && member?.role === "host") {
+            const details = document.createElement("small");
+            details.dataset.loudnessSong = song.song_id;
+            renderLoudnessRow(details);
+            item.querySelector(".row-text").append(details);
+        }
+        return item;
     });
     if (offset === 0) songs.replaceChildren(...entries);
     else songs.append(...entries);
@@ -627,6 +677,9 @@ const session = createSessionClient({
             audioSelection = null;
             seekRange = null;
             confirmedTuning = null;
+            normalization = null;
+            loudness = null;
+            refreshLoudness();
             seekGesture = null;
             renderSeek();
             browseRequest?.abort();
@@ -667,6 +720,18 @@ const session = createSessionClient({
         }
         return browse();
     },
+    onLoudness(frame) {
+        if (frame.type === "normalization") {
+            normalization = frame;
+            renderNormalization();
+        } else if (frame.type === "loudness_catalog") {
+            loudness = { original: new Map(Object.entries(frame.original)), instrumental: new Map(Object.entries(frame.instrumental)) };
+            refreshLoudness();
+        } else if (loudness) {
+            loudness[frame.mode].set(frame.song_id, frame.analysis);
+            refreshLoudness(frame.song_id);
+        }
+    },
     onTuning(frame) {
         if (frame.type === "pitch_tempo") {
             confirmedTuning = frame;
@@ -688,6 +753,7 @@ const session = createSessionClient({
         if (frame.type === "audio_selection") {
             audioSelection = frame;
             renderAudio();
+            renderNormalization();
         } else if (frame.play_token === audioSelection?.play_token) {
             showNotice("Couldn’t switch the shared audio.");
         }
@@ -696,9 +762,11 @@ const session = createSessionClient({
         if (frame.type === "instrumentals") {
             instrumentals = new Map(Object.entries(frame.songs));
             refreshInstrumentals();
+            refreshLoudness();
         } else if (instrumentals) {
             instrumentals.set(frame.song_id, frame.status);
             refreshInstrumentals(frame.song_id);
+            refreshLoudness(frame.song_id);
         }
     },
     onDownload(frame) {
@@ -875,6 +943,7 @@ pick("rename-song-form")?.addEventListener("submit", event => {
 renameSongTitle?.addEventListener("input", () => renameSongTitle.setCustomValidity(""));
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
 skip.addEventListener("click", () => dispatch({ type: "skip" }));
+normalizationToggle?.addEventListener("change", () => dispatch({ type: "set_normalization", enabled: normalizationToggle.checked }));
 rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
 clearQueue?.addEventListener("click", () => clearQueueDialog.showModal());
 pick("confirm-clear-queue")?.addEventListener("click", () => {

@@ -141,3 +141,15 @@ Run the [packaged engine probe](adr/0005-playback-engine.md#packaged-pitch-and-t
 5. Change both settings again, restart the song and confirm that the values and audible settings return. Queue a different song and confirm it starts neutral. Replay the first song and confirm both saved settings. Rename the first song while it is unused, then queue it again and confirm the settings follow the rename. Restart the server and check that settings start neutral.
 
 Run the opt-in startup regression with `cargo test --locked -p karaoke-server real_mpv_confirms_remembered_tuning_before_playback -- --ignored` on a host with mpv, FFmpeg and local IPC.
+
+## Phase 3 automatic loudness leveling
+
+Run `cargo nextest run --workspace --all-features --run-ignored only` to exercise the real FFmpeg and headless mpv regression. The test installs the Original and Instrumental envelopes, changes pitch and tempo, seeks, bypasses and restores leveling, then plays to EOF.
+
+For the attached TV, use a song with a quiet introduction and loud chorus, and a song with a prepared instrumental. Keep the host and a guest page open.
+
+- Confirm Original and Instrumental LUFS measurements appear in host Library as analysis completes. Guest Library has no analysis controls.
+- Queue both songs while analysis is running. Confirm playback continues and the host reports active leveling when the matching analysis becomes available.
+- Listen for even singing levels, smooth gain transitions, quiet passages without exaggerated noise, and clean loud sections. Compare with the host bypass at the same shared volume.
+- While paused and while playing, seek forward and backward, switch audio variants, adjust pitch and tempo and restore neutral settings. Confirm position, video, lyrics and pause state remain synchronized. Change shared volume from the guest and host independently of leveling.
+- Disable leveling, reload the host page and advance to the next song. Confirm bypass remains selected. Enable it again and confirm the current available envelope applies. Restart the server at the end of the session and confirm leveling defaults to enabled.

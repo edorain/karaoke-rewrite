@@ -145,7 +145,7 @@ pub struct WireDownloadCopy {
 }
 
 /// Audio heard by everyone for one player load.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WireAudioMode {
     /// The original media audio.
@@ -165,6 +165,25 @@ pub enum WireInstrumentalStatus {
     Ready,
     /// The worker could not prepare the song.
     Failed,
+}
+
+/// Host-visible analysis status for one audio variant.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WireLoudness {
+    /// Measurement is in progress.
+    Analyzing,
+    /// Measurement was unsuccessful.
+    Failed,
+    /// Whole-track measurements are available.
+    Ready {
+        /// Integrated loudness in tenths of a LUFS.
+        integrated_tenths: i32,
+        /// True peak in tenths of a dBTP, absent for silence.
+        peak_tenths: Option<i32>,
+        /// Loudness range in tenths of a LU.
+        range_tenths: i32,
+    },
 }
 
 /// A versioned server-to-client application message.
@@ -307,6 +326,37 @@ pub enum ServerMessage {
         /// The affected player generation.
         play_token: u64,
     },
+    /// Host-only snapshot of the analyzed library variants.
+    LoudnessCatalog {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Original audio measurements by song ID.
+        original: BTreeMap<String, WireLoudness>,
+        /// Instrumental audio measurements by song ID.
+        instrumental: BTreeMap<String, WireLoudness>,
+    },
+    /// Host-only update for one library audio variant.
+    LoudnessChanged {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Song ID.
+        song_id: String,
+        /// Measured audio variant.
+        mode: WireAudioMode,
+        /// Measurement status.
+        analysis: WireLoudness,
+    },
+    /// Host-only session leveling preference and confirmed application state.
+    Normalization {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Whether leveling is enabled for the session.
+        enabled: bool,
+        /// Current generation, absent when idle.
+        play_token: Option<u64>,
+        /// Whether the player confirmed the envelope is active.
+        active: bool,
+    },
     /// Current seek range, sent to host connections.
     SeekRange {
         /// Protocol version.
@@ -353,4 +403,50 @@ pub fn encode_server(message: &ServerMessage) -> serde_json::Result<String> {
 /// Returns a JSON error for malformed, unsupported, or unknown fields.
 pub fn decode_server(text: &str) -> serde_json::Result<ServerMessage> {
     serde_json::from_str(text)
+}
+
+#[cfg(test)]
+mod normalization_tests {
+    use super::*;
+    use crate::{ClientMessage, Intent, VERSION, decode_client, encode_client};
+
+    #[test]
+    fn normalization_is_a_strict_host_intent_with_host_status_frames() {
+        let json = r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"set_normalization","enabled":false}}"#;
+        let frame = decode_client(json).unwrap();
+        assert!(
+            matches!(&frame, ClientMessage::Command { command: intent @ Intent::SetNormalization { enabled: false }, .. } if intent.requires_host())
+        );
+        insta::assert_snapshot!(encode_client(&frame).unwrap(), @r#"{"type":"command","protocol_version":1,"command_id":1,"expected_revision":null,"command":{"type":"set_normalization","enabled":false}}"#);
+        assert!(
+            decode_client(
+                &json.replace("\"enabled\":false", "\"enabled\":false,\"role\":\"host\"")
+            )
+            .is_err()
+        );
+        let state = ServerMessage::Normalization {
+            protocol_version: VERSION,
+            enabled: true,
+            play_token: Some(1_u64),
+            active: false,
+        };
+        insta::assert_snapshot!(encode_server(&state).unwrap(), @r#"{"type":"normalization","protocol_version":1,"enabled":true,"play_token":1,"active":false}"#);
+        let update = ServerMessage::LoudnessChanged {
+            protocol_version: VERSION,
+            song_id: "song.mp4".into(),
+            mode: WireAudioMode::Instrumental,
+            analysis: WireLoudness::Ready {
+                integrated_tenths: -180_i32,
+                peak_tenths: Some(-20_i32),
+                range_tenths: 30_i32,
+            },
+        };
+        insta::assert_snapshot!(encode_server(&update).unwrap(), @r#"{"type":"loudness_changed","protocol_version":1,"song_id":"song.mp4","mode":"instrumental","analysis":{"status":"ready","integrated_tenths":-180,"peak_tenths":-20,"range_tenths":30}}"#);
+        let snapshot = ServerMessage::LoudnessCatalog {
+            protocol_version: VERSION,
+            original: BTreeMap::from([("song.mp4".into(), WireLoudness::Analyzing)]),
+            instrumental: BTreeMap::new(),
+        };
+        insta::assert_snapshot!(encode_server(&snapshot).unwrap(), @r#"{"type":"loudness_catalog","protocol_version":1,"original":{"song.mp4":{"status":"analyzing"}},"instrumental":{}}"#);
+    }
 }

@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 use karaoke_core::{ClientId, Role};
 
 mod downloader;
+mod loudness;
 mod separator;
 
 pub use downloader::{DownloadWork, Downloader, Transfer, VideoMatch, YtDlp};
+pub use loudness::{Loudness, LoudnessFormat, analyze_loudness};
 
 pub use separator::{PreparedAudio, Separator};
 

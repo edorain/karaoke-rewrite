@@ -15,6 +15,12 @@ pub(super) struct Audio {
     pending: Option<(ConnectionId, WireAudioMode)>,
 }
 
+impl Audio {
+    pub(super) const fn mode(&self) -> WireAudioMode {
+        self.mode
+    }
+}
+
 impl Session {
     pub(super) fn configure_audio(&mut self, worker: mpsc::Sender<AudioRequest>) {
         self.audio.worker = Some(worker);
@@ -56,6 +62,8 @@ impl Session {
         }
         self.audio.starting_instrumental = false;
         self.audio.mode = mode;
+        self.reset_normalization();
+        self.update_normalization();
         self.publish_audio();
         self.player_observed(PlaybackObservation::Loaded(token));
     }
@@ -112,6 +120,8 @@ impl Session {
         if success {
             self.audio.mode = mode;
             self.audio.preference = mode;
+            self.reset_normalization();
+            self.update_normalization();
         }
         debug!(
             play_token = token.get(),

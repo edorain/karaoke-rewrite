@@ -547,3 +547,101 @@ async fn confirm_startup_tuning(
     .await
     .unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_applies_analyzed_loudness_through_tuning_seek_and_audio_switch() {
+    use karaoke_jobs::{LoudnessFormat, analyze_loudness};
+
+    let root = tempfile::tempdir().unwrap();
+    let video = root.path().join("song.mp4");
+    let instrumental = root.path().join("song.flac");
+    make_audio_video(&video);
+    write_instrumental(&video, &instrumental);
+    let shutdown = CancellationToken::new();
+    let original = analyze_loudness(
+        fs::File::open(&video).unwrap(),
+        LoudnessFormat::Mp4,
+        &shutdown,
+    )
+    .await
+    .unwrap();
+    let accompaniment = analyze_loudness(
+        fs::File::open(&instrumental).unwrap(),
+        LoudnessFormat::Flac,
+        &shutdown,
+    )
+    .await
+    .unwrap();
+    assert!(original.integrated_tenths < -100_i32);
+    assert!(accompaniment.integrated_tenths < -100_i32);
+    let runtime = tokio::runtime::Handle::current();
+    let mut workers = JoinSet::new();
+    workers.spawn_blocking(move || {
+        exercise_real_loudness(
+            runtime,
+            &video,
+            &instrumental,
+            &original.gains,
+            &accompaniment.gains,
+        );
+    });
+    timeout(Duration::from_secs(15), workers.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+fn exercise_real_loudness(
+    runtime: tokio::runtime::Handle,
+    video: &std::path::Path,
+    instrumental: &std::path::Path,
+    original: &[i32],
+    accompaniment: &[i32],
+) {
+    use karaoke_core::{PitchTempoChange, PlayToken, Semitones, Tempo};
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+    let mut player = MpvPlayer::new(
+        runtime,
+        MpvOptions {
+            output: MpvOutput::Headless,
+            ..MpvOptions::default()
+        },
+    );
+    let token = PlayToken::new(1_u64);
+    player.load(video, token).unwrap();
+    assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+    assert!(player.primary_audio_selected().unwrap());
+    player.set_loudness(Some(original)).unwrap();
+    player
+        .tune(PitchTempoChange::Pitch(Semitones::new(3_i8).unwrap()))
+        .unwrap();
+    player
+        .tune(PitchTempoChange::Tempo(Tempo::new(125_u8).unwrap()))
+        .unwrap();
+    player.seek(Duration::from_millis(800)).unwrap();
+    player.select_audio(Some(instrumental)).unwrap();
+    player.set_loudness(Some(accompaniment)).unwrap();
+    player
+        .tune(PitchTempoChange::Pitch(Semitones::NEUTRAL))
+        .unwrap();
+    player.select_audio(None).unwrap();
+    player.set_loudness(None).unwrap();
+    player.set_loudness(Some(original)).unwrap();
+    player.play().unwrap();
+    loop {
+        match next_engine_event(&mut player) {
+            PlayerEvent::Ended(ended) => {
+                assert_eq!(ended, token);
+                break;
+            }
+            PlayerEvent::Error { .. } => panic!("leveling interrupted playback"),
+            PlayerEvent::Loaded(_)
+            | PlayerEvent::Position { .. }
+            | PlayerEvent::Duration { .. }
+            | PlayerEvent::SkipRequested(_) => {}
+        }
+    }
+    player.stop().unwrap();
+}

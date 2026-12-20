@@ -394,3 +394,23 @@ fn profile_picture_is_owned_by_sender_and_repeated_selection_is_a_noop() {
         );
     }
 }
+
+#[test]
+fn normalization_admission_is_host_only_and_independent_of_playback() {
+    for state in [initial_state(), seeded_queue()] {
+        assert_eq!(
+            apply(
+                &state,
+                Command::SetNormalization,
+                &ctx(GUEST, Role::Guest, 5)
+            ),
+            Err(Rejection::Forbidden)
+        );
+        let applied = apply(&state, Command::SetNormalization, &ctx(HOST, Role::Host, 5)).unwrap();
+        assert_eq!(applied.state, state);
+        assert!(
+            applied.events.is_empty(),
+            "normalization admission preserves the playback revision"
+        );
+    }
+}

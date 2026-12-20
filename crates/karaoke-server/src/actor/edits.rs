@@ -130,6 +130,7 @@ impl Session {
             | Intent::SelectAudio { .. }
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
+            | Intent::SetNormalization { .. }
             | Intent::SetVolume { .. } => return Err(invalid),
         };
         if self.edits.pending.is_some() {

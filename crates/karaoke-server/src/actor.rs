@@ -35,6 +35,7 @@ mod instrumental_tests;
 mod instrumentals;
 mod library;
 mod mailbox;
+mod normalization;
 #[cfg(test)]
 mod player_tests;
 mod recent;
@@ -95,6 +96,7 @@ pub(crate) enum Message {
     SeekDuration(PlayToken, Duration),
     SeekFailed(SeekRequest),
     TuningFinished(TuningRequest, bool),
+    Loudness(LoudnessMessage),
     TuningSource(
         PlayToken,
         Option<crate::player_worker::remembered::SourceVersion>,
@@ -108,6 +110,23 @@ pub(crate) enum Message {
         query: LibraryQuery,
         reply: oneshot::Sender<LibraryPage>,
     },
+}
+
+pub(crate) enum LoudnessMessage {
+    Analyzed(
+        crate::loudness_worker::Job,
+        Option<crate::loudness_worker::Analysis>,
+    ),
+    Applied(PlayToken, WireAudioMode, bool),
+    SourceMismatch(
+        PlayToken,
+        WireAudioMode,
+        (
+            crate::player_worker::remembered::SourceVersion,
+            crate::player_worker::remembered::SourceVersion,
+        ),
+        bool,
+    ),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -143,6 +162,7 @@ pub(crate) struct Session {
     audio: Audio,
     seek: seek::Seek,
     tuning: tuning::Tuning,
+    normalization: normalization::Normalization,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
     last_singer: u64,
@@ -170,6 +190,7 @@ impl Session {
             audio: Audio::default(),
             seek: seek::Seek::default(),
             tuning: tuning::Tuning::default(),
+            normalization: normalization::Normalization::default(),
             player: None,
             last_connection: 0,
             last_singer: 0,
@@ -276,6 +297,14 @@ impl Session {
             && let Some(frame) = self.seek_snapshot()
         {
             outbound.try_send(frame).ok()?;
+        }
+        if role == WireRole::Host {
+            if let Some(frame) = self.normalization_snapshot() {
+                outbound.try_send(frame).ok()?;
+            }
+            if let Some(frame) = self.loudness_snapshot() {
+                outbound.try_send(frame).ok()?;
+            }
         }
         for status in self.downloads.latest(singer) {
             outbound.try_send(status).ok()?;
@@ -539,6 +568,8 @@ impl Session {
         } = *intent
         {
             self.request_seek(id, PlayToken::new(play_token), position_ms)
+        } else if let Intent::SetNormalization { enabled } = *intent {
+            self.set_normalization(enabled)
         } else {
             return None;
         };
@@ -560,6 +591,7 @@ impl Session {
         if load_changed {
             self.reset_audio();
             self.reset_tuning();
+            self.reset_normalization();
         }
         if let Some(player) = &self.player {
             let mut desired = Desired::from(&self.state);
@@ -599,10 +631,12 @@ impl Session {
         if load_changed {
             self.publish_audio();
             self.publish_tuning();
+            self.update_normalization();
         }
         if catalog_changed {
             self.prune_tuning();
             self.reconcile_instrumentals();
+            self.reconcile_loudness();
         }
         self.schedule_instrumental();
     }
@@ -659,6 +693,7 @@ pub(crate) async fn run_with_library(
             rename: None,
             delete: None,
             separator: None,
+            normalization: None,
         },
         None,
         None,
@@ -677,6 +712,11 @@ pub(crate) struct SeparatorChannels {
     pub(crate) audio: mpsc::Sender<AudioRequest>,
 }
 
+pub(crate) type NormalizationChannels = (
+    mpsc::Sender<crate::loudness_worker::Job>,
+    watch::Sender<crate::player_worker::normalization::Plan>,
+);
+
 pub(crate) struct LibraryWorkers {
     pub(crate) requests: mpsc::Sender<()>,
     pub(crate) player: watch::Sender<Desired>,
@@ -685,6 +725,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) separator: Option<SeparatorChannels>,
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
+    pub(crate) normalization: Option<NormalizationChannels>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -700,6 +741,10 @@ pub(crate) async fn run_with_workers(
     session.player = Some(workers.player);
     session.seek.worker = seeks;
     session.tuning.worker = tuning;
+    if let Some((worker, player)) = workers.normalization {
+        session.normalization.worker = Some(worker);
+        session.normalization.player = Some(player);
+    }
     if let Some(separator) = workers.separator {
         session.configure_separator(separator.prepare);
         session.enable_background_preparation(separator.catalog);

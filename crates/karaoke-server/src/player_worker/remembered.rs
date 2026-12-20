@@ -5,7 +5,7 @@ use std::{fs::Metadata, os::unix::fs::MetadataExt};
 use karaoke_core::{PitchTempoChange, Semitones, Tempo};
 use karaoke_player::MpvPlayer;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct SourceVersion {
     device: u64,
     inode: u64,
