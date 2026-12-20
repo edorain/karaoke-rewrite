@@ -45,6 +45,7 @@ fn confirmed_tuning_and_private_failure_frames_round_trip() {
         play_token: 7,
         semitones: -2,
         tempo_percent: 105,
+        video_offset_ms: 0,
         changing: false,
     };
     let failure = ServerMessage::PitchTempoFailed {
@@ -53,7 +54,7 @@ fn confirmed_tuning_and_private_failure_frames_round_trip() {
     };
     let snapshot_json = encode_server(&snapshot).unwrap();
     let failure_json = encode_server(&failure).unwrap();
-    insta::assert_snapshot!(snapshot_json, @r#"{"type":"pitch_tempo","protocol_version":1,"play_token":7,"semitones":-2,"tempo_percent":105,"changing":false}"#);
+    insta::assert_snapshot!(snapshot_json, @r#"{"type":"pitch_tempo","protocol_version":1,"play_token":7,"semitones":-2,"tempo_percent":105,"video_offset_ms":0,"changing":false}"#);
     insta::assert_snapshot!(failure_json, @r#"{"type":"pitch_tempo_failed","protocol_version":1,"play_token":7}"#);
     assert_eq!(decode_server(&snapshot_json).unwrap(), snapshot);
     assert_eq!(decode_server(&failure_json).unwrap(), failure);

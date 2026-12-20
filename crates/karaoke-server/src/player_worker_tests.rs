@@ -513,6 +513,7 @@ async fn confirm_startup_tuning(
     let expected = Settings {
         pitch: Semitones::new(3).unwrap(),
         tempo: Tempo::new(75).unwrap(),
+        video_offset: karaoke_core::VideoOffset::NEUTRAL,
     };
     let message = timeout(Duration::from_secs(6), mailbox.recv())
         .await

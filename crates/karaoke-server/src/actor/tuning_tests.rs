@@ -221,6 +221,7 @@ fn tune_song(source: SourceVersion) -> (Scenario, Settings) {
         Settings {
             pitch: Semitones::new(3).unwrap(),
             tempo: Tempo::new(75).unwrap(),
+            video_offset: karaoke_core::VideoOffset::NEUTRAL,
         },
     )
 }
@@ -398,3 +399,6 @@ fn remembered_tuning_falls_back_to_confirmed_neutral_settings() {
         Settings::default()
     );
 }
+
+#[path = "tuning_video_tests.rs"]
+mod video;
