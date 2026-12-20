@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkUiPolish } from "./ui-polish.mjs";
 import { checkQueueDrag } from "./queue-drag.mjs";
 import { checkPitchTempo } from "./pitch-tempo.mjs";
 import { checkSavedVideoTiming, checkVideoTiming } from "./video-timing.mjs";
@@ -322,6 +323,10 @@ async function checkDownloadFeedback(open, guest, host) {
     await hostRequester.wait(failed);
     assert(await hostRequester.js(visible("#download-banner")), "host sees failure while viewing Queue");
     assert(await hostRequester.js(visible("#pause")), "host can still reach Pause from Queue");
+    await hostRequester.click("#playback-settings > summary");
+    assert(await hostRequester.js(visible("#download-banner")), "expanded settings preserve host download feedback");
+    assert(await hostRequester.js(visible("#pause")), "expanded settings preserve host transport");
+    await hostRequester.click("#playback-settings > summary");
     assert(await requester.js("!document.querySelector('#download-status').textContent.includes('failure0002')"),
         "another requester does not see the host's job");
     await hostRequester.fill("#download-url", "https://example.com/video");
@@ -589,6 +594,7 @@ try {
     await mkdir(library);
     execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=size=96x64:rate=10",
         "-f", "lavfi", "-i", "anullsrc", "-t", "60", "-c:v", "mpeg4", "-c:a", "aac", join(library, "First.mp4")]);
+    await writeFile(join(library, "First.srt"), "1\n00:00:00,000 --> 00:00:30,000\nFixture lyrics\n");
     await Promise.all(names.slice(1).map(name => copyFile(join(library, "First.mp4"), join(library, name + ".mp4"))));
     const blocked = join(workspace, "block-load");
     const player = join(workspace, "fixture-mpv");
@@ -716,6 +722,7 @@ exec mpv "$@"
         document.activeElement.id === 'queue-heading' && scrollY === 0`);
     await page(alex, "queue");
     await page(maya, "queue");
+    await checkUiPolish(alex, maya, host);
     await checkPitchTempo(alex, maya, host);
     await checkVideoTiming(alex, maya, host);
     await alex.wait("document.querySelectorAll('#queue-entries li').length === 2");
@@ -771,6 +778,8 @@ exec mpv "$@"
         await maya.wait("document.querySelector('#connection')?.textContent === 'Live'");
         await add(maya, savedSong);
         await page(maya, "queue");
+        await maya.wait("!document.querySelector('#playback-settings').hidden");
+        await maya.click("#playback-settings > summary");
     });
     await server.stop();
     await checkDownloads(open, guestBind, env);
