@@ -375,6 +375,7 @@ async function checkDownloadDismissal(open, guest, host) {
         assert.equal(await client.js("document.querySelector('#download-announcement').textContent"), "");
         if (origin === guest) {
             const otherTab = await client.openTab(origin + "/");
+            await otherTab.wait(live);
             await success(otherTab, first);
             await page(client, "queue");
         } else {
