@@ -6,8 +6,10 @@ The goal: you can tell the app is correct without asking a human. The test suite
 | Command | Contents | When |
 |---|---|---|
 | `just check-fast` | fmt check, clippy `-D warnings`, unit tests | inner loop, before every commit |
-| `just check` | fast tier plus all tests (nextest and doctests), rustdoc `-D warnings`, `cargo deny`, `cargo machete`, protocol snapshots | before declaring anything done; CI on every push |
+| `just check` | fast tier plus all tests (nextest and doctests), rustdoc `-D warnings`, `cargo deny`, `cargo machete`, protocol snapshots, JavaScript session tests and Python instrumental configuration tests | before declaring anything done; CI on every push |
 | `just check-slow` | `cargo llvm-cov` on core with threshold, `cargo mutants` on core, fuzz smoke runs, soak scenario | before closing a phase; nightly if CI allows |
+
+The full check also requires Node.js, Python 3 and Docker Compose with GPU configuration support. The JavaScript tests use Node's built-in test runner. The Python checks use the standard library and validate Compose configuration locally without running containers or requiring a GPU.
 
 ## Test layers
 1. **Unit tests** next to the code in `#[cfg(test)]` modules. Pure logic, no I/O.

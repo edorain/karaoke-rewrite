@@ -1,5 +1,10 @@
 # Status
 
+## Repository hygiene review (2026-12-20)
+
+- VERIFIED. The two obsolete isolated Rust build directories (`target/guest-names` and `target/download-dismissal`) were cleaned using Cargo, recovering approximately 3 GiB. The root [README](../README.md) links to the setup, development and project guides. `just check` now includes the seven existing JavaScript session tests and seven Python instrumental and Roformer configuration tests. The full check passed with 140 Rust tests passed and seven skipped, plus all 14 supplementary tests. Cargo Machete found no unused dependencies. Hosted CI with the expanded check remains UNVERIFIED.
+- Potential subsequent maintenance work: consolidate historical status entries and split oversized source files by responsibility as their features are revisited. The `target/` directory also contains active audition material, model files and experiment records. Retain those when cleaning build artifacts.
+
 ## Next development slice
 
 - VERIFIED on 2026-12-20. The baseline for AI model and harness experiments passed `just check` with 140 tests passed and seven skipped. The checkpoint includes the pending loudness study findings and approved normalization controls below.

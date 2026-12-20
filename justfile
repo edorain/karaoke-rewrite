@@ -18,6 +18,9 @@ check:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
     cargo deny check
     cargo machete
+    node crates/karaoke-server/assets/session.test.mjs
+    python3 -B deploy/docker/check-instrumentals.py
+    python3 -B deploy/docker/check-roformer.py
     @echo "CHECK PASSED"
 
 # Before closing a phase (slow)
