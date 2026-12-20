@@ -39,6 +39,7 @@ Each phase ends with its release check passing as automated scenario tests.
 ### Phase 3: improve singing and compatibility
 - Seek, pitch (semitones), tempo, volume normalization, subtitle controls, remembered per-song timing, more media formats (MKV, AVI, WebM, MOV, MP3, M4A, MP3+CDG, zipped CDG), localization and transliterated sorting.
 - Let users adjust audio/video sync while a song is playing by making the video appear earlier or later relative to the audio.
+- Improve lyric readability by supporting existing embedded and local timed lyric tracks, then retrieving synchronized lyrics online for songs that need them.
 
 ### Later workstreams (decide by deployment need)
 Browser TV playback, other host platforms (Linux, Windows, macOS, Raspberry Pi), host ops (stats, restart, shutdown).
