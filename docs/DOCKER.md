@@ -4,6 +4,8 @@ Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and Pul
 
 **Recommended setup:** Mel-Band Roformer on a CUDA-capable NVIDIA GPU for high-quality instrumental preparation. CPU separation and basic playback are available on other hardware.
 
+From a desktop terminal with Git installed, clone the repo and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to configure an existing installation. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual installation follows below.
+
 ## Fresh-host installation
 
 1. Log in to the Wayland desktop, connect the TV and confirm that sound works. Connect the host and phones to the same LAN. Keep internet access for the initial build.
@@ -93,7 +95,7 @@ For NVIDIA GPU preparation, install the driver for your GPU and Linux distributi
 ```bash
 sudo nvidia-ctk runtime configure --runtime=docker
 sudo systemctl restart docker
-sudo docker run --rm --gpus all ubuntu nvidia-smi
+sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi
 ```
 
 Use the CPU preset below if you want to run without an NVIDIA GPU.

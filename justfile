@@ -21,6 +21,7 @@ check:
     node crates/karaoke-server/assets/session.test.mjs
     python3 -B deploy/docker/check-instrumentals.py
     python3 -B deploy/docker/check-roformer.py
+    python3 -B deploy/docker/check-installer.py
     @echo "CHECK PASSED"
 
 # Before closing a phase (slow)

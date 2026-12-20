@@ -1,6 +1,6 @@
 # Simplified installation plan
 
-Proposed for review. Target the existing x86-64 Linux Wayland deployment, with Arch as the reference host.
+Implemented in `install.sh`. Target the existing x86-64 Linux Wayland deployment, with Arch as the reference host. Clean-host acceptance is pending.
 
 ## User experience
 
@@ -15,8 +15,11 @@ Example prompts:
 ```text
 Song directory [~/Music/Karaoke]:
 LAN address [192.168.1.20]:
-Vocal separation [Roformer (recommended) / HTDemucs / Off]:
-Start karaoke? [Y/n]:
+TV output (blank for automatic) []:
+Vocal separation [1]:
+Roformer model directory [~/.local/share/karaoke/roformer-models]:
+Instrumental cache directory [~/.cache/karaoke/instrumentals]:
+Save settings and start karaoke? [y]:
 ```
 
 The installer builds the selected image, starts the stack and displays the join QR. Later sessions use `docker compose up -d`, `docker compose down` and `docker compose logs karaoke` from the repository. The existing manual quickstart remains available.
@@ -32,7 +35,7 @@ The installer builds the selected image, starts the stack and displays the join 
 ## Slice 2 — recommended vocal separation
 
 - Default to Mel-Band Roformer on compatible NVIDIA hosts. Detect the GPU, offer guidance for missing NVIDIA drivers or Container Toolkit, and verify container GPU access before the CUDA build. On other hosts, offer HTDemucs CPU or basic playback.
-- Guide Roformer users to obtain the required model files from the existing documented sources and verify both checksums. Offer HTDemucs CUDA or CPU and Off as alternatives. If Roformer setup fails, let the user retry or explicitly choose an alternative.
+- Offer to download missing Roformer model files directly from their upstream publishers and verify both checksums. Offer HTDemucs CUDA or CPU and Off as alternatives. If Roformer setup fails, let the user retry or explicitly choose an alternative.
 - Create the cache directory outside the library. Store the selected Compose override list in `.env` using [`COMPOSE_FILE`](https://docs.docker.com/compose/how-tos/environment-variables/envvars/#compose_file), so subsequent start, stop and log commands automatically use the same preset.
 
 Include both slices in the public installer experience.

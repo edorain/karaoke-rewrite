@@ -8,9 +8,17 @@ Local MP4 playback works offline. YouTube search and downloads require internet 
 
 Requires an x86-64 Linux host with Wayland and PulseAudio-compatible audio.
 
-- [Quickstart](docs/DOCKER.md#quickstart) if you already use Docker Compose.
-- [Fresh-host installation](docs/DOCKER.md#fresh-host-installation) if you need to install Docker and prepare the host.
-- [Recommended Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation) on CUDA-capable NVIDIA hardware. HTDemucs and playback without separation are also supported.
+From your desktop terminal, with Git installed:
+
+```sh
+git clone https://github.com/edorain/karaoke-rewrite.git
+cd karaoke-rewrite
+./install.sh
+```
+
+The installer guides Docker setup, detects host settings and recommends Roformer when an NVIDIA GPU is available. It also offers HTDemucs and basic playback. Rerun `./install.sh` to change the configuration.
+
+Prefer manual Docker setup? See the [quickstart](docs/DOCKER.md#quickstart), [fresh-host prerequisites](docs/DOCKER.md#fresh-host-installation) and [Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation).
 
 Once running, scan the TV QR code or open the private invitation URL. Use **Session → Open Host Controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.
 

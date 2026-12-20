@@ -2,9 +2,10 @@
 
 ## Installation guide (2026-12-21)
 
-- The [installer plan](INSTALLER-PLAN.md) proposes an interactive setup script, Mel-Band Roformer as the recommended default on compatible NVIDIA hardware, and later prebuilt images. Implementation awaits review.
-- The [README](../README.md#installation) directs experienced Docker users to the quickstart and new users to fresh-host prerequisites. The [installation guide](DOCKER.md) includes Arch package commands, other Linux installation references, desktop checks, library setup and optional NVIDIA preparation.
-- VERIFIED. `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed. A full installation on a clean physical host remains UNVERIFIED.
+- Implemented both guided setup slices in [`install.sh`](../install.sh), as approved in the [installer plan](INSTALLER-PLAN.md). It detects host settings, guides Docker prerequisites, preserves and validates `.env`, saves the selected Compose preset and checks startup. Roformer is recommended on NVIDIA hosts, with opt-in upstream model downloads, pinned hashes, readiness checks and HTDemucs or basic playback alternatives.
+- The [README](../README.md#installation) leads with the installer and links to manual deployment. Prebuilt images remain a later release-packaging slice.
+- VERIFIED. Thirteen installer scenarios use simulated host commands, real temporary desktop sockets and real Compose parsing. They cover base setup, literal paths, LAN selection, sudo, existing configuration, invalid ports, build retry, GPU defaults, model downloads and mirror fallback, checksum rejection and model readiness failure. The final `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests and twenty Python tests passed. Dependency policy and unused-dependency checks passed. Both pinned local Roformer asset hashes also matched.
+- UNVERIFIED. A complete installation on a clean physical host, actual upstream model downloads through the installer, host package installation, real container startup and TV/phone acceptance. The existing running installation was not modified.
 
 ## Session admission and remote host access (approved 2026-12-21)
 
