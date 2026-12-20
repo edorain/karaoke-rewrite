@@ -170,6 +170,15 @@ impl Session {
         Ok(id)
     }
 
+    fn cancel_download(&mut self, role: Role, id: JobId) -> Result<JobId, WireRejection> {
+        self.downloads.cancel(role, id).map(|()| {
+            if !self.downloads.jobs.is_running(id) {
+                self.remove_download_entries(id);
+            }
+            id
+        })
+    }
+
     pub(super) fn download_command(
         &mut self,
         singer: ClientId,
@@ -198,15 +207,7 @@ impl Session {
                 url,
                 download_options(*quality, *captions),
             ),
-            Intent::CancelDownload { job_id } => {
-                let id = JobId::new(*job_id);
-                self.downloads.cancel(role, id).map(|()| {
-                    if !self.downloads.jobs.is_running(id) {
-                        self.remove_download_entries(id);
-                    }
-                    id
-                })
-            }
+            Intent::CancelDownload { job_id } => self.cancel_download(role, JobId::new(*job_id)),
             Intent::AddToQueue { .. }
             | Intent::RemoveOwnEntry { .. }
             | Intent::RemoveAnyEntry { .. }
@@ -226,6 +227,7 @@ impl Session {
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
+            | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetVolume { .. } => return None,
         };

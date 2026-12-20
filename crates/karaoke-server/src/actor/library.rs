@@ -149,6 +149,7 @@ impl Session {
             Ok(applied) => {
                 if let Some(previous) = previous {
                     self.migrate_tuning(previous, next_id.as_ref());
+                    self.migrate_subtitles(previous, next_id.as_ref());
                 }
                 self.library.catalog = Catalog::new(songs);
                 self.library.status = LibraryStatus::Ready;

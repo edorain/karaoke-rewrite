@@ -6,6 +6,8 @@ use karaoke_core::{PitchTempoChange, Semitones, Tempo, VideoOffset};
 use karaoke_player::MpvPlayer;
 /// Durable video timing storage for the library.
 pub mod persistence;
+/// Durable subtitle settings storage.
+pub mod subtitles;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct SourceVersion {

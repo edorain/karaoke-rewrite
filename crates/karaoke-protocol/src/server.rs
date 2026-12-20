@@ -306,6 +306,19 @@ pub enum ServerMessage {
         /// The load for which selection failed.
         play_token: u64,
     },
+    /// Confirmed subtitle choices for the current song.
+    Subtitles {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Current play generation.
+        play_token: u64,
+        /// Available subtitle tracks.
+        tracks: Vec<WireSubtitleTrack>,
+        /// Confirmed track ID, zero for Off.
+        selected: u32,
+        /// A selection is awaiting confirmation.
+        changing: bool,
+    },
     /// Confirmed shared pitch, tempo and video timing for one load.
     PitchTempo {
         /// Protocol version.
@@ -451,4 +464,14 @@ mod normalization_tests {
         };
         insta::assert_snapshot!(encode_server(&snapshot).unwrap(), @r#"{"type":"loudness_catalog","protocol_version":1,"original":{"song.mp4":{"status":"analyzing"}},"instrumental":{}}"#);
     }
+}
+
+/// A subtitle track available on the current player load.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireSubtitleTrack {
+    /// Engine track identifier.
+    pub id: u32,
+    /// Human-readable track label.
+    pub label: String,
 }

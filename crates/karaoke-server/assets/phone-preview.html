@@ -116,12 +116,15 @@
                     <button id="restart" class="restart" type="button" disabled>
                         <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart
                     </button>
-                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared pitch, tempo and video timing" hidden>
+                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared playback settings" hidden>
                         <label for="pitch">Pitch
                             <select id="pitch" disabled aria-label="Pitch in semitones"></select>
                         </label>
                         <label for="tempo">Tempo
                             <select id="tempo" disabled aria-label="Tempo percentage"></select>
+                        </label>
+                        <label id="subtitle-control" for="subtitles" hidden>Subtitles
+                            <select id="subtitles" disabled></select>
                         </label>
                         <div class="video-timing" role="group" aria-label="Video timing relative to audio">
                             <div class="video-timing-value">

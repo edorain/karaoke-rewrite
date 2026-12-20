@@ -76,8 +76,7 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::TuningFinished(request, success) => session.tuning_finished(request, success),
         Message::TuningSource(token, source, reply) => session.source_reply(token, source, reply),
         Message::StartupTuningFinished(token, settings) => session.started_tuning(token, settings),
-        Message::BrowseLibrary { query, reply } => {
-            session.browse_reply(&query, reply);
-        }
+        Message::Subtitles(message) => session.subtitle_message(message),
+        Message::BrowseLibrary { query, reply } => session.browse_reply(&query, reply),
     }
 }

@@ -4,6 +4,7 @@ mod client;
 mod diagnostics;
 mod library;
 mod server;
+pub use server::WireSubtitleTrack;
 mod token;
 mod view;
 mod youtube;
@@ -76,3 +77,6 @@ impl From<ProtocolVersion> for u8 {
         1
     }
 }
+
+#[cfg(test)]
+mod subtitle_tests;

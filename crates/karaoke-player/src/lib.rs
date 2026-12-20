@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, io, path::Path, time::Duration};
 use karaoke_core::{PlayToken, Volume};
 
 mod mpv;
-pub use mpv::{MpvOptions, MpvOutput, MpvPlayer};
+pub use mpv::{MpvOptions, MpvOutput, MpvPlayer, SubtitleTrack};
 
 /// The optional controls available in an engine.
 pub type PlayerCaps = BTreeSet<PlayerCapability>;

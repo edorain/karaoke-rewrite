@@ -23,9 +23,11 @@ use crate::{Player, PlayerCaps, PlayerEvent};
 mod audio;
 mod events;
 mod loudness;
+mod subtitles;
 mod tuning;
 use audio::AudioTracks;
 use events::IpcEvents;
+pub use subtitles::SubtitleTrack;
 
 #[cfg(test)]
 mod tests;
@@ -156,6 +158,7 @@ impl Player for MpvPlayer {
             crate::PlayerCapability::Pitch,
             crate::PlayerCapability::Tempo,
             crate::PlayerCapability::AudioDelay,
+            crate::PlayerCapability::Subtitles,
         ])
     }
 

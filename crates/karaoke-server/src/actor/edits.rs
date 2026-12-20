@@ -131,6 +131,7 @@ impl Session {
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
+            | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetVolume { .. } => return Err(invalid),
         };

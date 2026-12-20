@@ -20,8 +20,8 @@ pub(super) struct Tuning {
     pitch: Semitones,
     tempo: Tempo,
     video_offset: VideoOffset,
-    pending: Option<TuningRequest>,
-    source: Option<SourceVersion>,
+    pub(super) pending: Option<TuningRequest>,
+    pub(super) source: Option<SourceVersion>,
     remembered: BTreeMap<SongId, (SourceVersion, Settings)>,
     persistence: Option<tokio::sync::watch::Sender<Offsets>>,
 }
@@ -76,12 +76,13 @@ impl Session {
         })
     }
 
-    pub(super) const fn reset_tuning(&mut self) {
+    pub(super) fn reset_tuning(&mut self) {
         self.tuning.pitch = Semitones::NEUTRAL;
         self.tuning.tempo = Tempo::NORMAL;
         self.tuning.video_offset = VideoOffset::NEUTRAL;
         self.tuning.pending = None;
         self.tuning.source = None;
+        self.subtitles.reset();
     }
 
     pub(super) fn source_reply(
@@ -147,6 +148,7 @@ impl Session {
     }
 
     pub(super) fn prune_tuning(&mut self) {
+        self.prune_subtitles();
         self.tuning
             .remembered
             .retain(|song, _| self.state.has_song(song));
@@ -196,6 +198,9 @@ impl Session {
             return Err(WireRejection::Busy);
         }
         let previous = match change {
+            PitchTempoChange::Subtitle(choice) => {
+                PitchTempoChange::Subtitle(self.subtitles.previous(choice)?)
+            }
             PitchTempoChange::Pitch(_) => PitchTempoChange::Pitch(self.tuning.pitch),
             PitchTempoChange::Tempo(_) => PitchTempoChange::Tempo(self.tuning.tempo),
             PitchTempoChange::VideoOffset(_) => {
@@ -203,6 +208,9 @@ impl Session {
             }
         };
         if previous == change {
+            if let PitchTempoChange::Subtitle(choice) = change {
+                self.remember_subtitle(choice);
+            }
             return Ok(());
         }
         let request = TuningRequest {
@@ -236,6 +244,7 @@ impl Session {
         self.tuning.pending = None;
         if success {
             match request.change {
+                PitchTempoChange::Subtitle(choice) => self.remember_subtitle(choice),
                 PitchTempoChange::Pitch(pitch) => self.tuning.pitch = pitch,
                 PitchTempoChange::Tempo(tempo) => self.tuning.tempo = tempo,
                 PitchTempoChange::VideoOffset(offset) => self.tuning.video_offset = offset,
@@ -270,5 +279,6 @@ impl Session {
         if let Some(frame) = self.tuning_snapshot() {
             self.broadcast_feature(&frame);
         }
+        self.publish_subtitles();
     }
 }

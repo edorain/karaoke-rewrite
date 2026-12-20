@@ -40,6 +40,9 @@ mod normalization;
 mod player_tests;
 mod recent;
 mod seek;
+#[cfg(test)]
+mod subtitle_tests;
+mod subtitles;
 mod tuning;
 #[cfg(test)]
 mod tuning_tests;
@@ -103,6 +106,7 @@ pub(crate) enum Message {
         oneshot::Sender<crate::player_worker::remembered::Settings>,
     ),
     StartupTuningFinished(PlayToken, crate::player_worker::remembered::Settings),
+    Subtitles(SubtitleMessage),
     DownloadFinished(JobId, Result<SongId, karaoke_jobs::JobStatus>),
     InstrumentalFinished(SongId, Preparation),
     InstrumentalsReconciled(Reconciled),
@@ -110,6 +114,21 @@ pub(crate) enum Message {
         query: LibraryQuery,
         reply: oneshot::Sender<LibraryPage>,
     },
+}
+
+pub(crate) enum SubtitleMessage {
+    Source(
+        PlayToken,
+        Vec<karaoke_protocol::WireSubtitleTrack>,
+        oneshot::Sender<Option<karaoke_core::SubtitleChoice>>,
+    ),
+    Loaded(PlayToken, karaoke_core::SubtitleChoice, SubtitleRestore),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SubtitleRestore {
+    Retained,
+    FellBack,
 }
 
 pub(crate) enum LoudnessMessage {
@@ -162,6 +181,7 @@ pub(crate) struct Session {
     audio: Audio,
     seek: seek::Seek,
     tuning: tuning::Tuning,
+    subtitles: subtitles::Subtitles,
     normalization: normalization::Normalization,
     player: Option<watch::Sender<Desired>>,
     last_connection: u64,
@@ -190,6 +210,7 @@ impl Session {
             audio: Audio::default(),
             seek: seek::Seek::default(),
             tuning: tuning::Tuning::default(),
+            subtitles: subtitles::Subtitles::default(),
             normalization: normalization::Normalization::default(),
             player: None,
             last_connection: 0,
@@ -316,6 +337,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.tuning_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.subtitle_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         Some(())
@@ -695,6 +719,7 @@ pub(crate) async fn run_with_library(
             separator: None,
             normalization: None,
             video_timing: None,
+            subtitle_settings: None,
         },
         None,
         None,
@@ -728,6 +753,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
     pub(crate) normalization: Option<NormalizationChannels>,
     pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
+    pub(crate) subtitle_settings: Option<crate::player_worker::remembered::subtitles::Persistence>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -745,6 +771,9 @@ pub(crate) async fn run_with_workers(
     session.tuning.worker = tuning;
     if let Some(persistence) = workers.video_timing {
         session.tuning.configure_persistence(persistence);
+    }
+    if let Some(persistence) = workers.subtitle_settings {
+        session.subtitles.configure(persistence);
     }
     if let Some((worker, player)) = workers.normalization {
         session.normalization.worker = Some(worker);

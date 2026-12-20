@@ -1,6 +1,6 @@
 # Design decisions
 
-D1–D4 record the household policy. D5–D12 were selected under delegated authority. D13 records household download policy and the delegated operating rules. D14 records the approved shared pitch and tempo policy. D15 records the approved loudness normalization controls. D16 records the approved live video timing policy. Acceptance records design intent. Runtime behavior remains UNVERIFIED.
+D1–D4 record the household policy. D5–D12 were selected under delegated authority. D13 records household download policy and the delegated operating rules. D14 records the approved shared pitch and tempo policy. D15 records the approved loudness normalization controls. D16 records the approved live video timing policy. D17 records the approved subtitle selection policy. Acceptance records design intent. Runtime behavior remains UNVERIFIED.
 
 | ID | Accepted decision |
 |---|---|
@@ -20,3 +20,4 @@ D1–D4 record the household policy. D5–D12 were selected under delegated auth
 | D14 | [Shared pitch and tempo](SPEC.md#phase-3-shared-pitch-and-tempo) — Both roles may adjust the current song, within ±6 semitones and 75–125% tempo, provided neutral settings bypass additional audio processing. Remembered settings must follow a successful host rename, be removed on deletion and invalidated on source replacement. |
 | D15 | [Automatic loudness leveling](SPEC.md#phase-3-automatic-loudness-leveling) — Enable normalization by default. Only the host may toggle the shared normalization bypass, which lasts for the running session. Retain the shared volume control for guests and host. Use the approved smoothed loudness envelope targeting −18 LUFS, bounded to −12/+6 dB gain, with a −2 dBTP peak ceiling. |
 | D16 | [Live video timing](SPEC.md#phase-3-live-video-timing) — Both roles can adjust video timing from −2000 to +2000 ms in 50 ms increments, with reset to zero. Remember the last confirmed offset per song permanently, including server restart, with the same source lifecycle as pitch and tempo. |
+| D17 | [Shared subtitle selection](SPEC.md#phase-3-shared-subtitle-selection) — Both roles may select an available subtitle track or turn subtitles off. Remember the confirmed choice per song permanently, including server restart. |

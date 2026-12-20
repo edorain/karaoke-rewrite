@@ -22,6 +22,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Skip, pause, resume, restart, volume | Allow | Allow |
 | Reorder, remove any pending entry, rescan | Allow | Deny |
 | Seek (Phase 3) | Allow | Deny |
+| Select subtitles (Phase 3) | Allow | Allow |
 | Rename a library song (Phase 2) | Allow | Deny |
 | Delete a library song (Phase 2) | Allow | Deny |
 | Download and queue (Phase 2) | Allow | Allow |
@@ -44,6 +45,7 @@ VERIFIED in core and in-process server tests. Q01 and Q02 cover request attribut
 | Pause | Reject | Reject | Pause → Paused | No change |
 | Resume | Reject | Reject | No change | Resume → Playing |
 | Seek to a position within the current load (Phase 3) | Reject | Reject | Seek, remain Playing | Seek, remain Paused |
+| Select subtitles (Phase 3) | Reject | Reject | Select, remain Playing | Select, remain Paused |
 | Set volume (integer 0–100) | Store for next load | Set | Set | Set |
 | Loaded, current token | Ignore | Play → Playing | Ignore | Ignore |
 | Ended, current token | Ignore | Advance | Advance | Advance |
@@ -202,3 +204,10 @@ The worker stages and publishes audio in a private cache outside the catalog. By
 - **SYNC02** Bind the request to the current play token and enforce the approved bounds and step on the server. Serialize with pitch and tempo adjustments, publish only the player-confirmed value, and retain the previous setting on failure. Repeated command IDs and stale results follow TUNE02. Preserve position, phase, queue, audio selection, pitch, tempo and independent loudness leveling.
 - **SYNC03** Remember the confirmed offset per song, including across server restarts, and apply it before playback starts. Store nonzero offsets and source identity in an atomically replaced private file in the library root. Reset removes the saved offset. Follow TUNE03 for rename, deletion, catalog removal, replacement and restoration failure. Pitch and tempo remain session-only. A settings storage failure is logged and playback remains available.
 - **Acceptance.** Check both roles, bounds, loading, paused playback, replay, reconnect, contention, stale callbacks, failure, restart and source changes. Exercise mpv with live adjustments, audio switching and neutral reset. Check both browser views and physical A/V and lyric timing.
+
+## Phase 3 shared subtitle selection
+
+- **SUB01** Show a Subtitles selector in the guest Queue and host player during playing or paused playback when mpv reports subtitle tracks. Offer Off and every available track, using its title, language or track number as the label. Both roles may select the shared track. The initial selection follows mpv's default if the song has no saved choice. This slice controls tracks already loaded by mpv, including embedded creator captions.
+- **SUB02** Validate the current play token, phase and available track ID on the actor. Serialize selection with the existing tuning requests and publish the player-confirmed choice to all connections, including reconnecting tabs. Restore the previous selection on failure and notify the requester. Duplicate command IDs and stale callbacks follow TUNE02. Keep position, phase, queue, audio selection and other tuning intact.
+- **SUB03** Remember explicit confirmed choices, including Off, per song across server restarts. Restore the choice before playback resumes. Follow SYNC03 for source identity, atomic private storage, rename, deletion, catalog removal and replacement. Retire an unavailable saved track and continue with the player's default. A storage failure is logged and playback remains available.
+- **Acceptance.** Check both roles, invalid and stale selections, loading, paused playback, replay, private failure, reconnect, source changes, and saved Off and track choices. Exercise headless mpv with two embedded tracks and both browser views, including a server restart and a song without subtitles.

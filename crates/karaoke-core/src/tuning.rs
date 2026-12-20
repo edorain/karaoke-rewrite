@@ -65,6 +65,8 @@ pub enum PitchTempoChange {
     Tempo(Tempo),
     /// Adjust video timing relative to audio.
     VideoOffset(VideoOffset),
+    /// Select a subtitle track, or turn subtitles off.
+    Subtitle(SubtitleChoice),
 }
 
 /// Signed video timing relative to audio, in 50 ms increments.
@@ -88,6 +90,24 @@ impl VideoOffset {
     /// Signed video offset in milliseconds; positive values delay video.
     #[must_use]
     pub const fn get(self) -> i16 {
+        self.0
+    }
+}
+
+/// Subtitle track ID for the current generation. Zero means Off.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SubtitleChoice(u32);
+
+impl SubtitleChoice {
+    /// Creates an engine track choice. Admission checks the current track list.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// Returns the track ID, or zero for Off.
+    #[must_use]
+    pub const fn get(self) -> u32 {
         self.0
     }
 }

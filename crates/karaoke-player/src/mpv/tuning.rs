@@ -16,6 +16,7 @@ impl MpvPlayer {
     pub fn tune(&mut self, change: PitchTempoChange) -> io::Result<()> {
         let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         match change {
+            PitchTempoChange::Subtitle(choice) => self.select_subtitle(choice)?,
             PitchTempoChange::Pitch(pitch) => {
                 let loudness = engine.loudness.clone();
                 self.runtime

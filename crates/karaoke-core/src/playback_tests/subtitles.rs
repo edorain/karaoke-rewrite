@@ -1,0 +1,41 @@
+use proptest::{prelude::*, test_runner::RngSeed};
+
+use super::{command, context, enqueue, idle, loaded, token};
+use crate::{Command, PitchTempoChange, PlayToken, Rejection, Role, SubtitleChoice, apply};
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(0x5355_4254),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn subtitle_selection_requires_an_active_generation_for_both_roles(
+        host in any::<bool>(),
+        fresh in any::<bool>(),
+        phase in 0_u8..3,
+        track in any::<u32>(),
+    ) {
+        let loading = enqueue(&idle(), 1);
+        let generation = token(&loading);
+        let state = match phase {
+            0 => loading,
+            1 => loaded(&loading),
+            _ => command(&loaded(&loading), Command::Pause, Role::Guest),
+        };
+        let role = if host { Role::Host } else { Role::Guest };
+        let target = if fresh { generation } else { PlayToken::new(0) };
+        let selection = Command::Tune(target, PitchTempoChange::Subtitle(SubtitleChoice::new(track)));
+        match apply(&state, selection, &context(role, 2)) {
+            Ok(applied) => {
+                prop_assert!(fresh && phase != 0);
+                prop_assert_eq!(&applied.state, &state);
+                prop_assert!(applied.events.is_empty());
+            }
+            Err(reason) => {
+                prop_assert!(!fresh || phase == 0);
+                prop_assert_eq!(reason, if fresh { Rejection::InvalidPlaybackState } else { Rejection::StalePlayback });
+            }
+        }
+    }
+}

@@ -256,6 +256,7 @@ async fn start_library_actor(
     let (seeks, seek_requests) = mpsc::channel(8);
     let (tuning, tuning_requests) = mpsc::channel(8);
     let video_timing = start_video_timing(workers, &store).await;
+    let subtitle_settings = start_subtitle_settings(workers, &store).await;
     // Workers independently open paths relative to this configured root.
     let (generation, seen) = watch::channel(0);
     let library = start_library_worker(workers, shutdown, &tx, &store, seen);
@@ -298,6 +299,7 @@ async fn start_library_actor(
                 delete: Some(library.deletes),
                 normalization: Some(normalization),
                 video_timing,
+                subtitle_settings,
             },
             Some(seeks),
             Some(tuning),
@@ -328,6 +330,29 @@ async fn start_video_timing(
         Ok(())
     });
     Some((offsets, sender))
+}
+
+async fn start_subtitle_settings(
+    workers: &mut JoinSet<io::Result<()>>,
+    store: &FileMediaStore,
+) -> Option<player_worker::remembered::subtitles::Persistence> {
+    use player_worker::remembered::subtitles;
+    let source = store.clone();
+    let choices = match tokio::task::spawn_blocking(move || subtitles::load(&source)).await {
+        Ok(choices) => choices,
+        Err(error) => {
+            tracing::warn!(%error, "could not load subtitle settings");
+            return None;
+        }
+    };
+    let (sender, receiver) = watch::channel(choices.clone());
+    let store = store.clone();
+    let runtime = tokio::runtime::Handle::current();
+    workers.spawn_blocking(move || {
+        subtitles::run(&store, &runtime, receiver);
+        Ok(())
+    });
+    Some((choices, sender))
 }
 
 fn start_player_worker(

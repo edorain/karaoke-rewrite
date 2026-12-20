@@ -17,10 +17,22 @@ impl FileMediaStore {
     /// # Errors
     /// Returns an error for an inaccessible, oversized or nonregular file.
     pub fn read_video_timing(&self) -> io::Result<Vec<u8>> {
+        self.read_private_settings(SETTINGS)
+    }
+
+    /// Reads saved subtitle selections.
+    ///
+    /// # Errors
+    /// Returns an error for an inaccessible, oversized or nonregular file.
+    pub fn read_subtitle_settings(&self) -> io::Result<Vec<u8>> {
+        self.read_private_settings(".karaoke-subtitles-v1")
+    }
+
+    fn read_private_settings(&self, name: &str) -> io::Result<Vec<u8>> {
         let root = self.open_root()?;
         let fd = match fs::openat(
             &root,
-            SETTINGS,
+            name,
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         ) {
@@ -47,24 +59,36 @@ impl FileMediaStore {
     /// # Errors
     /// Returns an error if the new file cannot be written or committed.
     pub fn write_video_timing(&self, bytes: &[u8]) -> io::Result<()> {
+        self.write_private_settings(SETTINGS, STAGING, bytes)
+    }
+
+    /// Atomically replaces saved subtitle selections.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be written or committed.
+    pub fn write_subtitle_settings(&self, bytes: &[u8]) -> io::Result<()> {
+        self.write_private_settings(".karaoke-subtitles-v1", ".karaoke-subtitles-v1.new", bytes)
+    }
+
+    fn write_private_settings(&self, name: &str, staging: &str, bytes: &[u8]) -> io::Result<()> {
         if u64::try_from(bytes.len()).map_err(io::Error::other)? > MAX_BYTES {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let root = self.open_root()?;
-        match fs::unlinkat(&root, STAGING, AtFlags::empty()) {
+        match fs::unlinkat(&root, staging, AtFlags::empty()) {
             Ok(()) | Err(rustix::io::Errno::NOENT) => {}
             Err(error) => return Err(error.into()),
         }
         let fd = fs::openat(
             &root,
-            STAGING,
+            staging,
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         )?;
         let mut file = File::from(fd);
         file.write_all(bytes)?;
         file.sync_all()?;
-        fs::renameat(&root, STAGING, &root, SETTINGS)?;
+        fs::renameat(&root, staging, &root, name)?;
         fs::fsync(&root)?;
         Ok(())
     }

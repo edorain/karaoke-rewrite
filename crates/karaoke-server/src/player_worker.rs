@@ -25,6 +25,7 @@ use crate::actor::{ConnectionId, Message};
 
 pub mod normalization;
 pub mod remembered;
+mod subtitles;
 use normalization::{Leveling, Plan};
 use remembered::{Settings, SourceVersion};
 
@@ -157,13 +158,35 @@ pub(crate) fn run_with_controls(
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
-    run_with_normalization(sources, options, (controls, None), actor, shutdown)
+    run_engine(sources, options, (controls, None, None), actor, shutdown)
 }
 
 pub(crate) fn run_with_normalization(
     sources: Sources<'_>,
     options: MpvOptions,
     controls: (Controls, Option<watch::Receiver<Plan>>),
+    actor: &mpsc::Sender<Message>,
+    shutdown: &CancellationToken,
+) -> io::Result<()> {
+    run_engine(
+        sources,
+        options,
+        (controls.0, controls.1, Some(actor)),
+        actor,
+        shutdown,
+    )
+}
+
+type EngineControls<'a> = (
+    Controls,
+    Option<watch::Receiver<Plan>>,
+    Option<&'a mpsc::Sender<Message>>,
+);
+
+fn run_engine(
+    sources: Sources<'_>,
+    options: MpvOptions,
+    controls: EngineControls<'_>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
@@ -176,23 +199,18 @@ pub(crate) fn run_with_normalization(
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    (controls, plans): (Controls, Option<watch::Receiver<Plan>>),
+    (controls, plans, subtitle_actor): EngineControls<'_>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
     let runtime = Handle::current();
+    let mut startup = Startup::new(&controls, actor, subtitle_actor, plans);
     let Controls {
         mut desired,
         mut seeks,
         mut tuning,
     } = controls;
     let mut previous = Desired::default();
-    let mut startup = Startup {
-        actor: tuning.as_ref().map(|_| actor),
-        settings: None,
-        seeks_enabled: seeks.is_some(),
-        leveling: Leveling::new(plans),
-    };
     while !shutdown.is_cancelled() {
         let next = desired.borrow_and_update().clone();
         let result = reconcile(player, &mut sources, &previous, &next, &mut startup);
@@ -259,12 +277,32 @@ impl From<io::Error> for Failure {
 
 struct Startup<'a> {
     actor: Option<&'a mpsc::Sender<Message>>,
+    subtitle_actor: Option<&'a mpsc::Sender<Message>>,
     settings: Option<Settings>,
     seeks_enabled: bool,
     leveling: Leveling,
 }
 
-impl Startup<'_> {
+impl<'a> Startup<'a> {
+    const fn new(
+        controls: &Controls,
+        actor: &'a mpsc::Sender<Message>,
+        subtitle_actor: Option<&'a mpsc::Sender<Message>>,
+        plans: Option<watch::Receiver<Plan>>,
+    ) -> Self {
+        Self {
+            actor: if controls.tuning.is_some() {
+                Some(actor)
+            } else {
+                None
+            },
+            subtitle_actor,
+            settings: None,
+            seeks_enabled: controls.seeks.is_some(),
+            leveling: Leveling::new(plans),
+        }
+    }
+
     fn capture(&mut self, media: &File, token: PlayToken) -> io::Result<()> {
         if let Some(actor) = self.actor {
             let source = match media.metadata() {
@@ -664,6 +702,11 @@ fn loaded(
         startup.leveling.selected(mode, version);
     }
     if let Err(error) = startup.finish(player, token) {
+        return report_failure(player, actor, Some(track), &Failure::from(error));
+    }
+    if let Some(actor) = startup.subtitle_actor
+        && let Err(error) = subtitles::restore(player, actor, token)
+    {
         return report_failure(player, actor, Some(track), &Failure::from(error));
     }
     let message = if let Some((mode, _)) = mode {

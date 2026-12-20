@@ -82,7 +82,9 @@ fn decode(bytes: &[u8]) -> io::Result<Offsets> {
     Ok(offsets)
 }
 
-fn field<T: std::str::FromStr>(fields: &mut std::str::SplitAsciiWhitespace<'_>) -> io::Result<T> {
+pub(super) fn field<T: std::str::FromStr>(
+    fields: &mut std::str::SplitAsciiWhitespace<'_>,
+) -> io::Result<T> {
     fields
         .next()
         .and_then(|value| value.parse().ok())

@@ -155,6 +155,7 @@ export function createSessionClient({
     onAudio = () => {},
     onSeek = () => {},
     onTuning = () => {},
+    onSubtitles = () => {},
     onLoudness = () => {},
 } = {}) {
     let socket = null;
@@ -247,6 +248,9 @@ export function createSessionClient({
                 case "audio_selection":
                 case "audio_switch_failed":
                     if (ready) onAudio(frame);
+                    break;
+                case "subtitles":
+                    if (ready) onSubtitles(frame);
                     break;
                 case "pitch_tempo":
                 case "pitch_tempo_failed":

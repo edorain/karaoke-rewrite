@@ -28,7 +28,17 @@
 }
 
 .session-controls { display: grid; gap: 6px; }
-.session-controls:has(.download-banner:not([hidden])) { position: sticky; top: 0; z-index: 1; }
+.session-controls:has(.download-banner:not([hidden])) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    max-height: calc(100dvh - 10px);
+    grid-template-rows: minmax(0, 1fr);
+}
+.session-controls:has(.download-banner:not([hidden])) .player-card {
+    min-height: 0;
+    overflow-y: auto;
+}
 main:has(.download-banner:not([hidden])) .host-stack > section {
     scroll-margin-top: calc(var(--host-controls-height, 162px) + 10px);
 }

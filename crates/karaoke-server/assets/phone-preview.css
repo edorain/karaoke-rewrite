@@ -388,13 +388,15 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     gap: 12px;
     margin-block: 8px;
 }
-.pitch-tempo label {
+.pitch-tempo label:not([hidden]) {
     display: flex;
     align-items: center;
     gap: 8px;
     color: var(--muted);
 }
 .pitch-tempo select { min-height: 44px; }
+#subtitle-control { flex-basis: 100%; min-width: 0; }
+#subtitles { min-width: 0; max-width: 100%; flex: 1; }
 
 .video-timing {
     display: grid;

@@ -18,6 +18,8 @@ const tuningControls = pick("pitch-tempo");
 const normalizationControl = pick("normalization-control");
 const normalizationToggle = pick("normalization");
 const normalizationStatus = pick("normalization-status");
+const subtitleControl = pick("subtitle-control");
+const subtitleSelect = pick("subtitles");
 const pitchControl = pick("pitch");
 const tempoControl = pick("tempo");
 const videoOffset = pick("video-offset");
@@ -118,6 +120,7 @@ let instrumentals = null;
 let audioSelection = null;
 let seekRange = null;
 let confirmedTuning = null;
+let confirmedSubtitles = null;
 let normalization = null;
 let loudness = null;
 let seekGesture = null;
@@ -241,6 +244,7 @@ function syncControls() {
     const phase = view?.playback.type;
     renderAudio();
     renderTuning();
+    renderSubtitles();
     renderNormalization();
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
@@ -311,6 +315,7 @@ function render(model, identity) {
     if (!current || (loading && previous?.playback !== view.playback)) {
         seekRange = null;
         confirmedTuning = null;
+        confirmedSubtitles = null;
     }
     renderSeek();
     if (guestPlayback) {
@@ -384,6 +389,26 @@ function renderTuning() {
         pitchControl.value = String(confirmedTuning.semitones);
         tempoControl.value = String(confirmedTuning.tempo_percent);
     }
+}
+
+function renderSubtitles() {
+    const active = live && confirmedSubtitles && confirmedSubtitles.tracks.length > 0
+        && ["playing", "paused"].includes(view?.playback.type);
+    subtitleControl.hidden = !active;
+    subtitleSelect.disabled = !active || confirmedSubtitles.changing;
+    if (!active) return;
+    const options = [{ id: 0, label: "Off" }, ...confirmedSubtitles.tracks];
+    if (subtitleSelect.options.length !== options.length
+        || options.some((track, index) => subtitleSelect.options[index]?.value !== String(track.id)
+            || subtitleSelect.options[index]?.textContent !== track.label)) {
+        subtitleSelect.replaceChildren(...options.map(track => {
+            const option = document.createElement("option");
+            option.value = String(track.id);
+            option.textContent = track.label;
+            return option;
+        }));
+    }
+    subtitleSelect.value = String(confirmedSubtitles.selected);
 }
 
 function renderAudio() {
@@ -686,6 +711,7 @@ const session = createSessionClient({
             audioSelection = null;
             seekRange = null;
             confirmedTuning = null;
+            confirmedSubtitles = null;
             normalization = null;
             loudness = null;
             refreshLoudness();
@@ -712,6 +738,7 @@ const session = createSessionClient({
     },
     onRejected(reason, intent) {
         if (intent?.type === "seek") renderSeek();
+        if (intent?.type === "select_subtitle") renderSubtitles();
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
@@ -740,6 +767,10 @@ const session = createSessionClient({
             loudness[frame.mode].set(frame.song_id, frame.analysis);
             refreshLoudness(frame.song_id);
         }
+    },
+    onSubtitles(frame) {
+        confirmedSubtitles = frame;
+        renderSubtitles();
     },
     onTuning(frame) {
         if (frame.type === "pitch_tempo") {
@@ -892,6 +923,13 @@ for (let value = 75; value <= 125; value += 1) {
     option.textContent = `${value}%`;
     tempoControl.append(option);
 }
+
+subtitleSelect.addEventListener("change", () => {
+    if (!subtitleSelect.disabled && confirmedSubtitles) {
+        dispatch({ type: "select_subtitle", play_token: confirmedSubtitles.play_token, track_id: Number(subtitleSelect.value) });
+    }
+    renderSubtitles();
+});
 
 pitchControl.addEventListener("change", () => {
     if (!pitchControl.disabled && confirmedTuning) {

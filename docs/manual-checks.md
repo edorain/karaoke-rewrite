@@ -160,3 +160,10 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 1. Queue a familiar video with audible and visible beats. On the guest Queue, press Earlier repeatedly and check the video leads the audio. Press Later until it lags. Check the host and a second guest display the same offset.
 2. Pause, adjust the offset and resume. Seek, change pitch and tempo, switch Original/Instrumental and toggle normalization. Confirm the selected offset, video, audio and lyrics remain consistent.
 3. Restart and replay the song and check its offset is retained. Queue a different song and check its own offset. Reset to zero, replay and confirm the reset is retained. Save a nonzero offset, restart the server, queue the same song and verify the offset is restored. Reset it and repeat to confirm zero survives restart.
+
+## Phase 3 shared subtitle selection
+
+1. Queue an MP4 with multiple embedded subtitle tracks. Open the host player and two guest Queues. Select a different track from one guest and confirm the displayed lyrics and all selectors agree.
+2. Pause from the host, select Off, and resume. Confirm video position and audio remain consistent and subtitles disappear. Switch to another track, seek, adjust pitch and tempo, and switch audio variants when an instrumental is available.
+3. Restart the song and confirm the selected track returns. Stop the server cleanly, start it again and queue the same song. Verify the selection returns. Repeat with Off selected. Queue a song without embedded subtitle tracks and confirm the selector is hidden.
+4. In a disposable library, rename an unused song with a saved selection and queue it again. Confirm the selection follows the rename. Replace the source and rescan, then queue it and check that the player's default applies.

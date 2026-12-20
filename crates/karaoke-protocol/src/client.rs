@@ -1,6 +1,6 @@
 use karaoke_core::{
-    Command, DisplayName, EntryId, Picture, PitchTempoChange, PlayToken, Semitones, SongId, Tempo,
-    VideoOffset, Volume,
+    Command, DisplayName, EntryId, Picture, PitchTempoChange, PlayToken, Semitones, SongId,
+    SubtitleChoice, Tempo, VideoOffset, Volume,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -176,6 +176,13 @@ pub enum Intent {
         /// Signed video offset in milliseconds.
         offset_ms: i16,
     },
+    /// Select an available subtitle track or Off (zero).
+    SelectSubtitle {
+        /// Current play generation.
+        play_token: u64,
+        /// Engine track ID, or zero for Off.
+        track_id: u32,
+    },
     /// Enable or bypass automatic loudness leveling for this session.
     SetNormalization {
         /// Whether automatic leveling is enabled.
@@ -217,6 +224,7 @@ impl Intent {
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
+            | Self::SelectSubtitle { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -246,6 +254,7 @@ impl Intent {
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
+            | Self::SelectSubtitle { .. }
             | Self::SetVolume { .. }
             | Self::SetNormalization { .. } => false,
         }
@@ -276,11 +285,7 @@ impl TryFrom<Intent> for Command {
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::SetNormalization { .. } => Self::SetNormalization,
-            Intent::SelectPicture { picture } => Self::SelectPicture(if picture == 0 {
-                None
-            } else {
-                Some(Picture::new(picture).ok_or(invalid)?)
-            }),
+            Intent::SelectPicture { picture } => Self::SelectPicture(valid_picture(picture)?),
             Intent::RenameSelf { name } => Self::RenameSelf(valid_name(name)?),
             Intent::Skip => Self::Skip,
             Intent::Restart => Self::Restart,
@@ -308,6 +313,13 @@ impl TryFrom<Intent> for Command {
             } => Self::Tune(
                 PlayToken::new(play_token),
                 PitchTempoChange::VideoOffset(VideoOffset::new(offset_ms).ok_or(invalid)?),
+            ),
+            Intent::SelectSubtitle {
+                play_token,
+                track_id,
+            } => Self::Tune(
+                PlayToken::new(play_token),
+                PitchTempoChange::Subtitle(SubtitleChoice::new(track_id)),
             ),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
@@ -382,4 +394,14 @@ pub fn decode_client(text: &str) -> Result<ClientMessage, DecodeError> {
 /// Returns a serialization error if JSON encoding fails.
 pub fn encode_client(message: &ClientMessage) -> serde_json::Result<String> {
     serde_json::to_string(message)
+}
+
+fn valid_picture(picture: u8) -> Result<Option<Picture>, WireRejection> {
+    if picture == 0 {
+        Ok(None)
+    } else {
+        Picture::new(picture)
+            .map(Some)
+            .ok_or(WireRejection::InvalidCommand)
+    }
 }

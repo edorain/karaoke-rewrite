@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod properties;
+mod subtitles;
 mod table;
 mod tuning;
 mod video_timing;
