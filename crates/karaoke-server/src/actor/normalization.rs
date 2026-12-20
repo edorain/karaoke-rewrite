@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use karaoke_core::{PlayToken, Revision, SongId};
+use karaoke_core::{NormalizationParameter, NormalizationSettings, PlayToken, Revision, SongId};
 use karaoke_protocol::{
     ServerMessage, VERSION, WireAudioMode, WireLoudness, WireRejection, WireRole,
 };
@@ -8,13 +8,14 @@ use tokio::sync::{mpsc, watch};
 
 use super::{LoudnessMessage, Session};
 use crate::{
-    loudness_worker::{Analysis, Job},
+    loudness_worker::{Analysis, Job, RawAnalysis},
     player_worker::{
         normalization::{Plan, Selection},
         remembered::SourceVersion,
     },
 };
 
+type Levels = BTreeMap<(SongId, WireAudioMode), Arc<Vec<i32>>>;
 type Results = BTreeMap<(SongId, WireAudioMode), Record>;
 
 struct Record {
@@ -31,18 +32,24 @@ struct Running {
 pub(super) struct Normalization {
     pub(super) worker: Option<mpsc::Sender<Job>>,
     pub(super) player: Option<watch::Sender<Plan>>,
+    pub(super) settings: NormalizationSettings,
+    pub(super) persistence: Option<watch::Sender<NormalizationSettings>>,
+    settings_revision: u64,
     bypassed: bool,
     active: bool,
     running: Option<Running>,
     results: Results,
+    levels: Levels,
 }
 
 impl Session {
     pub(super) fn loudness_message(&mut self, message: LoudnessMessage) {
         match message {
-            LoudnessMessage::Analyzed(job, result) => self.loudness_finished(&job, result),
-            LoudnessMessage::Applied(token, mode, active) => {
-                self.normalization_finished(token, mode, active);
+            LoudnessMessage::Analyzed(job, result) => self.raw_loudness_finished(&job, result),
+            LoudnessMessage::Applied(token, mode, active, revision) => {
+                if revision == self.normalization.settings_revision {
+                    self.normalization_finished(token, mode, active);
+                }
             }
             LoudnessMessage::SourceMismatch(token, mode, expected, source_changed) => {
                 self.refresh_loudness(token, mode, expected, source_changed);
@@ -73,12 +80,14 @@ impl Session {
             .is_some_and(|analysis| (analysis.source, analysis.audio) == expected)
         {
             self.normalization.results.remove(&key);
+            self.normalization.levels.remove(&key);
             if source_changed {
                 let other = match mode {
                     WireAudioMode::Original => WireAudioMode::Instrumental,
                     WireAudioMode::Instrumental => WireAudioMode::Original,
                 };
                 self.normalization.results.remove(&(key.0.clone(), other));
+                self.normalization.levels.remove(&(key.0.clone(), other));
             }
             if let Some(running) = self.normalization.running.as_mut().filter(|running| {
                 running.job.song == key.0 && (source_changed || running.job.mode == mode)
@@ -107,6 +116,55 @@ impl Session {
             play_token: self.state.current().map(|current| current.play_token.get()),
             active: self.normalization.active,
         })
+    }
+
+    pub(super) fn normalization_settings_snapshot(&self) -> Option<ServerMessage> {
+        self.normalization.player.as_ref()?;
+        Some(ServerMessage::NormalizationSettings {
+            protocol_version: VERSION,
+            settings: self.normalization.settings,
+        })
+    }
+
+    pub(super) fn change_normalization(
+        &mut self,
+        parameter: NormalizationParameter,
+        value: i32,
+    ) -> Result<(), WireRejection> {
+        let settings = self
+            .normalization
+            .settings
+            .changed(parameter, value)
+            .ok_or(WireRejection::InvalidCommand)?;
+        self.save_normalization(settings)
+    }
+
+    pub(super) fn save_normalization(
+        &mut self,
+        settings: NormalizationSettings,
+    ) -> Result<(), WireRejection> {
+        if self.normalization.player.is_none() {
+            return Err(WireRejection::InvalidPlaybackState);
+        }
+        if settings != self.normalization.settings {
+            self.normalization.settings_revision = self
+                .normalization
+                .settings_revision
+                .checked_add(1)
+                .ok_or(WireRejection::Internal)?;
+            self.normalization.settings = settings;
+            self.normalization.active = false;
+            if let Some(sender) = &self.normalization.persistence {
+                sender.send_replace(settings);
+            }
+            self.update_normalization();
+            self.publish_normalization();
+            tracing::debug!(?settings, "normalization settings changed");
+        }
+        if let Some(frame) = self.normalization_settings_snapshot() {
+            self.broadcast_host(&frame);
+        }
+        Ok(())
     }
 
     pub(super) fn loudness_snapshot(&self) -> Option<ServerMessage> {
@@ -150,7 +208,15 @@ impl Session {
         if self.normalization.player.is_none() {
             return Err(WireRejection::InvalidPlaybackState);
         }
-        self.normalization.bypassed = !enabled;
+        if self.normalization.bypassed == enabled {
+            self.normalization.settings_revision = self
+                .normalization
+                .settings_revision
+                .checked_add(1)
+                .ok_or(WireRejection::Internal)?;
+            self.normalization.bypassed = !enabled;
+            self.normalization.active = false;
+        }
         self.update_normalization();
         self.publish_normalization();
         Ok(())
@@ -168,11 +234,30 @@ impl Session {
                     self.normalization
                         .results
                         .get(&(current.entry.song.clone(), mode))
-                        .and_then(|record| record.analysis.clone())
+                        .and_then(|record| {
+                            let analysis = record.analysis.as_ref()?;
+                            let Some(levels) = self
+                                .normalization
+                                .levels
+                                .get(&(current.entry.song.clone(), mode))
+                            else {
+                                return Some(Arc::clone(analysis));
+                            };
+                            let mut measurements = (*analysis.measurements).clone();
+                            measurements.gains =
+                                karaoke_jobs::envelope(levels, self.normalization.settings);
+                            Some(Arc::new(Analysis {
+                                source: analysis.source,
+                                audio: analysis.audio,
+                                measurements: Arc::new(measurements),
+                            }))
+                        })
                 }
             };
             Selection {
                 token: current.play_token,
+                settings: self.normalization.settings,
+                settings_revision: self.normalization.settings_revision,
                 original: analysis(WireAudioMode::Original),
                 instrumental: analysis(WireAudioMode::Instrumental),
             }
@@ -196,6 +281,9 @@ impl Session {
                     .current()
                     .is_some_and(|current| &current.entry.song == song)
         });
+        self.normalization
+            .levels
+            .retain(|key, _| self.normalization.results.contains_key(key));
         self.publish_normalization();
     }
 
@@ -230,6 +318,9 @@ impl Session {
                     .current()
                     .is_some_and(|current| &current.entry.song == song)
         });
+        self.normalization
+            .levels
+            .retain(|key, _| self.normalization.results.contains_key(key));
         if let Some(frame) = self.loudness_snapshot() {
             self.broadcast_host(&frame);
         }
@@ -291,7 +382,24 @@ impl Session {
         self.publish_loudness_change(&job, WireLoudness::Analyzing);
     }
 
-    pub(super) fn loudness_finished(&mut self, job: &Job, result: Option<Analysis>) {
+    #[cfg(test)]
+    fn loudness_finished(&mut self, job: &Job, result: Option<Analysis>) {
+        self.finish_analysis(job, result, None);
+    }
+
+    fn raw_loudness_finished(&mut self, job: &Job, result: Option<RawAnalysis>) {
+        let (analysis, levels) = result.map_or((None, None), |(analysis, levels)| {
+            (Some(analysis), Some(levels))
+        });
+        self.finish_analysis(job, analysis, levels);
+    }
+
+    fn finish_analysis(
+        &mut self,
+        job: &Job,
+        result: Option<Analysis>,
+        levels: Option<Arc<Vec<i32>>>,
+    ) {
         let Some(running) = self
             .normalization
             .running
@@ -314,6 +422,12 @@ impl Session {
                     analysis: result.map(Arc::new),
                 },
             );
+            let key = (job.song.clone(), job.mode);
+            if let Some(levels) = levels {
+                self.normalization.levels.insert(key, levels);
+            } else {
+                self.normalization.levels.remove(&key);
+            }
             self.publish_loudness_change(job, wire);
             self.update_normalization();
         }

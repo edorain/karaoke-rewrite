@@ -156,9 +156,9 @@ pub(crate) enum SubtitleRestore {
 pub(crate) enum LoudnessMessage {
     Analyzed(
         crate::loudness_worker::Job,
-        Option<crate::loudness_worker::Analysis>,
+        Option<crate::loudness_worker::RawAnalysis>,
     ),
-    Applied(PlayToken, WireAudioMode, bool),
+    Applied(PlayToken, WireAudioMode, bool, u64),
     SourceMismatch(
         PlayToken,
         WireAudioMode,
@@ -355,6 +355,9 @@ impl Session {
         }
         if role == WireRole::Host {
             if let Some(frame) = self.normalization_snapshot() {
+                outbound.try_send(frame).ok()?;
+            }
+            if let Some(frame) = self.normalization_settings_snapshot() {
                 outbound.try_send(frame).ok()?;
             }
             if let Some(frame) = self.loudness_snapshot() {
@@ -642,6 +645,10 @@ impl Session {
             self.request_seek(id, PlayToken::new(play_token), position_ms)
         } else if let Intent::SetNormalization { enabled } = *intent {
             self.set_normalization(enabled)
+        } else if let Intent::SetNormalizationParameter { parameter, value } = *intent {
+            self.change_normalization(parameter, value)
+        } else if *intent == Intent::ResetNormalization {
+            self.save_normalization(karaoke_core::NormalizationSettings::default())
         } else {
             return None;
         };
@@ -776,6 +783,7 @@ pub(crate) async fn run_with_library(
             delete: None,
             separator: None,
             normalization: None,
+            normalization_settings: None,
             video_timing: None,
             subtitle_settings: None,
             join_qr: None,
@@ -817,6 +825,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
     pub(crate) normalization: Option<NormalizationChannels>,
+    pub(crate) normalization_settings: Option<crate::normalization_settings::Persistence>,
     pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
     pub(crate) subtitle_settings: Option<crate::player_worker::remembered::subtitles::Persistence>,
     pub(crate) join_qr: Option<watch::Sender<bool>>,
@@ -843,6 +852,10 @@ pub(crate) async fn run_with_workers(
     }
     if let Some(persistence) = workers.subtitle_settings {
         session.subtitles.configure(persistence);
+    }
+    if let Some((settings, sender)) = workers.normalization_settings {
+        session.normalization.settings = settings;
+        session.normalization.persistence = Some(sender);
     }
     if let Some((worker, player)) = workers.normalization {
         session.normalization.worker = Some(worker);

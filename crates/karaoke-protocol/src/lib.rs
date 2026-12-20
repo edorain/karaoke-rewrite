@@ -3,6 +3,8 @@
 mod client;
 mod diagnostics;
 mod library;
+mod normalization;
+pub use normalization::{WireNormalizationParameter, WireNormalizationSettings};
 mod server;
 pub use server::WireSubtitleTrack;
 mod token;

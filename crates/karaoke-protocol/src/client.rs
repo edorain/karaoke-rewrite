@@ -211,6 +211,16 @@ pub enum Intent {
         /// Whether automatic leveling is enabled.
         enabled: bool,
     },
+    /// Changes one host normalization parameter.
+    SetNormalizationParameter {
+        /// Parameter to change.
+        #[serde(with = "crate::normalization::WireNormalizationParameter")]
+        parameter: karaoke_core::NormalizationParameter,
+        /// Tenths of a dB/LU, or seconds for smoothing.
+        value: i32,
+    },
+    /// Restores the default normalization parameters.
+    ResetNormalization,
     /// Set the shared join QR visibility during playback.
     SetJoinQr {
         /// Whether the overlay should be visible.
@@ -236,6 +246,8 @@ impl Intent {
             | Self::DeleteSong { .. }
             | Self::CancelDownload { .. }
             | Self::Seek { .. }
+            | Self::SetNormalizationParameter { .. }
+            | Self::ResetNormalization
             | Self::SetNormalization { .. } => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
@@ -268,7 +280,8 @@ impl Intent {
             | Self::Skip
             | Self::Restart
             | Self::Pause
-            | Self::Resume => true,
+            | Self::Resume
+            | Self::ResetNormalization => true,
             Self::RequestDownload { .. }
             | Self::RequestDownloadWithOptions { .. }
             | Self::RequestDownloadAndQueue { .. }
@@ -292,6 +305,7 @@ impl Intent {
             | Self::ChooseLyrics { .. }
             | Self::SetVolume { .. }
             | Self::SetJoinQr { .. }
+            | Self::SetNormalizationParameter { .. }
             | Self::SetNormalization { .. } => false,
         }
     }
@@ -320,7 +334,13 @@ impl TryFrom<Intent> for Command {
             | Intent::RenameSong { .. }
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
-            Intent::SetNormalization { .. } => Self::SetNormalization,
+            Intent::SetNormalizationParameter { parameter, value } => {
+                karaoke_core::NormalizationSettings::default()
+                    .changed(parameter, value)
+                    .ok_or(invalid)?;
+                Self::SetNormalization
+            }
+            Intent::ResetNormalization | Intent::SetNormalization { .. } => Self::SetNormalization,
             Intent::SetJoinQr { visible } => Self::SetJoinQr(visible),
             Intent::SelectPicture { picture } => Self::SelectPicture(valid_picture(picture)?),
             Intent::RenameSelf { name } => Self::RenameSelf(valid_name(name)?),

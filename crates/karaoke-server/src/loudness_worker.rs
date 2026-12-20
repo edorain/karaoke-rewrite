@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, fs::File, io, sync::Arc};
 
 use karaoke_core::{Revision, SongId};
-use karaoke_jobs::{Loudness, LoudnessFormat, Separator, analyze_loudness};
+use karaoke_jobs::{Loudness, LoudnessFormat, Separator, analyze_loudness_raw};
 use karaoke_library::FileMediaStore;
 use karaoke_protocol::WireAudioMode;
 use tokio::{sync::mpsc, task::JoinSet};
@@ -58,7 +58,8 @@ pub(crate) fn start(
     sender
 }
 
-type Cache = BTreeMap<(SourceVersion, SourceVersion), Arc<Loudness>>;
+pub(crate) type RawAnalysis = (Analysis, Arc<Vec<i32>>);
+type Cache = BTreeMap<(SourceVersion, SourceVersion), (Arc<Loudness>, Arc<Vec<i32>>)>;
 
 fn measure(
     (store, separator): (&FileMediaStore, Option<&Separator>),
@@ -66,7 +67,7 @@ fn measure(
     cache: &mut Cache,
     shutdown: &CancellationToken,
     runtime: &tokio::runtime::Handle,
-) -> io::Result<Analysis> {
+) -> io::Result<RawAnalysis> {
     let media = store.open_song(&job.song)?;
     let metadata = media.metadata()?;
     let source = SourceVersion::from(&metadata);
@@ -82,29 +83,33 @@ fn measure(
     };
     let version = SourceVersion::from(&audio.metadata()?);
     let key = (source, version);
-    let measurements = if let Some(cached) = cache.get(&key) {
+    let (measurements, levels) = if let Some(cached) = cache.get(&key) {
         tracing::debug!(song_id = job.song.as_str(), mode = ?job.mode, "reusing cached loudness analysis");
-        Arc::clone(cached)
+        cached.clone()
     } else {
-        let result = runtime.block_on(analyze_loudness(audio.try_clone()?, format, shutdown))?;
+        let result =
+            runtime.block_on(analyze_loudness_raw(audio.try_clone()?, format, shutdown))?;
         if SourceVersion::from(&audio.metadata()?) != version
             || SourceVersion::from(&media.metadata()?) != source
             || SourceVersion::from(&store.open_song(&job.song)?.metadata()?) != source
         {
             return Err(io::Error::other("audio source changed during analysis"));
         }
-        let result = Arc::new(result);
+        let result = (Arc::new(result.0), Arc::new(result.1));
         // Bound retained versions; the session retains current catalog results.
         if cache.len() >= 512 {
             cache.pop_first();
         }
-        cache.insert(key, Arc::clone(&result));
+        cache.insert(key, result.clone());
         result
     };
     tracing::debug!(song_id = job.song.as_str(), mode = ?job.mode, integrated_tenths = measurements.integrated_tenths, peak_tenths = ?measurements.peak_tenths, range_tenths = measurements.range_tenths, "loudness analysis ready");
-    Ok(Analysis {
-        source,
-        audio: version,
-        measurements,
-    })
+    Ok((
+        Analysis {
+            source,
+            audio: version,
+            measurements,
+        },
+        levels,
+    ))
 }

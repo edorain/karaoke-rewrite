@@ -34,8 +34,23 @@ impl MpvPlayer {
     /// # Errors
     /// Returns an error if the engine cannot install the audio filters.
     pub fn set_loudness(&mut self, gains: Option<&[i32]>) -> io::Result<()> {
+        self.apply_loudness_graph(gains.map(graph).transpose()?)
+    }
+
+    /// Applies the envelope with the selected peak ceiling in tenths of a dBTP.
+    ///
+    /// # Errors
+    /// Returns an error for invalid gain points, peak ceiling, or rejected filters.
+    pub fn set_loudness_with_peak(&mut self, gains: Option<&[i32]>, peak: i32) -> io::Result<()> {
+        self.apply_loudness_graph(
+            gains
+                .map(|gains| graph_with_peak(gains, peak))
+                .transpose()?,
+        )
+    }
+
+    fn apply_loudness_graph(&mut self, graph: Option<String>) -> io::Result<()> {
         let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
-        let graph = gains.map(graph).transpose()?;
         self.runtime
             .block_on(engine.filters(engine.pitch, graph.as_deref()))?;
         engine.loudness = graph;
@@ -64,16 +79,30 @@ impl Engine {
 }
 
 fn graph(gains: &[i32]) -> io::Result<String> {
-    if gains.is_empty()
+    // Preserve the original default-envelope validation contract.
+    if gains
+        .iter()
+        .any(|gain| !(-12_000_i32..=6_000_i32).contains(gain))
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    graph_with_peak(gains, -20)
+}
+
+fn graph_with_peak(gains: &[i32], peak: i32) -> io::Result<String> {
+    if !(-60_i32..=-10_i32).contains(&peak)
+        || peak % 5_i32 != 0_i32
+        || gains.is_empty()
         || gains
             .iter()
-            .any(|gain| !(-12_000_i32..=6_000_i32).contains(gain))
+            .any(|gain| !(-24_000_i32..=12_000_i32).contains(gain))
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let expression = piece(gains, 0, gains.len().saturating_sub(1))?;
+    let ceiling = 10.0_f64.powf(f64::from(peak) / 200.0);
     Ok(format!(
-        "volume='pow(10,({expression})/20)':eval=frame,aresample=192000,alimiter=limit=0.794328:level=false:latency=true,aresample=48000"
+        "volume='pow(10,({expression})/20)':eval=frame,aresample=192000,alimiter=limit={ceiling:.6}:level=false:latency=true,aresample=48000"
     ))
 }
 
@@ -114,4 +143,13 @@ mod tests {
         assert!(super::graph(&[]).is_err());
         assert!(super::graph(&[6_001_i32]).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn advanced_graph_uses_custom_peak_and_expanded_gain_bounds() {
+    let filter = graph_with_peak(&[-24_000_i32, 12_000_i32], -60).unwrap();
+    assert!(filter.contains("alimiter=limit=0.501187:level=false:latency=true"));
+    assert!(graph_with_peak(&[12_001_i32], -60).is_err());
+    assert!(graph_with_peak(&[0_i32], -56).is_err());
 }

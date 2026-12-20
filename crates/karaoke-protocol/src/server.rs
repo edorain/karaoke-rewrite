@@ -403,6 +403,14 @@ pub enum ServerMessage {
         /// Whether the player confirmed the envelope is active.
         active: bool,
     },
+    /// Host-only advanced leveling settings.
+    NormalizationSettings {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Current validated parameters.
+        #[serde(with = "crate::normalization::WireNormalizationSettings")]
+        settings: karaoke_core::NormalizationSettings,
+    },
     /// Current seek range, sent to host connections.
     SeekRange {
         /// Protocol version.

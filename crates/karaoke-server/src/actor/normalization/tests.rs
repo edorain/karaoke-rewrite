@@ -254,3 +254,129 @@ fn source_mismatch_reanalyzes_the_current_variant_without_rescan() {
     );
     assert!(after.original.is_none());
 }
+
+fn install_instrumental_levels(session: &mut Session) {
+    let key = (
+        SongId::new("a.mp4".into()).unwrap(),
+        WireAudioMode::Instrumental,
+    );
+    session.normalization.results.insert(
+        key.clone(),
+        Record {
+            revision: session.state.catalog_revision().unwrap(),
+            analysis: Some(Arc::new(example_analysis())),
+        },
+    );
+    session
+        .normalization
+        .levels
+        .insert(key, Arc::new(vec![-330_i32]));
+}
+
+#[test]
+fn advanced_parameters_are_host_only_and_reuse_raw_measurements() {
+    let mut session = Session::new(std::collections::BTreeSet::new());
+    let (worker, mut jobs) = mpsc::channel(1);
+    let (player, plans) = watch::channel(Plan::default());
+    session.normalization.worker = Some(worker);
+    session.normalization.player = Some(player);
+    let (host, mut host_frames) = join(&mut session, WireRole::Host);
+    let (guest, mut guest_frames) = join(&mut session, WireRole::Guest);
+    scan(&mut session, &["a.mp4"]);
+    send(
+        &mut session,
+        guest,
+        1,
+        Intent::AddToQueue {
+            song_id: "a.mp4".into(),
+        },
+    );
+    session.raw_loudness_finished(
+        &jobs.try_recv().unwrap(),
+        Some((example_analysis(), Arc::new(vec![-100_i32]))),
+    );
+    install_instrumental_levels(&mut session);
+    let intent = Intent::SetNormalizationParameter {
+        parameter: NormalizationParameter::Target,
+        value: -240_i32,
+    };
+    send(&mut session, guest, 2, intent.clone());
+    assert!(frames(&mut guest_frames).iter().any(|frame| matches!(
+        frame,
+        ServerMessage::Rejected {
+            reason: WireRejection::Forbidden,
+            ..
+        }
+    )));
+    send(&mut session, host, 1, intent);
+    assert!(jobs.try_recv().is_err());
+    let selection = plans.borrow().selection.clone().unwrap();
+    assert_eq!(
+        selection.original.unwrap().measurements.gains,
+        vec![-12_000_i32]
+    );
+    assert_eq!(
+        selection.instrumental.unwrap().measurements.gains,
+        vec![6_000_i32]
+    );
+    assert_eq!(selection.settings.target, -240_i32);
+    assert!(frames(&mut host_frames).iter().any(|frame| matches!(frame, ServerMessage::NormalizationSettings { settings, .. } if settings.target == -240_i32)));
+    let (_, mut other) = join(&mut session, WireRole::Host);
+    assert!(frames(&mut other).iter().any(|frame| matches!(frame, ServerMessage::NormalizationSettings { settings, .. } if settings.target == -240_i32)));
+    send(&mut session, host, 2, Intent::ResetNormalization);
+    assert_eq!(
+        plans.borrow().selection.as_ref().unwrap().settings,
+        NormalizationSettings::default()
+    );
+    assert!(frames(&mut other).iter().any(|frame| matches!(frame, ServerMessage::NormalizationSettings { settings, .. } if *settings == NormalizationSettings::default())));
+    assert!(
+        !frames(&mut guest_frames)
+            .iter()
+            .any(|frame| matches!(frame, ServerMessage::NormalizationSettings { .. }))
+    );
+}
+
+#[test]
+fn rapid_parameter_reset_ignores_older_player_confirmations() {
+    let mut session = Session::new(std::collections::BTreeSet::new());
+    let (player, plans) = watch::channel(Plan::default());
+    session.normalization.player = Some(player);
+    scan(&mut session, &["a.mp4"]);
+    let (host, _frames) = join(&mut session, WireRole::Host);
+    send(
+        &mut session,
+        host,
+        1,
+        Intent::AddToQueue {
+            song_id: "a.mp4".into(),
+        },
+    );
+    let before = plans.borrow().selection.clone().unwrap();
+    send(
+        &mut session,
+        host,
+        2,
+        Intent::SetNormalizationParameter {
+            parameter: NormalizationParameter::Peak,
+            value: -60_i32,
+        },
+    );
+    send(&mut session, host, 3, Intent::ResetNormalization);
+    let latest = plans.borrow().selection.clone().unwrap();
+    assert_eq!(before.settings, latest.settings);
+    assert_ne!(before.settings_revision, latest.settings_revision);
+    session.loudness_message(LoudnessMessage::Applied(
+        before.token,
+        WireAudioMode::Original,
+        true,
+        before.settings_revision,
+    ));
+    assert!(!session.normalization.active);
+    session.loudness_message(LoudnessMessage::Applied(
+        latest.token,
+        WireAudioMode::Original,
+        true,
+        latest.settings_revision,
+    ));
+    assert!(session.normalization.active);
+}

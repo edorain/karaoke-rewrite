@@ -28,6 +28,26 @@ impl FileMediaStore {
         self.read_private_settings(".karaoke-subtitles-v1")
     }
 
+    /// Reads saved normalization settings.
+    ///
+    /// # Errors
+    /// Returns an error for an inaccessible, oversized or nonregular file.
+    pub fn read_normalization_settings(&self) -> io::Result<Vec<u8>> {
+        self.read_private_settings(".karaoke-normalization-v1")
+    }
+
+    /// Atomically replaces saved normalization settings.
+    ///
+    /// # Errors
+    /// Returns an error if the settings cannot be committed.
+    pub fn write_normalization_settings(&self, bytes: &[u8]) -> io::Result<()> {
+        self.write_private_settings(
+            ".karaoke-normalization-v1",
+            ".karaoke-normalization-v1.new",
+            bytes,
+        )
+    }
+
     fn read_private_settings(&self, name: &str) -> io::Result<Vec<u8>> {
         let root = self.open_root()?;
         let fd = match fs::openat(

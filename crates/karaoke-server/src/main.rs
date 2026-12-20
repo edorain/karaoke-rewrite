@@ -6,6 +6,7 @@ pub mod download_worker;
 pub mod library_worker;
 pub mod loudness_worker;
 pub mod lyrics_worker;
+pub mod normalization_settings;
 pub mod player_worker;
 pub mod separator_worker;
 pub mod web;
@@ -252,12 +253,13 @@ async fn start_library_actor(
     (config, store): (&Config, FileMediaStore),
     (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
-    let actor_shutdown = shutdown.clone();
+    let (actor_shutdown, volume) = (shutdown.clone(), config.volume);
     let (playback, desired) = watch::channel(player_worker::Desired::default());
     let (seeks, seek_requests) = mpsc::channel(8);
     let (tuning, tuning_requests) = mpsc::channel(8);
     let video_timing = start_video_timing(workers, &store).await;
     let subtitle_settings = start_subtitle_settings(workers, &store).await;
+    let normalization_settings = normalization_settings::start(workers, &store).await;
     // Workers independently open paths relative to this configured root.
     let (generation, seen) = watch::channel(0);
     let library = start_library_worker(workers, shutdown, &tx, &store, seen);
@@ -274,11 +276,10 @@ async fn start_library_actor(
             )
         })
         .unzip();
-    let (options, volume) = (config.mpv.clone(), config.volume);
     let (normalization, join_qr, lyrics) = start_player_worker(
         workers,
         (store, audio),
-        (options, &config.guest.origin),
+        (config.mpv.clone(), &config.guest.origin),
         player_worker::Controls {
             desired,
             seeks: Some(seek_requests),
@@ -299,6 +300,7 @@ async fn start_library_actor(
                 rename: Some(library.renames),
                 delete: Some(library.deletes),
                 normalization: Some(normalization),
+                normalization_settings,
                 video_timing,
                 subtitle_settings,
                 join_qr,

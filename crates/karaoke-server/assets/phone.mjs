@@ -140,6 +140,70 @@ let confirmedLyrics = null;
 let lyricRetrieval = null;
 let lyricQueryToken = null;
 let normalization = null;
+let normalizationSettings = null;
+const normalizationAdvanced = pick("normalization-advanced");
+const normalizationReset = pick("normalization-reset");
+const normalizationParameters = pick("normalization-parameters");
+const normalizationFields = [
+    ["target", "Target loudness", -240, -120, 5, "LUFS"],
+    ["boost", "Maximum boost", 0, 120, 5, "dB"],
+    ["reduction", "Maximum reduction", 0, 240, 5, "dB"],
+    ["quiet", "Quiet-section threshold", -600, -300, 5, "LUFS"],
+    ["peak", "True peak ceiling", -60, -10, 5, "dBTP"],
+    ["smoothing", "Smoothing", 1, 21, 2, "s"],
+];
+const normalizationRows = new Map();
+
+for (const [parameter, label, min, max, step, unit] of normalizationFields) {
+    if (!normalizationParameters) break;
+    const row = document.createElement("div");
+    row.className = "normalization-parameter";
+    const title = document.createElement("label");
+    const slider = document.createElement("input");
+    const value = document.createElement("output");
+    slider.type = "range";
+    slider.id = "normalization-" + parameter;
+    slider.min = min;
+    slider.max = max;
+    slider.step = step;
+    title.htmlFor = slider.id;
+    title.textContent = label;
+    value.htmlFor = slider.id;
+    const minus = document.createElement("button");
+    const plus = document.createElement("button");
+    minus.type = plus.type = "button";
+    minus.textContent = "−";
+    plus.textContent = "+";
+    minus.setAttribute("aria-label", "Decrease " + label);
+    plus.setAttribute("aria-label", "Increase " + label);
+    const show = () => {
+        const number = Number(slider.value);
+        value.textContent = (unit === "s" ? number : (number / 10).toFixed(1)) + " " + unit;
+        slider.setAttribute("aria-valuetext", value.textContent);
+        minus.disabled = slider.disabled || number <= min;
+        plus.disabled = slider.disabled || number >= max;
+    };
+    const send = () => dispatch({type: "set_normalization_parameter", parameter, value: Number(slider.value)});
+    slider.addEventListener("input", show);
+    slider.addEventListener("change", send);
+    minus.addEventListener("click", () => { slider.stepDown(); show(); send(); });
+    plus.addEventListener("click", () => { slider.stepUp(); show(); send(); });
+    row.append(title, value, minus, slider, plus);
+    normalizationParameters.append(row);
+    normalizationRows.set(parameter, { slider, show });
+}
+
+function renderNormalizationSettings() {
+    if (!normalizationAdvanced) return;
+    normalizationAdvanced.hidden = !normalizationSettings;
+    normalizationReset.disabled = !live || !normalizationSettings;
+    for (const [parameter, { slider, show }] of normalizationRows) {
+        slider.disabled = !live || !normalizationSettings;
+        if (normalizationSettings) slider.value = normalizationSettings[parameter];
+        show();
+    }
+}
+normalizationReset?.addEventListener("click", () => dispatch({type: "reset_normalization"}));
 let loudness = null;
 let seekGesture = null;
 let searchTimer = null;
@@ -592,6 +656,7 @@ function renderNormalization() {
     if (!normalizationControl) return;
     normalizationControl.hidden = !normalization;
     normalizationToggle.disabled = !live || !normalization;
+    if (!live) renderNormalizationSettings();
     if (!normalization) return;
     normalizationToggle.checked = normalization.enabled;
     const current = view?.playback.entry;
@@ -782,6 +847,8 @@ const session = createSessionClient({
         lyricRetrieval = null;
         lyricQueryToken = null;
             normalization = null;
+            normalizationSettings = null;
+            renderNormalizationSettings();
             loudness = null;
             refreshLoudness();
             seekGesture = null;
@@ -806,6 +873,7 @@ const session = createSessionClient({
         renderDownload();
     },
     onRejected(reason, intent) {
+        if (["set_normalization_parameter", "reset_normalization"].includes(intent?.type)) renderNormalizationSettings();
         if (intent?.type === "seek") renderSeek();
         if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
@@ -826,7 +894,10 @@ const session = createSessionClient({
         return browse();
     },
     onLoudness(frame) {
-        if (frame.type === "normalization") {
+        if (frame.type === "normalization_settings") {
+            normalizationSettings = frame.settings;
+            renderNormalizationSettings();
+        } else if (frame.type === "normalization") {
             normalization = frame;
             renderNormalization();
         } else if (frame.type === "loudness_catalog") {

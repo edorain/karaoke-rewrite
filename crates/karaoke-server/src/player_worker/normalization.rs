@@ -2,7 +2,7 @@
 
 use std::{fs::File, io, sync::Arc};
 
-use karaoke_core::PlayToken;
+use karaoke_core::{NormalizationSettings, PlayToken};
 use karaoke_player::MpvPlayer;
 use karaoke_protocol::WireAudioMode;
 use tokio::sync::{mpsc, watch};
@@ -16,6 +16,8 @@ use crate::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Selection {
     pub(crate) token: PlayToken,
+    pub(crate) settings: NormalizationSettings,
+    pub(crate) settings_revision: u64,
     pub(crate) original: Option<Arc<Analysis>>,
     pub(crate) instrumental: Option<Arc<Analysis>>,
 }
@@ -29,6 +31,7 @@ pub(super) struct Leveling {
     plans: Option<watch::Receiver<Plan>>,
     loaded: Option<Loaded>,
     attempted: Option<Arc<Analysis>>,
+    attempted_revision: u64,
     active: bool,
 }
 
@@ -48,6 +51,7 @@ impl Leveling {
             plans,
             loaded: None,
             attempted: None,
+            attempted_revision: 0,
             active: false,
         }
     }
@@ -123,31 +127,50 @@ impl Leveling {
         let Some(plans) = &self.plans else {
             return true;
         };
-        let Ok(analysis) = matching_analysis(loaded, plans, actor) else {
+        let selection = plans
+            .borrow()
+            .selection
+            .clone()
+            .filter(|selection| selection.token == loaded.token);
+        let settings = selection
+            .as_ref()
+            .map_or_else(NormalizationSettings::default, |selection| {
+                selection.settings
+            });
+        let revision = selection
+            .as_ref()
+            .map_or(0, |selection| selection.settings_revision);
+        let Ok(analysis) = matching_analysis(loaded, selection, actor) else {
             return false;
         };
-        if self.attempted == analysis {
+        if self.attempted == analysis && self.attempted_revision == revision {
             return true;
         }
         let gains = analysis
             .as_ref()
             .map(|analysis| analysis.measurements.gains.as_slice());
-        self.active = match player.set_loudness(gains) {
-            Ok(()) => analysis.is_some(),
-            Err(error) => {
-                tracing::warn!(play_token = loaded.token.get(), %error, "loudness filter failed; restoring unprocessed audio");
-                if let Err(error) = player.set_loudness(None) {
-                    tracing::warn!(play_token = loaded.token.get(), %error, "loudness filter restoration failed");
+        self.active = if self.attempted.is_none() && analysis.is_none() {
+            false
+        } else {
+            match player.set_loudness_with_peak(gains, settings.peak) {
+                Ok(()) => analysis.is_some(),
+                Err(error) => {
+                    tracing::warn!(play_token = loaded.token.get(), %error, "loudness filter failed; restoring unprocessed audio");
+                    if let Err(error) = player.set_loudness(None) {
+                        tracing::warn!(play_token = loaded.token.get(), %error, "loudness filter restoration failed");
+                    }
+                    false
                 }
-                false
             }
         };
         self.attempted = analysis;
+        self.attempted_revision = revision;
         actor
             .blocking_send(Message::Loudness(LoudnessMessage::Applied(
                 loaded.token,
                 loaded.mode,
                 self.active,
+                revision,
             )))
             .is_ok()
     }
@@ -155,15 +178,10 @@ impl Leveling {
 
 fn matching_analysis(
     loaded: &mut Loaded,
-    plans: &watch::Receiver<Plan>,
+    selection: Option<Selection>,
     actor: &mpsc::Sender<Message>,
 ) -> io::Result<Option<Arc<Analysis>>> {
-    let Some(selection) = plans
-        .borrow()
-        .selection
-        .clone()
-        .filter(|selection| selection.token == loaded.token)
-    else {
+    let Some(selection) = selection else {
         return Ok(None);
     };
     let analysis = match loaded.mode {

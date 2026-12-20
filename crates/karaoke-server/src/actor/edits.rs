@@ -161,6 +161,8 @@ impl Session {
             | Intent::SelectSubtitle { .. }
             | Intent::FindLyrics { .. }
             | Intent::ChooseLyrics { .. }
+            | Intent::SetNormalizationParameter { .. }
+            | Intent::ResetNormalization
             | Intent::SetNormalization { .. }
             | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return Err(WireRejection::InvalidCommand),

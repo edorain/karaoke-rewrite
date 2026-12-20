@@ -153,6 +153,7 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 - Listen for even singing levels, smooth gain transitions, quiet passages without exaggerated noise, and clean loud sections. Compare with the host bypass at the same shared volume.
 - While paused and while playing, seek forward and backward, switch audio variants, adjust pitch and tempo and restore neutral settings. Confirm position, video, lyrics and pause state remain synchronized. Change shared volume from the guest and host independently of leveling.
 - Disable leveling, reload the host page and advance to the next song. Confirm bypass remains selected. Enable it again and confirm the current available envelope applies. Restart the server at the end of the session and confirm leveling defaults to enabled.
+- Open Advanced normalization settings in two host tabs. Change target, gain limits, quiet threshold, peak ceiling and smoothing using the sliders and −/+ buttons during playback and while paused. Confirm both tabs agree and the current audio remains synchronized with video and lyrics. Switch audio variants and listen for independent gain correction with the same settings. Reset all and check the six defaults. Save a nondefault value, restart the server cleanly and confirm its restoration, then reset again.
 
 
 ## Phase 3 live video timing

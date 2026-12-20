@@ -2,6 +2,7 @@
 
 use std::{fs::File, io, process::Stdio, time::Duration};
 
+use karaoke_core::NormalizationSettings;
 use tokio::{io::AsyncReadExt as _, process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -40,6 +41,20 @@ pub async fn analyze_loudness(
     format: LoudnessFormat,
     shutdown: &CancellationToken,
 ) -> io::Result<Loudness> {
+    analyze_loudness_raw(source, format, shutdown)
+        .await
+        .map(|(analysis, _)| analysis)
+}
+
+/// Measures loudness and retains the raw one-second levels for reprocessing.
+///
+/// # Errors
+/// Returns an error when the source cannot be analyzed.
+pub async fn analyze_loudness_raw(
+    source: File,
+    format: LoudnessFormat,
+    shutdown: &CancellationToken,
+) -> io::Result<(Loudness, Vec<i32>)> {
     let demuxer = match format {
         LoudnessFormat::Mp4 => "mov",
         LoudnessFormat::Flac => "flac",
@@ -89,10 +104,15 @@ pub async fn analyze_loudness(
             Ok(())
         }) => result.map_err(|elapsed| io::Error::new(io::ErrorKind::TimedOut, elapsed))??,
     }
-    parse(&String::from_utf8_lossy(&report))
+    parse_raw(&String::from_utf8_lossy(&report))
 }
 
+#[cfg(test)]
 fn parse(report: &str) -> io::Result<Loudness> {
+    parse_raw(report).map(|(analysis, _)| analysis)
+}
+
+fn parse_raw(report: &str) -> io::Result<(Loudness, Vec<i32>)> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid loudness report");
     let mut levels = Vec::new();
     let (frames, summary) = report.rsplit_once("Summary:").ok_or_else(invalid)?;
@@ -120,12 +140,15 @@ fn parse(report: &str) -> io::Result<Loudness> {
     if levels.is_empty() {
         levels.push(integrated_tenths);
     }
-    Ok(Loudness {
-        integrated_tenths,
-        range_tenths,
-        peak_tenths,
-        gains: smooth(&levels),
-    })
+    Ok((
+        Loudness {
+            integrated_tenths,
+            range_tenths,
+            peak_tenths,
+            gains: envelope(&levels, NormalizationSettings::default()),
+        },
+        levels,
+    ))
 }
 
 fn value<'a>(line: &'a str, label: &str) -> Option<&'a str> {
@@ -146,14 +169,29 @@ fn tenths(number: &str) -> Option<i32> {
     }
 }
 
+#[cfg(test)]
 fn smooth(levels: &[i32]) -> Vec<i32> {
+    envelope(levels, NormalizationSettings::default())
+}
+
+/// Builds gain points from previously measured short-term loudness.
+/// Invalid settings produce no gain points.
+#[must_use]
+pub fn envelope(levels: &[i32], settings: NormalizationSettings) -> Vec<i32> {
+    if !settings.valid() {
+        return Vec::new();
+    }
+    let radius = usize::try_from(settings.smoothing / 2_i32).unwrap_or_default();
     let points: Vec<_> = levels
         .iter()
         .map(|&level| {
-            if level < -450_i32 {
+            if level < settings.quiet {
                 0_i32
             } else {
-                (-180_i32).saturating_sub(level).clamp(-120_i32, 60_i32)
+                settings
+                    .target
+                    .saturating_sub(level)
+                    .clamp(settings.reduction.saturating_neg(), settings.boost)
             }
         })
         .collect();
@@ -161,8 +199,13 @@ fn smooth(levels: &[i32]) -> Vec<i32> {
         .iter()
         .enumerate()
         .filter_map(|(index, _)| {
-            let window =
-                points.get(index.saturating_sub(3)..index.saturating_add(4).min(points.len()))?;
+            let window = points.get(
+                index.saturating_sub(radius)
+                    ..index
+                        .saturating_add(radius)
+                        .saturating_add(1)
+                        .min(points.len()),
+            )?;
             let sum = window.iter().sum::<i32>().saturating_mul(100);
             let count = i32::try_from(window.len()).ok()?;
             sum.saturating_add(sum.signum().saturating_mul(count / 2))
@@ -213,4 +256,26 @@ mod tests {
         assert_eq!(analysis.gains, vec![3_000_i32, 3_000_i32]);
         assert!(parse("no audio").is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn custom_envelope_uses_cached_levels_and_respects_new_limits() {
+    let levels = [-600_i32, -350_i32, -20_i32];
+    let settings = NormalizationSettings {
+        target: -240,
+        boost: 120,
+        reduction: 240,
+        quiet: -500,
+        peak: -10,
+        smoothing: 1,
+    };
+    assert_eq!(
+        envelope(&levels, settings),
+        vec![0_i32, 11_000_i32, -22_000_i32]
+    );
+    assert_eq!(
+        envelope(&levels, NormalizationSettings::default()),
+        smooth(&levels)
+    );
 }
