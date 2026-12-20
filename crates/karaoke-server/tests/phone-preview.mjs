@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkUiMotion } from "./ui-motion.mjs";
 import { checkUiPolish } from "./ui-polish.mjs";
 import { checkQueueDrag } from "./queue-drag.mjs";
 import { checkPitchTempo } from "./pitch-tempo.mjs";
@@ -722,6 +723,7 @@ exec mpv "$@"
         document.activeElement.id === 'queue-heading' && scrollY === 0`);
     await page(alex, "queue");
     await page(maya, "queue");
+    await checkUiMotion(alex, host);
     await checkUiPolish(alex, maya, host);
     await checkPitchTempo(alex, maya, host);
     await checkVideoTiming(alex, maya, host);
