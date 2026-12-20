@@ -1,5 +1,10 @@
 # Status
 
+## Next session handoff (2026-12-21)
+
+- Installer implementation is on `main` at `ad44f10`. Start with the [installer acceptance checks](INSTALLER-PLAN.md#acceptance-checks). Verify a clean x86-64 Wayland host with NVIDIA CUDA, including upstream model downloads, Roformer preparation, two phones, TV playback and offline restart. Use an isolated setup or an idle host approved for deployment. The live rootful Docker stack previously required interactive sudo.
+- Once physical acceptance passes, plan versioned prebuilt Docker images to remove the initial build delay, followed by a simple release update workflow. Registry, release tagging and update policy still need review. Roformer remains the recommended experience, and its operator-supplied weights must stay outside published images.
+
 ## Installation guide (2026-12-21)
 
 - Implemented both guided setup slices in [`install.sh`](../install.sh), as approved in the [installer plan](INSTALLER-PLAN.md). It detects host settings, guides Docker prerequisites, preserves and validates `.env`, saves the selected Compose preset and checks startup. Roformer is recommended on NVIDIA hosts, with opt-in upstream model downloads, pinned hashes, readiness checks and HTDemucs or basic playback alternatives.
