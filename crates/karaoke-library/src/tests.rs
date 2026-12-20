@@ -100,6 +100,60 @@ fn fixture() -> (tempfile::TempDir, FileMediaStore) {
 }
 
 #[test]
+fn downloaded_titles_are_clean_and_copy_ids_survive_scans() {
+    let (root, store) = fixture();
+    fs::create_dir(root.path().join("Album")).unwrap();
+    let title = "夜の歌 [Live] 🎤";
+    for suffix in ["", " cc", " 360p", " 360p cc", " 720p", " 720p cc"] {
+        let path = format!("Album/{title} [E_ECT9D0Ydk{suffix}].MP4");
+        fs::write(root.path().join(&path), b"media").unwrap();
+    }
+    for stem in [
+        "Local [Live]",
+        "Local [short]",
+        "Local [E_ECT9D0Ydk 480p]",
+        "Local [E_ECT9D0Ydk cc 720p]",
+        "Local [E_ECT9D0Ydk] encore",
+    ] {
+        fs::write(root.path().join(format!("{stem}.mp4")), b"media").unwrap();
+    }
+    let catalog = Catalog::new(store.scan().unwrap().songs);
+    let copies: Vec<_> = catalog.search(title).collect();
+    assert_eq!(copies.len(), 6);
+    assert!(copies.iter().all(|song| song.title == title));
+    assert_eq!(
+        copies
+            .iter()
+            .map(|song| &song.id)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        6
+    );
+    for song in catalog.search("Local") {
+        assert_eq!(format!("{}.mp4", song.title), song.id.as_str());
+    }
+}
+
+#[test]
+fn renaming_download_preserves_source_suffix_and_companion_stem() {
+    let (root, store) = fixture();
+    let old = "Old [E_ECT9D0Ydk 720p cc]";
+    let new = "新曲 [E_ECT9D0Ydk 720p cc]";
+    for extension in ["mp4", "zh.srt"] {
+        fs::write(root.path().join(format!("{old}.{extension}")), b"media").unwrap();
+    }
+    let source = SongId::new(format!("{old}.mp4")).unwrap();
+    assert!(crate::SongRename::new(source.clone(), "a".repeat(251)).is_none());
+    let rename = crate::SongRename::new(source, "新曲".into()).unwrap();
+    assert_eq!(rename.destination().as_str(), format!("{new}.mp4"));
+    store.rename_song(&rename).unwrap();
+    assert!(root.path().join(format!("{new}.zh.srt")).exists());
+    let report = store.scan().unwrap();
+    assert_eq!(report.songs[0].title, "新曲");
+    assert_eq!(report.songs[0].id, *rename.destination());
+}
+
+#[test]
 fn mixed_mp4_extensions_and_unicode_titles_survive_scan_and_search() {
     let (root, store) = fixture();
     for folder in ["A", "B"] {

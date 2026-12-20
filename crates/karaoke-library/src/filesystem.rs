@@ -186,11 +186,8 @@ impl Scan<'_> {
             self.warn(path.into_std_path_buf(), error_reason(&error));
             return;
         }
-        if let (Some(id), Some(title)) = (SongId::new(path.as_str().to_owned()), path.file_stem()) {
-            self.report.songs.push(Song {
-                id,
-                title: title.to_owned(),
-            });
+        if let Some(song) = SongId::new(path.into_string()).and_then(Song::from_id) {
+            self.report.songs.push(song);
         }
     }
 

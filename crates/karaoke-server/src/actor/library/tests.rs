@@ -19,6 +19,23 @@ fn room() -> (Session, mpsc::Receiver<()>) {
     (session, rx)
 }
 
+#[test]
+fn downloaded_song_publication_uses_clean_title_for_catalog_and_playback() {
+    let (mut session, _) = room();
+    let (client, mut frames) = join(&mut session, WireRole::Guest);
+    let id = SongId::new("Album/夜の歌 [E_ECT9D0Ydk 720p cc].mp4".into()).unwrap();
+    assert!(session.publish_download_song(id.clone()));
+    assert_eq!(
+        session.library_page(&LibraryQuery::default()).songs[0].title,
+        "夜の歌"
+    );
+    frames.try_recv().unwrap();
+    queue_catalogued_song(&mut session, client, &id, &mut frames);
+    let current = session.state.current().unwrap();
+    assert_eq!(current.entry.song, id);
+    assert_eq!(current.entry.title, "夜の歌");
+}
+
 fn join(session: &mut Session, role: WireRole) -> (ConnectionId, mpsc::Receiver<ServerMessage>) {
     let (outbound, mut rx) = mpsc::channel(64);
     let id = session

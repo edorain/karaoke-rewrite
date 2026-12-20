@@ -35,7 +35,14 @@ impl SongRename {
         {
             return None;
         }
-        let filename = format!("{title}.{}", path.extension()?);
+        let stem = path.file_stem()?;
+        let suffix = crate::download_title(stem)
+            .and_then(|original| stem.strip_prefix(original))
+            .unwrap_or("");
+        let filename = format!("{title}{suffix}.{}", path.extension()?);
+        if filename.len() > 255 {
+            return None;
+        }
         let destination = SongId::new(path.with_file_name(filename).into_string())?;
         Some(Self {
             source,
@@ -186,11 +193,12 @@ impl FileMediaStore {
     pub fn rename_song(&self, rename: &SongRename) -> io::Result<()> {
         let old = Utf8Path::new(rename.source().as_str());
         let new = Utf8Path::new(rename.destination().as_str());
-        let (Some(parent), Some(source), Some(stem), Some(destination)) = (
+        let (Some(parent), Some(source), Some(stem), Some(destination), Some(destination_stem)) = (
             old.parent(),
             old.file_name(),
             old.file_stem(),
             new.file_name(),
+            new.file_stem(),
         ) else {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
         };
@@ -202,10 +210,10 @@ impl FileMediaStore {
         }
         check_vacant(directory, destination)?;
         let mut moves = Vec::new();
-        for name in companions(directory, stem, Some(rename.title()))? {
+        for name in companions(directory, stem, Some(destination_stem))? {
             let suffix = subtitle_suffix(&name, stem)
                 .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-            let target = renamed_companion(&name, stem, rename.title(), suffix);
+            let target = renamed_companion(&name, stem, destination_stem, suffix);
             check_vacant(directory, &target)?;
             moves.push((name, target));
         }

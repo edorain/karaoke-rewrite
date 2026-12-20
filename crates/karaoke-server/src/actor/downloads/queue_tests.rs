@@ -23,6 +23,23 @@ fn song(path: &str) -> SongId {
 }
 
 #[test]
+fn download_and_queue_replaces_video_label_with_clean_title() {
+    let mut session = Session::new(BTreeSet::new());
+    let (work, mut worker) = mpsc::channel(1);
+    session.downloads.configure(work);
+    let (guest, _frames) = connect(&mut session, WireRole::Guest);
+    command(&mut session, guest, 1, queue_intent());
+    let job = worker.try_recv().unwrap();
+    let entry = session.state.pending().first().unwrap().id;
+    let installed = song("Chanson [Live] [abcdefghij0].mp4");
+    session.download_installed(job.id, installed.clone());
+    let current = session.state.current().unwrap();
+    assert_eq!(current.entry.id, entry);
+    assert_eq!(current.entry.song, installed);
+    assert_eq!(current.entry.title, "Chanson [Live]");
+}
+
+#[test]
 fn shared_download_entries_keep_order_and_identity_through_installation() {
     let mut session = Session::new(BTreeSet::from([song("song.mp4"), song("later.mp4")]));
     let (work, mut worker) = mpsc::channel(1);

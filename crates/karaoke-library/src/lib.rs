@@ -11,6 +11,7 @@ pub use filesystem::{FileMediaStore, SongRename, SubtitleCandidate};
 
 use std::{io, path::PathBuf};
 
+use camino::Utf8Path;
 use karaoke_core::SongId;
 
 /// A catalog entry with its preserved original title.
@@ -23,6 +24,18 @@ pub struct Song {
 }
 
 impl Song {
+    /// Builds an MP4 catalog entry from its path, interpreting the downloader's filename suffix.
+    #[must_use]
+    pub fn from_id(id: SongId) -> Option<Self> {
+        let path = Utf8Path::new(id.as_str());
+        if !path.extension()?.eq_ignore_ascii_case("mp4") {
+            return None;
+        }
+        let stem = path.file_stem()?;
+        let title = download_title(stem).unwrap_or(stem).to_owned();
+        Some(Self { id, title })
+    }
+
     /// Returns the exact path to the song's parent folder relative to the library root.
     #[must_use]
     pub fn folder(&self) -> &str {
@@ -31,6 +44,22 @@ impl Song {
             .rsplit_once('/')
             .map_or("", |(folder, _)| folder)
     }
+}
+
+fn download_title(stem: &str) -> Option<&str> {
+    let (title, suffix) = stem.strip_suffix(']')?.rsplit_once(" [")?;
+    let (video, options) = suffix.split_once(' ').unwrap_or((suffix, ""));
+    if title.trim().is_empty()
+        || video.len() != 11
+        || !video
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        || !matches!(options, "" | "cc" | "360p" | "720p" | "360p cc" | "720p cc")
+        || suffix.ends_with(' ')
+    {
+        return None;
+    }
+    Some(title)
 }
 
 /// A file skipped during a successful scan.

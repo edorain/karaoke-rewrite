@@ -103,10 +103,10 @@ impl Session {
         id: SongId,
         entries: &BTreeSet<EntryId>,
     ) -> bool {
-        let Some(title) = id.as_str().strip_suffix(".mp4").map(str::to_owned) else {
+        let Some(song) = Song::from_id(id) else {
             return false;
         };
-        self.update_library(None, Some(Song { id, title }), Some(entries))
+        self.update_library(None, Some(song), Some(entries))
     }
 
     pub(super) fn publish_library_change(

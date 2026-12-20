@@ -1,5 +1,11 @@
 # Status
 
+## Download filename review (2026-12-20)
+
+- Implemented the first slice of the [download title plan](DOWNLOAD-TITLE-PLAN.md) under [DWQ07](SPEC.md#phase-2-third-slice-download-quality-and-captions) and LIB04. The library resolves titles consistently for scanning, download publication and rename. Existing MP4 names retain the source identifier and options. Host renames retain recognized suffixes and move companions using the complete resulting filename stem.
+- VERIFIED. Four new Rust tests cover six options combinations, Unicode and natural brackets, invalid suffixes, distinct copy identities, subtitle moves and rename length bounds, immediate catalog publication, and Download and Queue promotion with a clean title. The initial scan regression failed before implementation. `just check` passed with 194 Rust tests passed and twelve skipped, eight JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- VERIFIED. With human approval, the Chromium download scenario now checks both clean titles, distinct catalog identities and separate files. The full native Chromium workflow passed, including the two download paths, shared queue, host library edits and reconnect. Physical devices and deployment remain UNVERIFIED. A local filename that exactly matches the download convention is interpreted accordingly. Duplicate-title secondary details are a separate follow-up requiring presentation review.
+
 ## UI motion effects (2026-12-20)
 
 - [x] [UI07](SPEC.md#phase-2-guest-phone-preview) adds brief page and playback-settings reveals, pressed-button scale feedback, and feedback banner and notice entrance effects. Both queue views animate newly confirmed rows and changed positions by stable entry ID. Large moves fade in instead of sweeping across the page. Starting a drag cancels queue movement. All new motion respects reduced-motion preferences, including live preference changes.

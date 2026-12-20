@@ -211,13 +211,8 @@ impl Session {
     fn publish_edit(&mut self, edit: &Edit) -> bool {
         match edit {
             Edit::Rename(rename) if rename.source() == rename.destination() => true,
-            Edit::Rename(rename) => self.publish_library_change(
-                Some(rename.source()),
-                Some(Song {
-                    id: rename.destination().clone(),
-                    title: rename.title().to_owned(),
-                }),
-            ),
+            Edit::Rename(rename) => Song::from_id(rename.destination().clone())
+                .is_some_and(|song| self.publish_library_change(Some(rename.source()), Some(song))),
             Edit::Delete(song) => self.publish_library_change(Some(song), None),
         }
     }
