@@ -10,6 +10,7 @@ const HOST_STYLESHEET: &str = concat!(
 );
 const PHONE: &str = include_str!("../../assets/phone.mjs");
 const SESSION: &str = include_str!("../../assets/session.mjs");
+const LOCALIZATION: &str = include_str!("../../assets/localization.mjs");
 const GUEST_PAGE: &str = include_str!("../../assets/phone-preview.html");
 const GUEST_STYLESHEET: &str = include_str!("../../assets/phone-preview.css");
 const PREVIEW_SCRIPT: &str = include_str!("../../assets/phone-preview.mjs");
@@ -46,6 +47,10 @@ pub(super) fn script() -> Response {
 
 pub(super) fn session_script() -> Response {
     asset("text/javascript; charset=utf-8", SESSION.into())
+}
+
+pub(super) fn localization_script() -> Response {
+    asset("text/javascript; charset=utf-8", LOCALIZATION.into())
 }
 
 pub(super) fn preview_script() -> Response {

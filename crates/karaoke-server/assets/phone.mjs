@@ -1,4 +1,7 @@
 import { createSessionClient } from "./session.mjs";
+import { initializeLocalization } from "./localization.mjs";
+
+const t = initializeLocalization();
 
 const pick = id => document.getElementById(id);
 const connection = pick("connection");
@@ -79,10 +82,10 @@ const audioControls = pick("audio-selection");
 const originalAudio = pick("audio-original");
 const instrumentalAudio = pick("audio-instrumental");
 const instrumentalLabels = {
-    waiting: "Waiting to prepare",
-    preparing: "Preparing instrumental",
-    ready: "Instrumental ready",
-    failed: "Couldn’t prepare instrumental",
+    waiting: t("Waiting to prepare"),
+    preparing: t("Preparing instrumental"),
+    ready: t("Instrumental ready"),
+    failed: t("Couldn’t prepare instrumental"),
 };
 const more = pick("load-more");
 const songIcon = pick("song-icon");
@@ -96,7 +99,7 @@ const youtubeResults = pick("youtube-results");
 const downloadSettings = pick("download-settings");
 const downloadQuality = pick("download-quality");
 const downloadCaptions = pick("download-captions");
-const downloadQualityNames = { best: "Best available", up_to_720p: "Up to 720p", up_to_360p: "Up to 360p" };
+const downloadQualityNames = { best: t("Best available"), up_to_720p: t("Up to 720p"), up_to_360p: t("Up to 360p") };
 const downloadForm = pick("download-form");
 const downloadUrl = pick("download-url");
 const downloadSubmit = pick("download-submit");
@@ -111,20 +114,20 @@ const downloadDescription = pick("download-description");
 const retryDownload = pick("retry-download");
 const downloadJobs = pick("download-jobs");
 const downloadMessages = {
-    pending: "Download queued.",
-    running: "Downloading…",
-    succeeded: "Download added to the song library.",
-    failed: "Download failed.",
-    cancelled: "Download cancelled by the host.",
-    timed_out: "Download timed out. Try again.",
+    pending: t("Download queued."),
+    running: t("Downloading…"),
+    succeeded: t("Download added to the song library."),
+    failed: t("Download failed."),
+    cancelled: t("Download cancelled by the host."),
+    timed_out: t("Download timed out. Try again."),
 };
 const downloadIssues = new Set(["failed", "timed_out", "cancelled"]);
 const downloadRejectionMessages = {
-    download_queue_full: "The download queue is full. Try again in a moment.",
-    busy: "The server is busy. Try again shortly.",
-    download_client_busy: "Wait for your current download to finish.",
-    download_unavailable: "Downloads are unavailable on this host.",
-    invalid_command: "Enter a valid YouTube video link.",
+    download_queue_full: t("The download queue is full. Try again in a moment."),
+    busy: t("The server is busy. Try again shortly."),
+    download_client_busy: t("Wait for your current download to finish."),
+    download_unavailable: t("Downloads are unavailable on this host."),
+    invalid_command: t("Enter a valid YouTube video link."),
 };
 
 let live = false;
@@ -148,12 +151,12 @@ const normalizationAdvanced = pick("normalization-advanced");
 const normalizationReset = pick("normalization-reset");
 const normalizationParameters = pick("normalization-parameters");
 const normalizationFields = [
-    ["target", "Target loudness", -240, -120, 5, "LUFS"],
-    ["boost", "Maximum boost", 0, 120, 5, "dB"],
-    ["reduction", "Maximum reduction", 0, 240, 5, "dB"],
-    ["quiet", "Quiet-section threshold", -600, -300, 5, "LUFS"],
-    ["peak", "True peak ceiling", -60, -10, 5, "dBTP"],
-    ["smoothing", "Smoothing", 1, 21, 2, "s"],
+    ["target", t("Target loudness"), -240, -120, 5, "LUFS"],
+    ["boost", t("Maximum boost"), 0, 120, 5, "dB"],
+    ["reduction", t("Maximum reduction"), 0, 240, 5, "dB"],
+    ["quiet", t("Quiet-section threshold"), -600, -300, 5, "LUFS"],
+    ["peak", t("True peak ceiling"), -60, -10, 5, "dBTP"],
+    ["smoothing", t("Smoothing"), 1, 21, 2, "s"],
 ];
 const normalizationRows = new Map();
 
@@ -177,8 +180,8 @@ for (const [parameter, label, min, max, step, unit] of normalizationFields) {
     minus.type = plus.type = "button";
     minus.textContent = "−";
     plus.textContent = "+";
-    minus.setAttribute("aria-label", "Decrease " + label);
-    plus.setAttribute("aria-label", "Increase " + label);
+    minus.setAttribute("aria-label", t("Decrease {label}", { label }));
+    plus.setAttribute("aria-label", t("Increase {label}", { label }));
     const show = () => {
         const number = Number(slider.value);
         value.textContent = (unit === "s" ? number : (number / 10).toFixed(1)) + " " + unit;
@@ -248,9 +251,9 @@ function dispatch(intent, expectedRevision = null) {
 
 function describeDownloadCopy(copy) {
     return [
-        copy.video_id && `YouTube video ${copy.video_id}`,
+        copy.video_id && t("YouTube video {id}", { id: copy.video_id }),
         downloadQualityNames[copy.quality],
-        copy.captions ? "Creator captions" : "Captions off",
+        copy.captions ? t("Creator captions") : t("Captions off"),
     ].filter(Boolean).join(" · ");
 }
 
@@ -289,7 +292,7 @@ function renderDownload() {
     downloadVideo.hidden = !copy?.video_id;
     write(downloadStatus, message);
     write(downloadAnnouncement, dismissed ? "" : message);
-    write(downloadVideo, copy?.video_id ? `YouTube video ${copy.video_id}` : "");
+    write(downloadVideo, copy?.video_id ? t("YouTube video {id}", { id: copy.video_id }) : "");
     write(downloadDescription, copy ? `${message} ${describeDownloadCopy(copy)}` : message);
     retryDownload.hidden = !downloadRetryIntent;
     if (!hasIssue && downloadDetails.open) downloadDetails.close();
@@ -331,7 +334,7 @@ function syncControls() {
         joinQrControl.hidden = view?.join_qr === undefined;
         joinQr.disabled = !live || joinQrControl.hidden || phase === "idle";
         joinQr.setAttribute("aria-pressed", String(phase === "idle" || view?.join_qr === true));
-        write(joinQrStatus, phase === "idle" ? "The join QR is shown while the TV is idle." : "Let new guests scan the QR code during playback.");
+        write(joinQrStatus, phase === "idle" ? t("The join QR is shown while the TV is idle.") : t("Let new guests scan the QR code during playback."));
     }
     renderAudio();
     renderTuning();
@@ -392,19 +395,19 @@ function render(model, identity) {
     revision = model.revision;
     if (clearQueueDialog?.open && previous?.pending !== view.pending) {
         clearQueueDialog.close();
-        showNotice("The queue changed. Review it before clearing.");
+        showNotice(t("The queue changed. Review it before clearing."));
     }
     const current = view.playback.entry;
     const next = view.pending.find(entry => !entry.downloading) ?? view.pending[0];
-    write(currentTitle, current?.title ?? "Pick a song to get started");
+    write(currentTitle, current?.title ?? t("Pick a song to get started"));
     write(currentSinger, current ? singerName(current.singer_id) : "");
     currentInstrumental.dataset.instrumentalSong = current?.song_id ?? "";
     renderInstrumental(currentInstrumental);
-    write(nextTitle, next?.title ?? "No songs waiting");
+    write(nextTitle, next?.title ?? t("No songs waiting"));
     write(nextSinger, next ? queueSubtitle(next) : "");
     const loading = view.playback.type === "loading";
     const paused = view.playback.type === "paused";
-    write(position, loading ? "Loading" : formatPosition(view.playback.position_ms));
+    write(position, loading ? t("Loading") : formatPosition(view.playback.position_ms));
     if (!current || (loading && previous?.playback !== view.playback)) {
         seekRange = null;
         confirmedTuning = null;
@@ -418,11 +421,11 @@ function render(model, identity) {
         guestPlayback.hidden = !current;
         guestBrand.hidden = Boolean(current);
         guestUpNext.hidden = !next;
-        write(guestPlaybackLabel, loading ? "Loading" : paused ? "Paused" : "Now playing");
+        write(guestPlaybackLabel, loading ? t("Loading") : paused ? t("Paused") : t("Now playing"));
         queueCurrent.hidden = !current;
         write(queueCurrentTitle, current?.title ?? "");
     }
-    const pauseLabel = paused ? "Resume" : "Pause";
+    const pauseLabel = paused ? t("Resume") : t("Pause");
     if (pauseIcon) {
         pause.setAttribute("aria-label", pauseLabel);
         pauseIcon.setAttribute("href", paused ? "#i-play" : "#i-pause");
@@ -481,7 +484,7 @@ function renderTuning() {
     videoEarlier.disabled = pitchControl.disabled || offset <= -2000;
     videoLater.disabled = pitchControl.disabled || offset >= 2000;
     videoReset.disabled = pitchControl.disabled || offset === 0;
-    write(videoOffset, offset === 0 ? "0 ms" : `${Math.abs(offset)} ms ${offset < 0 ? "earlier" : "later"}`);
+    write(videoOffset, offset === 0 ? t("0 ms") : t(offset < 0 ? "{offset} ms earlier" : "{offset} ms later", { offset: Math.abs(offset) }));
     if (active) {
         pitchControl.value = String(confirmedTuning.semitones);
         tempoControl.value = String(confirmedTuning.tempo_percent);
@@ -502,8 +505,8 @@ function renderLyricRetrieval() {
     const busy = ["searching", "installing"].includes(result?.status);
     findLyrics.disabled = busy;
     lyricQuery.disabled = busy;
-    const messages = { searching: "Finding synchronized lyrics…", results: "Choose the matching recording.", empty: "No synchronized lyrics found.", failed: "Couldn’t reach LRCLIB. Try again.", timeout: "LRCLIB took too long. Try again.", invalid_response: "LRCLIB returned unusable data. Try again.", rate_limited: "LRCLIB is busy. Try again later.", installing: "Saving lyrics…", selected: "Lyrics selected.", installation_failed: "Couldn’t activate lyrics. Try again." };
-    write(lyricSearchStatus, result?.status === "results" && result.duration_ms ? `Choose the matching recording · video ${formatPosition(result.duration_ms)}` : messages[result?.status] ?? "");
+    const messages = { searching: t("Finding synchronized lyrics…"), results: t("Choose the matching recording."), empty: t("No synchronized lyrics found."), failed: t("Couldn’t reach LRCLIB. Try again."), timeout: t("LRCLIB took too long. Try again."), invalid_response: t("LRCLIB returned unusable data. Try again."), rate_limited: t("LRCLIB is busy. Try again later."), installing: t("Saving lyrics…"), selected: t("Lyrics selected."), installation_failed: t("Couldn’t activate lyrics. Try again.") };
+    write(lyricSearchStatus, result?.status === "results" && result.duration_ms ? t("Choose the matching recording · video {duration}", { duration: formatPosition(result.duration_ms) }) : messages[result?.status] ?? "");
     const candidates = result?.candidates ?? [];
     lyricCandidateControl.hidden = candidates.length === 0 || result?.status === "selected";
     if (lyricCandidates.options.length !== candidates.length || candidates.some((candidate, index) => lyricCandidates.options[index]?.value !== String(candidate.id))) {
@@ -531,9 +534,12 @@ function renderSubtitles() {
     lyricEarlier.disabled = !lyricsActive || subtitleSelect.disabled || offset <= -2000;
     lyricLater.disabled = !lyricsActive || subtitleSelect.disabled || offset >= 2000;
     lyricReset.disabled = !lyricsActive || subtitleSelect.disabled || offset === 0;
-    write(lyricOffset, offset === 0 ? "0 ms" : `${Math.abs(offset)} ms ${offset < 0 ? "earlier" : "later"}`);
+    write(lyricOffset, offset === 0 ? t("0 ms") : t(offset < 0 ? "{offset} ms earlier" : "{offset} ms later", { offset: Math.abs(offset) }));
     if (!active) return;
-    const options = [{ id: 0, label: "Off" }, ...confirmedSubtitles.tracks];
+    const options = [{ id: 0, label: t("Off") }, ...confirmedSubtitles.tracks.map(track => {
+        const prefix = ["Embedded", "Local"].find(source => track.label.startsWith(source + ": "));
+        return prefix ? { ...track, label: t(prefix + ": {label}", { label: track.label.slice(prefix.length + 2) }) } : track;
+    })];
     if (subtitleSelect.options.length !== options.length
         || options.some((track, index) => subtitleSelect.options[index]?.value !== String(track.id)
             || subtitleSelect.options[index]?.textContent !== track.label)) {
@@ -653,7 +659,7 @@ function enableQueueDrag(item, entry) {
     const handle = document.createElement("span");
     handle.className = "queue-drag-handle";
     handle.textContent = "⠿";
-    handle.title = "Drag to reorder";
+    handle.title = t("Drag to reorder");
     handle.setAttribute("aria-hidden", "true");
     handle.draggable = live;
     item.prepend(handle);
@@ -712,19 +718,19 @@ function renderQueue() {
     const entries = pending.map((entry, index) => {
         const actions = [];
         if (isHost && index > 0) {
-            actions.push(button("Up", {
+            actions.push(button(t("Up"), {
                 type: "reorder", entry: entry.entry_id, after: pending[index - 2]?.entry_id ?? null,
-            }, `Move ${entry.title} up`));
+            }, t("Move {title} up", { title: entry.title })));
         }
         if (isHost && index + 1 < pending.length) {
-            actions.push(button("Down", {
+            actions.push(button(t("Down"), {
                 type: "reorder", entry: entry.entry_id, after: pending[index + 1].entry_id,
-            }, `Move ${entry.title} down`));
+            }, t("Move {title} down", { title: entry.title })));
         }
         if (isHost || entry.singer_id === member.clientId) {
-            actions.push(button("Remove", {
+            actions.push(button(t("Remove"), {
                 type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
-            }, `Remove ${entry.title}`));
+            }, t("Remove {title}", { title: entry.title })));
         }
         const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id);
         item.dataset.entryId = String(entry.entry_id);
@@ -738,32 +744,32 @@ function renderQueue() {
         const row = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
         const actions = [...(row?.querySelectorAll("button:enabled") ?? [])];
         const sameAction = actions.find(action => action.textContent === focused.textContent);
-        const fallback = actions.find(action => action.textContent === "Up" || action.textContent === "Down");
+        const fallback = actions.find(action => action.textContent === t("Up") || action.textContent === t("Down"));
         (sameAction ?? fallback ?? actions[0] ?? pick("queue-heading")).focus();
     }
     write(queueCount, pending.length ? `(${pending.length})` : "");
-    write(queueEmpty, "No pending songs");
+    write(queueEmpty, t("No pending songs"));
     queueEmpty.hidden = pending.length > 0;
 }
 
 function queueSubtitle(entry) {
     const singer = singerName(entry.singer_id);
-    return entry.downloading ? `${singer} · Downloading…` : singer;
+    return entry.downloading ? `${singer} · ${t("Downloading…")}` : singer;
 }
 
 function updateFolders(folders) {
     const selected = libraryFolder.value;
-    const options = folders.map(folder => new Option(folder || "Library root", folder || "/"));
-    libraryFolder.replaceChildren(new Option("All folders", ""), ...options);
+    const options = folders.map(folder => new Option(folder || t("Library root"), folder || "/"));
+    libraryFolder.replaceChildren(new Option(t("All folders"), ""), ...options);
     if (selected && !options.some(option => option.value === selected)) return false;
     libraryFolder.value = selected;
     return true;
 }
 
 function describeLoudness(analysis) {
-    if (!analysis) return "Waiting for analysis";
-    if (analysis.status === "analyzing") return "Analyzing…";
-    if (analysis.status === "failed") return "Analysis unavailable";
+    if (!analysis) return t("Waiting for analysis");
+    if (analysis.status === "analyzing") return t("Analyzing…");
+    if (analysis.status === "failed") return t("Analysis unavailable");
     return `${(analysis.integrated_tenths / 10).toFixed(1)} LUFS`;
 }
 
@@ -773,7 +779,7 @@ function renderLoudnessRow(element) {
     const instrumental = loudness?.instrumental.get(song);
     const hasInstrumental = instrumental || instrumentals?.get(song) === "ready";
     element.hidden = !loudness;
-    write(element, `Original: ${describeLoudness(original)}${hasInstrumental ? ` · Instrumental: ${describeLoudness(instrumental)}` : ""}`);
+    write(element, `${t("Original")}: ${describeLoudness(original)}${hasInstrumental ? ` · ${t("Instrumental")}: ${describeLoudness(instrumental)}` : ""}`);
 }
 
 function updatePlaybackSettings() {
@@ -791,8 +797,8 @@ function renderNormalization() {
     const current = view?.playback.entry;
     const mode = audioSelection?.mode ?? "original";
     const analysis = loudness?.[mode]?.get(current?.song_id);
-    const label = !normalization.enabled ? "Bypassed for this session" : normalization.active ? "Leveling active" : !current ? "Enabled" : analysis?.status === "ready" ? "Leveling unconfirmed" : analysis?.status === "failed" ? "Analysis unavailable; playing unprocessed audio" : "Waiting for analysis; playing unprocessed audio";
-    const details = analysis?.status === "ready" ? ` · ${describeLoudness(analysis)} · ${analysis.peak_tenths === null ? "Silent" : `${(analysis.peak_tenths / 10).toFixed(1)} dBTP`} · ${(analysis.range_tenths / 10).toFixed(1)} LU` : "";
+    const label = !normalization.enabled ? t("Bypassed for this session") : normalization.active ? t("Leveling active") : !current ? t("Enabled") : analysis?.status === "ready" ? t("Leveling unconfirmed") : analysis?.status === "failed" ? t("Analysis unavailable; playing unprocessed audio") : t("Waiting for analysis; playing unprocessed audio");
+    const details = analysis?.status === "ready" ? ` · ${describeLoudness(analysis)} · ${analysis.peak_tenths === null ? t("Silent") : `${(analysis.peak_tenths / 10).toFixed(1)} dBTP`} · ${(analysis.range_tenths / 10).toFixed(1)} LU` : "";
     write(normalizationStatus, label + details);
 }
 
@@ -806,7 +812,7 @@ function refreshLoudness(song) {
 function renderLibrary(page, offset) {
     const entries = page.songs.map(song => {
         const actions = [
-            button("Add", { type: "add_to_queue", song_id: song.song_id }, `Add ${song.title}`, "add-song"),
+            button(t("Add"), { type: "add_to_queue", song_id: song.song_id }, t("Add {title}", { title: song.title }), "add-song"),
         ];
         if (renameSongDialog && member?.role === "host") {
             actions.unshift(renameButton(song), deleteButton(song));
@@ -825,19 +831,19 @@ function renderLibrary(page, offset) {
     libraryRevision = page.catalog_revision;
     nextOffset = page.next_offset;
     more.hidden = nextOffset === null;
-    if (page.status === "failed") write(libraryStatus, "The latest scan failed. Previous results are still available.");
-    else if (page.status === "starting") write(libraryStatus, "Scanning the library…");
-    else if (page.status === "not_configured") write(libraryStatus, "The host has yet to set a song folder.");
-    else if (page.warning_count) write(libraryStatus, `${page.warning_count} paths skipped during the scan.`);
-    else write(libraryStatus, songs.children.length ? "" : "No songs found.");
+    if (page.status === "failed") write(libraryStatus, t("The latest scan failed. Previous results are still available."));
+    else if (page.status === "starting") write(libraryStatus, t("Scanning the library…"));
+    else if (page.status === "not_configured") write(libraryStatus, t("The host has yet to set a song folder."));
+    else if (page.warning_count) write(libraryStatus, t("{count} paths skipped during the scan.", { count: page.warning_count }));
+    else write(libraryStatus, songs.children.length ? "" : t("No songs found."));
 }
 
 function renameButton(song) {
     const control = document.createElement("button");
     control.type = "button";
     control.disabled = !live;
-    control.textContent = "Rename";
-    control.setAttribute("aria-label", `Rename ${song.title}`);
+    control.textContent = t("Rename");
+    control.setAttribute("aria-label", t("Rename {title}", { title: song.title }));
     control.setAttribute("aria-haspopup", "dialog");
     control.addEventListener("click", () => {
         renameSongTitle.setCustomValidity("");
@@ -853,8 +859,8 @@ function deleteButton(song) {
     const control = document.createElement("button");
     control.type = "button";
     control.disabled = !live;
-    control.textContent = "Delete";
-    control.setAttribute("aria-label", `Delete ${song.title}`);
+    control.textContent = t("Delete");
+    control.setAttribute("aria-label", t("Delete {title}", { title: song.title }));
     control.setAttribute("aria-haspopup", "dialog");
     control.addEventListener("click", () => {
         deleteSongDialog.dataset.songId = song.song_id;
@@ -874,7 +880,7 @@ async function browse(offset = 0) {
         nextOffset = null;
         more.hidden = true;
         songs.replaceChildren();
-        write(libraryStatus, "Loading songs…");
+        write(libraryStatus, t("Loading songs…"));
     }
     more.disabled = true;
     const params = new URLSearchParams({ q: search.value, offset: String(offset), sort: librarySort.value });
@@ -891,7 +897,7 @@ async function browse(offset = 0) {
         }
         renderLibrary(page, offset);
     } catch {
-        if (!request.signal.aborted) write(libraryStatus, "Search unavailable. Try again.");
+        if (!request.signal.aborted) write(libraryStatus, t("Search unavailable. Try again."));
     } finally {
         if (browseRequest === request) {
             browseRequest = null;
@@ -913,7 +919,7 @@ function showDownloadForms(available) {
         youtubeOptions.hidden = !available;
         youtubeAcquisition.hidden = !available;
         youtubeAvailability.hidden = available;
-        write(youtubeAvailability, live ? "YouTube downloads are unavailable on this host." : "Waiting for the session…");
+        write(youtubeAvailability, live ? t("YouTube downloads are unavailable on this host.") : t("Waiting for the session…"));
     }
 }
 
@@ -925,12 +931,12 @@ async function searchYoutube(event) {
     youtubeResults.replaceChildren();
     const q = youtubeQuery.value.trim();
     if (!q || [...q].length > 128) {
-        showYoutubeStatus("Enter a search of 1–128 characters.");
+        showYoutubeStatus(t("Enter a search of 1–128 characters."));
         return;
     }
     const request = new AbortController();
     youtubeRequest = request;
-    showYoutubeStatus("Searching YouTube…");
+    showYoutubeStatus(t("Searching YouTube…"));
     try {
         const params = new URLSearchParams({ q });
         const response = await fetch(`/youtube/search?${params}`, {
@@ -938,23 +944,23 @@ async function searchYoutube(event) {
         });
         if (youtubeRequest !== request) return;
         if (response.status === 429) {
-            showYoutubeStatus("YouTube search is busy. Try again shortly.");
+            showYoutubeStatus(t("YouTube search is busy. Try again shortly."));
             return;
         }
         if (response.status === 504) {
-            showYoutubeStatus("YouTube search timed out. Try again.");
+            showYoutubeStatus(t("YouTube search timed out. Try again."));
             return;
         }
         if (!response.ok) throw new Error("YouTube search failed");
         const results = await response.json();
         if (youtubeRequest !== request) return;
         youtubeResults.replaceChildren(...results.map(({ title, url }) => row(title, "", [
-            button("Download", { type: "download_and_queue", url }, `Download ${title} and add it to the queue`),
+            button(t("Download"), { type: "download_and_queue", url }, t("Download {title} and add it to the queue", { title })),
         ])));
-        showYoutubeStatus(results.length ? "Downloads join the karaoke queue immediately." : "No YouTube results found.");
+        showYoutubeStatus(results.length ? t("Downloads join the karaoke queue immediately.") : t("No YouTube results found."));
         syncControls();
     } catch {
-        if (youtubeRequest === request) showYoutubeStatus("YouTube search unavailable. Try again.");
+        if (youtubeRequest === request) showYoutubeStatus(t("YouTube search unavailable. Try again."));
     } finally {
         if (youtubeRequest === request) youtubeRequest = null;
     }
@@ -996,7 +1002,7 @@ const session = createSessionClient({
         if (joinPrompt && status === "Join required" && !joinPrompt.open) joinPrompt.showModal();
         if (live && joinPrompt?.open) joinPrompt.close();
         connection.dataset.live = String(live);
-        write(connection, status);
+        write(connection, t(status));
         if (!live) {
             instrumentals = null;
             audioSelection = null;
@@ -1024,7 +1030,7 @@ const session = createSessionClient({
         showDownloadForms(live && !downloadForm.hidden);
         syncControls();
     },
-    onNotice: showNotice,
+    onNotice: message => showNotice(t(message)),
     onNewSession() {
         rememberDownloadDismissal(null);
         downloadProgress = null;
@@ -1039,7 +1045,7 @@ const session = createSessionClient({
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
-            message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
+            message: downloadRejectionMessages[reason] ?? t("Couldn’t request the download."),
             copy: { ...intent, video_id: downloadVideoId(intent.url) },
             retry: ["download_queue_full", "busy", "conflict"].includes(reason) ? intent : null,
         };
@@ -1049,7 +1055,7 @@ const session = createSessionClient({
     onCatalog() {
         if (deleteSongDialog?.open) {
             deleteSongDialog.close();
-            showNotice("The library changed. Review the song before deleting.");
+            showNotice(t("The library changed. Review the song before deleting."));
         }
         return browse();
     },
@@ -1079,7 +1085,7 @@ const session = createSessionClient({
             confirmedTuning = frame;
             renderTuning();
         } else if (frame.play_token === confirmedTuning?.play_token) {
-            showNotice("Couldn’t change the shared playback settings.");
+            showNotice(t("Couldn’t change the shared playback settings."));
         }
     },
     onSeek(frame) {
@@ -1088,7 +1094,7 @@ const session = createSessionClient({
             renderSeek();
         } else if (frame.play_token === seekRange?.play_token) {
             renderSeek();
-            showNotice("Couldn’t seek in the current song.");
+            showNotice(t("Couldn’t seek in the current song."));
         }
     },
     onAudio(frame) {
@@ -1097,7 +1103,7 @@ const session = createSessionClient({
             renderAudio();
             renderNormalization();
         } else if (frame.play_token === audioSelection?.play_token) {
-            showNotice("Couldn’t switch the shared audio.");
+            showNotice(t("Couldn’t switch the shared audio."));
         }
     },
     onInstrumental(frame) {
@@ -1136,12 +1142,12 @@ const session = createSessionClient({
             case "download_queue_with_options":
                 if (!downloadJobs) break;
                 downloadJobs.replaceChildren(...frame.jobs.map(job => {
-                    const title = `YouTube video ${job.video_id}`;
+                    const title = t("YouTube video {id}", { id: job.video_id });
                     const quality = downloadQualityNames[job.quality];
-                    const details = quality ? `${quality} · ${job.captions ? "Creator captions" : "Captions off"}` : "";
+                    const details = quality ? `${quality} · ${job.captions ? t("Creator captions") : t("Captions off")}` : "";
                     return row(title, details, [
-                        button("Cancel", { type: "cancel_download", job_id: job.job_id },
-                            `Cancel download for ${[title, details].filter(Boolean).join(", ")}`),
+                        button(t("Cancel"), { type: "cancel_download", job_id: job.job_id },
+                            t("Cancel download for {title}", { title: [title, details].filter(Boolean).join(", ") })),
                     ]);
                 }));
                 downloadJobs.hidden = frame.jobs.length === 0;
@@ -1159,7 +1165,7 @@ search.addEventListener("input", () => {
     nextOffset = null;
     songs.replaceChildren();
     more.hidden = true;
-    write(libraryStatus, "Searching…");
+    write(libraryStatus, t("Searching…"));
     searchTimer = setTimeout(() => browse(), 180);
 });
 
@@ -1178,7 +1184,7 @@ nameForm.addEventListener("submit", event => {
     event.preventDefault();
     const name = nameField.value;
     if (!name.trim() || [...name].length > 80) {
-        showNotice("Enter a name of 1–80 characters.");
+        showNotice(t("Enter a name of 1–80 characters."));
         return;
     }
     dispatch({ type: "rename_self", name });
@@ -1314,7 +1320,7 @@ pick("rename-song-form")?.addEventListener("submit", event => {
     if (!live || !renameSongDialog.open || member?.role !== "host") return;
     const title = renameSongTitle.value;
     if (!title.trim() || new TextEncoder().encode(title).length > 251) {
-        renameSongTitle.setCustomValidity("Enter a shorter, nonempty title.");
+        renameSongTitle.setCustomValidity(t("Enter a shorter, nonempty title."));
         renameSongTitle.reportValidity();
         return;
     }

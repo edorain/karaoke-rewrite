@@ -1,0 +1,303 @@
+const chinese = {
+    "Karaoke": "卡拉OK",
+    "Karaoke host controls": "卡拉OK主持人控制台",
+    "Host controls": "主持人控制台",
+    "Guest pages": "点歌页面",
+    "Join karaoke": "加入卡拉OK",
+    "Scan the QR on the TV or open a shared invitation link to join this session.": "扫描电视上的二维码，或打开分享的邀请链接加入本次活动。",
+    "Connecting": "正在连接",
+    "Reconnecting": "正在重新连接",
+    "Live": "已连接",
+    "Join required": "需要邀请",
+    "Waiting for the session": "等待连接",
+    "Waiting for the session…": "等待连接…",
+    "Connecting to the session…": "正在连接…",
+    "Session": "会话",
+    "Session playback": "当前播放",
+    "Open Host Controls": "打开主持人控制台",
+    "Return to Guest mode": "返回点歌模式",
+    "Open TV display": "打开电视画面",
+    "TV display": "电视画面",
+    "Show join QR on TV": "在电视上显示加入二维码",
+    "Let new guests scan the QR code during playback.": "允许新来宾在播放时扫描二维码。",
+    "The join QR is shown while the TV is idle.": "电视空闲时会显示加入二维码。",
+    "Your profile": "个人资料",
+    "Profile picture": "头像",
+    "Default": "默认",
+    "Cat": "猫",
+    "Fox": "狐狸",
+    "Bear": "熊",
+    "Owl": "猫头鹰",
+    "Singer name": "演唱者姓名",
+    "Your singer name": "你的演唱者姓名",
+    "Your name appears in the queue and on the TV.": "你的姓名将显示在点歌队列和电视上。",
+    "Save": "保存",
+    "Enter a name of 1–80 characters.": "请输入 1–80 个字符的姓名。",
+    "Library": "曲库",
+    "Song library": "歌曲库",
+    "Search songs by title": "按歌名搜索",
+    "Search by song title": "按歌名搜索",
+    "Sort by": "排序",
+    "Title A–Z": "歌名 A–Z",
+    "Title Z–A": "歌名 Z–A",
+    "Folder": "文件夹",
+    "All folders": "所有文件夹",
+    "Library root": "曲库根目录",
+    "Waiting for the library": "等待曲库",
+    "Loading songs…": "正在加载歌曲…",
+    "Searching…": "正在搜索…",
+    "Scanning the library…": "正在扫描曲库…",
+    "The latest scan failed. Previous results are still available.": "最近一次扫描失败，仍可使用之前的结果。",
+    "The host has yet to set a song folder.": "主持人尚未设置歌曲文件夹。",
+    "{count} paths skipped during the scan.": "扫描时跳过了 {count} 个路径。",
+    "No songs found.": "未找到歌曲。",
+    "Search unavailable. Try again.": "搜索暂时不可用，请重试。",
+    "Load more": "加载更多",
+    "Rescan library": "重新扫描曲库",
+    "Add": "添加",
+    "Add {title}": "添加 {title}",
+    "Rename": "重命名",
+    "Rename song": "重命名歌曲",
+    "Rename {title}": "重命名 {title}",
+    "New title": "新歌名",
+    "Enter a shorter, nonempty title.": "请输入较短且非空的歌名。",
+    "Delete": "删除",
+    "Delete song": "删除歌曲",
+    "Delete song?": "删除歌曲？",
+    "Delete {title}": "删除 {title}",
+    "Permanently delete": "永久删除",
+    "and its matching subtitle files.": "及其匹配的字幕文件。",
+    "The library changed. Review the song before deleting.": "曲库已更改，请确认歌曲后再删除。",
+    "Queue": "队列",
+    "Open Queue": "打开队列",
+    "Coming up": "待唱歌曲",
+    "Waiting for the queue": "等待队列",
+    "Pending requests": "待唱点歌",
+    "No pending songs": "暂无待唱歌曲",
+    "No songs waiting": "暂无待唱歌曲",
+    "Up": "上移",
+    "Down": "下移",
+    "Remove": "移除",
+    "Remove {title}": "移除 {title}",
+    "Move {title} up": "上移 {title}",
+    "Move {title} down": "下移 {title}",
+    "Drag to reorder": "拖动调整顺序",
+    "Clear queue": "清空队列",
+    "Clear pending songs?": "清空待唱歌曲？",
+    "The current song stays in the player.": "当前歌曲将继续播放。",
+    "The queue changed. Review it before clearing.": "队列已更改，请确认后再清空。",
+    "Pick a song to get started": "选择歌曲开始演唱",
+    "Now playing": "正在播放",
+    "Up next": "下一首",
+    "Loading": "正在加载",
+    "Paused": "已暂停",
+    "Pause": "暂停",
+    "Resume": "继续",
+    "Skip": "切歌",
+    "Skip song": "切歌",
+    "Restart": "重唱",
+    "Volume": "音量",
+    "Seek": "进度",
+    "Playback position": "播放进度",
+    "Playback controls": "播放控制",
+    "Shared playback": "共享播放",
+    "Shared audio": "共享音轨",
+    "Original": "原唱",
+    "Instrumental": "伴奏",
+    "Instrumental preparation is unavailable on this host.": "此主机不支持伴奏制作。",
+    "Waiting to prepare": "等待制作伴奏",
+    "Preparing instrumental": "正在制作伴奏",
+    "Instrumental ready": "伴奏已就绪",
+    "Couldn’t prepare instrumental": "伴奏制作失败",
+    "Playback settings": "播放设置",
+    "Shared playback settings": "共享播放设置",
+    "Pitch": "音调",
+    "Pitch in semitones": "音调（半音）",
+    "Tempo": "速度",
+    "Tempo percentage": "速度百分比",
+    "Subtitles": "字幕",
+    "Off": "关闭",
+    "Embedded: {label}": "内嵌：{label}",
+    "Local: {label}": "本地：{label}",
+    "Find lyrics": "查找歌词",
+    "Song or artist": "歌曲或歌手",
+    "Find": "查找",
+    "Recording": "录音版本",
+    "Use lyrics": "使用歌词",
+    "Finding synchronized lyrics…": "正在查找同步歌词…",
+    "Choose the matching recording.": "请选择匹配的录音版本。",
+    "Choose the matching recording · video {duration}": "请选择匹配的录音版本 · 视频 {duration}",
+    "No synchronized lyrics found.": "未找到同步歌词。",
+    "Couldn’t reach LRCLIB. Try again.": "无法连接 LRCLIB，请重试。",
+    "LRCLIB took too long. Try again.": "LRCLIB 请求超时，请重试。",
+    "LRCLIB returned unusable data. Try again.": "LRCLIB 返回了无效数据，请重试。",
+    "LRCLIB is busy. Try again later.": "LRCLIB 繁忙，请稍后重试。",
+    "Saving lyrics…": "正在保存歌词…",
+    "Lyrics selected.": "已选择歌词。",
+    "Couldn’t activate lyrics. Try again.": "无法启用歌词，请重试。",
+    "Lyric timing": "歌词同步",
+    "Move lyrics earlier by 50 ms": "歌词提前 50 毫秒",
+    "Move lyrics later by 50 ms": "歌词延后 50 毫秒",
+    "Video timing": "视频同步",
+    "Video timing relative to audio": "视频与音频同步",
+    "Move video earlier by 50 ms": "视频提前 50 毫秒",
+    "Move video later by 50 ms": "视频延后 50 毫秒",
+    "{offset} ms earlier": "提前 {offset} 毫秒",
+    "{offset} ms later": "延后 {offset} 毫秒",
+    "0 ms": "0 毫秒",
+    "Reset": "重置",
+    "Reset all": "全部重置",
+    "Automatic loudness leveling": "自动响度均衡",
+    "Advanced normalization settings": "高级响度设置",
+    "These settings apply to both Original and Instrumental audio. Each variant is analyzed and normalized independently.": "这些设置适用于原唱和伴奏。每种音轨独立分析和均衡。",
+    "Target loudness": "目标响度",
+    "Maximum boost": "最大增益",
+    "Maximum reduction": "最大衰减",
+    "Quiet-section threshold": "安静段落阈值",
+    "True peak ceiling": "真峰值上限",
+    "Smoothing": "平滑时间",
+    "Decrease {label}": "降低{label}",
+    "Increase {label}": "提高{label}",
+    "Waiting for analysis": "等待分析",
+    "Analyzing…": "正在分析…",
+    "Analysis unavailable": "无法分析",
+    "Bypassed for this session": "本次会话已关闭均衡",
+    "Leveling active": "响度均衡已启用",
+    "Enabled": "已启用",
+    "Leveling unconfirmed": "响度均衡未确认",
+    "Analysis unavailable; playing unprocessed audio": "无法分析，正在播放未经处理的音频",
+    "Waiting for analysis; playing unprocessed audio": "等待分析，正在播放未经处理的音频",
+    "Silent": "静音",
+    "YouTube downloads": "YouTube 下载",
+    "YouTube results": "YouTube 搜索结果",
+    "YouTube video link": "YouTube 视频链接",
+    "YouTube video {id}": "YouTube 视频 {id}",
+    "Search YouTube": "搜索 YouTube",
+    "Search": "搜索",
+    "Download options": "下载选项",
+    "Video quality": "视频画质",
+    "Best available": "最佳画质",
+    "Up to 720p": "最高 720p",
+    "Up to 360p": "最高 360p",
+    "Include creator captions when available": "包含创作者提供的字幕（如有）",
+    "Creator captions": "创作者字幕",
+    "Captions off": "不下载字幕",
+    "Paste a video link": "粘贴视频链接",
+    "Download": "下载",
+    "Download and queue": "下载并点歌",
+    "Download {title} and add it to the queue": "下载 {title} 并加入队列",
+    "Active downloads": "进行中的下载",
+    "Download details": "下载详情",
+    "Download queued.": "下载已排队。",
+    "Downloading…": "正在下载…",
+    "Download added to the song library.": "下载已添加至曲库。",
+    "Download failed.": "下载失败。",
+    "Download cancelled by the host.": "主持人已取消下载。",
+    "Download timed out. Try again.": "下载超时，请重试。",
+    "The download queue is full. Try again in a moment.": "下载队列已满，请稍后重试。",
+    "Wait for your current download to finish.": "请等待当前下载完成。",
+    "Downloads are unavailable on this host.": "此主机不支持下载。",
+    "Enter a valid YouTube video link.": "请输入有效的 YouTube 视频链接。",
+    "Couldn’t request the download.": "无法请求下载。",
+    "YouTube downloads are unavailable on this host.": "此主机不支持 YouTube 下载。",
+    "Enter a search of 1–128 characters.": "请输入 1–128 个字符的搜索内容。",
+    "Searching YouTube…": "正在搜索 YouTube…",
+    "YouTube search is busy. Try again shortly.": "YouTube 搜索繁忙，请稍后重试。",
+    "YouTube search timed out. Try again.": "YouTube 搜索超时，请重试。",
+    "Downloads join the karaoke queue immediately.": "下载请求会立即加入点歌队列。",
+    "No YouTube results found.": "未找到 YouTube 搜索结果。",
+    "YouTube search unavailable. Try again.": "YouTube 搜索暂时不可用，请重试。",
+    "Cancel download for {title}": "取消下载 {title}",
+    "Details": "详情",
+    "Dismiss": "关闭",
+    "Dismiss download success message": "关闭下载成功提示",
+    "Retry download": "重试下载",
+    "Cancel": "取消",
+    "Close": "关闭",
+    "Couldn’t change the shared playback settings.": "无法更改共享播放设置。",
+    "Couldn’t seek in the current song.": "无法调整当前歌曲的播放进度。",
+    "Couldn’t switch the shared audio.": "无法切换共享音轨。",
+    "This connection cannot do that.": "当前连接无权执行此操作。",
+    "The session changed. Try again after it reconnects.": "会话已更改，请重新连接后再试。",
+    "The request ID was already used. Try again.": "请求编号已使用，请重试。",
+    "The server is busy. Try again shortly.": "服务器繁忙，请稍后重试。",
+    "The request was invalid.": "请求无效。",
+    "That song is no longer in the library.": "该歌曲已不在曲库中。",
+    "That request is no longer in the queue.": "该点歌已不在队列中。",
+    "That request cannot move to its own position.": "无法将点歌移动到自身位置。",
+    "The requested audio is unavailable for this song.": "该歌曲没有所请求的音轨。",
+    "That control is unavailable right now.": "此控制目前不可用。",
+    "Downloads are unavailable.": "下载暂时不可用。",
+    "That download has already ended.": "该下载已经结束。",
+    "The library is unavailable.": "曲库暂时不可用。",
+    "This song is playing or queued. Try again once the requests have cleared.": "该歌曲正在播放或排队，请等待点歌结束后重试。",
+    "A video or subtitle name is already in use.": "视频或字幕文件名已被占用。",
+    "Could not delete the song. Check subtitle ownership and library write permissions.": "无法删除歌曲，请检查字幕归属和曲库写入权限。",
+    "Could not rename the song. Check the library files and write permissions.": "无法重命名歌曲，请检查曲库文件和写入权限。",
+    "The server could not complete the request.": "服务器无法完成请求。",
+    "A song file could not be opened.": "无法打开歌曲文件。",
+    "The player exited unexpectedly.": "播放器意外退出。",
+    "A playback operation failed.": "播放操作失败。",
+    "Connection interrupted. Check the queue after reconnecting before trying again.": "连接中断，请重新连接并检查队列后再试。",
+    "Playback failed.": "播放失败。",
+    "The request was rejected.": "请求被拒绝。",
+    "Requests are still in progress. Try again shortly.": "请求仍在处理中，请稍后重试。",
+    "Enable JavaScript to join the session.": "请启用 JavaScript 以加入会话。",
+};
+
+const localeKey = "karaoke.locale";
+
+export function resolveLocale(saved, languages) {
+    if (saved === "en" || saved === "zh-CN") return saved;
+    for (const language of languages) {
+        const base = language.toLowerCase().split("-")[0];
+        if (base === "zh") return "zh-CN";
+        if (base === "en") return "en";
+    }
+    return "en";
+}
+
+export function createTranslator(locale) {
+    return (message, values = {}) => {
+        const template = locale === "zh-CN" && Object.hasOwn(chinese, message) ? chinese[message] : message;
+        return template.replace(/\{(\w+)\}/g, (match, key) => Object.hasOwn(values, key) ? values[key] : match);
+    };
+}
+
+// Translate the initial HTML before the controller inserts any song or participant data.
+export function initializeLocalization() {
+    let saved;
+    try {
+        saved = localStorage.getItem(localeKey);
+    } catch {
+        // The URL can retain a choice if browser storage is disabled.
+    }
+    const locale = resolveLocale(new URL(location.href).searchParams.get("lang") ?? saved, navigator.languages);
+    const t = createTranslator(locale);
+    document.documentElement.lang = locale;
+    const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.nodeValue.trim();
+        if (text) node.nodeValue = node.nodeValue.replace(text, () => t(text));
+    }
+    for (const element of document.querySelectorAll("[aria-label], [placeholder], [title]")) {
+        for (const attr of ["aria-label", "placeholder", "title"]) {
+            if (element.hasAttribute(attr)) element.setAttribute(attr, t(element.getAttribute(attr)));
+        }
+    }
+    for (const select of document.querySelectorAll("[data-language]")) {
+        select.value = locale;
+        select.addEventListener("change", () => {
+            const url = new URL(location.href);
+            try {
+                localStorage.setItem(localeKey, select.value);
+                url.searchParams.delete("lang");
+            } catch {
+                url.searchParams.set("lang", select.value);
+            }
+            if (url.href === location.href) location.reload();
+            else location.replace(url);
+        });
+    }
+    return t;
+}

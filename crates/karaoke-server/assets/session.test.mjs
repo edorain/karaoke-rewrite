@@ -232,3 +232,18 @@ test("a current invitation recovers an expired saved identity and a rejected inv
     assert.equal(sockets.length, 2);
     assert.equal(statuses.at(-1), "Join required");
 });
+
+test("phone locale prefers a saved supported language and otherwise detects Chinese", async () => {
+    const { resolveLocale, createTranslator } = await import("./localization.mjs");
+    assert.equal(resolveLocale("en", ["zh-CN"]), "en");
+    assert.equal(resolveLocale("zh-CN", ["en-US"]), "zh-CN");
+    assert.equal(resolveLocale(null, ["zh-TW"]), "zh-CN");
+    assert.equal(resolveLocale("fr", ["fr-FR", "en-US"]), "en");
+    assert.equal(resolveLocale(null, ["fr-FR", "zh-HK"]), "zh-CN");
+    const chinese = createTranslator("zh-CN");
+    const english = createTranslator("en");
+    assert.equal(chinese("Queue"), "队列");
+    assert.equal(english("Queue"), "Queue");
+    assert.equal(chinese("Add {title}", { title: "Queue" }), "添加 Queue");
+    assert.equal(chinese("Unknown message"), "Unknown message");
+});

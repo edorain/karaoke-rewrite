@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkLocalization } from "./localization.mjs";
 import { checkUiMotion } from "./ui-motion.mjs";
 import { checkUiPolish } from "./ui-polish.mjs";
 import { checkQueueDrag } from "./queue-drag.mjs";
@@ -668,6 +669,7 @@ exec mpv "$@"
         return client;
     }
     const initialInvitation = await invitationUrl(guestBind);
+    await checkLocalization(openPage, guestBind, hostBind, initialInvitation);
     const uninvited = await openPage(guestBind);
     await uninvited.wait("document.querySelector('#join-prompt')?.open");
     assert.equal((await fetch(guestBind + "/library")).status, 401);

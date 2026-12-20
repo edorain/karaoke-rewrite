@@ -36,7 +36,7 @@
 - VERIFIED. The [Chromium regression](../crates/karaoke-server/tests/ui-polish.mjs) reproduced the original Pause contrast failure and passed after implementation. It verifies enabled Pause and Resume contrast at rest and on hover, a visible first pending row at 320 × 568, available queue space at 840 × 520, expanded subtitle and lyric timing controls, the normalization sliders without sticky panel growth, and keyboard activation and focus after local reorder, remote reorder and removal. The existing browser workflows also passed, including visible host download feedback and transport with playback settings expanded, and shared video timing after reopening settings on reload.
 - VERIFIED. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
 - UNVERIFIED. Physical phone and TV interactions, assistive technology, browser engines beyond Chromium, and deployment to the running Compose stack. See the [manual walkthrough](manual-checks.md#playback-settings-and-queue-keyboard-navigation).
-- The UI polish findings are implemented. Localization remains the lowest-priority backlog item and needs approval of languages, locale selection and interface scope before implementation.
+- The UI polish findings are implemented. The subsequent English and Simplified Chinese localization slice is recorded below.
 
 ## UI polish review (2026-12-20)
 
@@ -77,9 +77,16 @@
 - VERIFIED. The two obsolete isolated Rust build directories (`target/guest-names` and `target/download-dismissal`) were cleaned using Cargo, recovering approximately 3 GiB. The root [README](../README.md) links to the setup, development and project guides. `just check` now includes the seven existing JavaScript session tests and seven Python instrumental and Roformer configuration tests. The full check passed with 140 Rust tests passed and seven skipped, plus all 14 supplementary tests. Cargo Machete found no unused dependencies. Hosted CI with the expanded check remains UNVERIFIED.
 - Potential subsequent maintenance work: consolidate historical status entries and split oversized source files by responsibility as their features are revisited. The `target/` directory also contains active audition material, model files and experiment records. Retain those when cleaning build artifacts.
 
+## Phone localization (2026-12-21)
+
+- [x] [Phone localization](SPEC.md#phase-3-phone-interface-localization) (LOC01–LOC03, D21). Both guest and host interfaces offer English and Simplified Chinese, with browser-language detection, a selector in Session, the host header and invitation prompt, and a preference shared across the LAN modes. Localized controls, accessibility labels, statuses and feedback are bundled offline. Song and singer data retain their original text. The TV display remains English.
+- VERIFIED. The locale unit test failed on the missing module before implementation and now covers browser language fallback, explicit preferences and interpolation without translating song titles. The new Chromium scenario verifies the invitation selector, admission, both language choices, 320 CSS pixel guest layout, unchanged singer name and participant token, LAN Host navigation, translated queue actions, pause/resume, validation feedback and local Host controls. It reproduced a fragment navigation issue on language change before the reload correction. The full existing Chromium regression passed, including local asset delivery, queue, library editing, playback, reconnect and download workflows.
+- VERIFIED. `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Physical phones, other browser engines, native Chinese-language review of all translated strings, and deployment to the running Compose stack. Language changes reload the current page, and persistence across separate visits requires browser storage. The loopback Host has a separate origin preference.
+
 ## Next development slice
 
-The [ADR 0015](adr/0015-session-invitation-authority.md) documentation and deployment checks are implemented. Live Compose rollout and physical acceptance remain pending. Localization is the lowest-priority backlog item and requires human approval of its scope.
+The [ADR 0015](adr/0015-session-invitation-authority.md) documentation and deployment checks are implemented. Live Compose rollout and physical acceptance remain pending. The approved English and Simplified Chinese phone localization slice is implemented above.
 
 - Priority 1 local lyrics and lyric-only timing ([SUB01–SUB05](SPEC.md#phase-3-shared-subtitle-selection), D19) discovers same-stem UTF-8 SRT, VTT, ASS, SSA and LRC files at playback load. The shared Subtitles selector labels embedded and local sources and restores explicit track choices and Off. Local identities survive changed engine track IDs and host rename. Replaced or removed lyric files retire their settings. Both phone views offer Earlier, Later and Reset for the selected track in 50 ms steps within ±2000 ms. The confirmed per-track timing is persisted with the existing subtitle settings. mpv uses a large high-contrast text style, and the runtime image includes Noto CJK.
 - VERIFIED on 2026-12-20. Seven new default Rust tests cover generation and role admission, strict and bounded timing frames, local companion ownership and lifecycle, timed-text validation, persistent track identities and offsets, changed IDs and replacement. The new opt-in headless mpv test loaded all five supported extensions, rejected malformed input, confirmed a selected track and lyric offset, and reached EOF. The native Chromium regression with local sidecars exercised both roles, independent timing for two tracks, paused adjustments, same-token reconnect, reset, 320 CSS pixel layout and restoration across two server restarts. All eleven opt-in Rust tests passed, including the existing offline soak.
@@ -195,7 +202,7 @@ The [ADR 0015](adr/0015-session-invitation-authority.md) documentation and deplo
 
 ## Subsequent work
 
-- Localization remains a candidate for the next Phase 3 slice. Initial interface languages and locale selection are open decisions.
+- English and Simplified Chinese phone localization is implemented. Live deployment and physical phone acceptance remain pending.
 - Verify real-music pitch and tempo and remembered settings on the deployed TV.
 - Phase 3 playback timing. Add a live audio/video sync control for the current song. Decide which roles can change the shared offset and whether to remember it for future plays.
 - Phase 1 release verification remains open. The offline walkthrough with two physical phones and the attached TV is deferred. Record fullscreen placement, TV audio, the return to the QR screen, and hosted CI evidence when available.
