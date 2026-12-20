@@ -153,3 +153,10 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 - Listen for even singing levels, smooth gain transitions, quiet passages without exaggerated noise, and clean loud sections. Compare with the host bypass at the same shared volume.
 - While paused and while playing, seek forward and backward, switch audio variants, adjust pitch and tempo and restore neutral settings. Confirm position, video, lyrics and pause state remain synchronized. Change shared volume from the guest and host independently of leveling.
 - Disable leveling, reload the host page and advance to the next song. Confirm bypass remains selected. Enable it again and confirm the current available envelope applies. Restart the server at the end of the session and confirm leveling defaults to enabled.
+
+
+## Phase 3 live video timing
+
+1. Queue a familiar video with audible and visible beats. On the guest Queue, press Earlier repeatedly and check the video leads the audio. Press Later until it lags. Check the host and a second guest display the same offset.
+2. Pause, adjust the offset and resume. Seek, change pitch and tempo, switch Original/Instrumental and toggle normalization. Confirm the selected offset, video, audio and lyrics remain consistent.
+3. Restart and replay the song and check its offset is retained. Queue a different song and check its own offset. Reset to zero, replay and confirm the reset is retained. Save a nonzero offset, restart the server, queue the same song and verify the offset is restored. Reset it and repeat to confirm zero survives restart.

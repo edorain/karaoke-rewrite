@@ -63,4 +63,31 @@ pub enum PitchTempoChange {
     Pitch(Semitones),
     /// Adjust the playback rate while preserving pitch.
     Tempo(Tempo),
+    /// Adjust video timing relative to audio.
+    VideoOffset(VideoOffset),
+}
+
+/// Signed video timing relative to audio, in 50 ms increments.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct VideoOffset(i16);
+
+impl VideoOffset {
+    /// Original audio/video timing.
+    pub const NEUTRAL: Self = Self(0);
+
+    /// Validates the approved range and step size.
+    #[must_use]
+    pub const fn new(milliseconds: i16) -> Option<Self> {
+        if milliseconds >= -2000 && milliseconds <= 2000 && milliseconds % 50 == 0 {
+            Some(Self(milliseconds))
+        } else {
+            None
+        }
+    }
+
+    /// Signed video offset in milliseconds; positive values delay video.
+    #[must_use]
+    pub const fn get(self) -> i16 {
+        self.0
+    }
 }

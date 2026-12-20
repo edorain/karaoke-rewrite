@@ -395,3 +395,14 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     color: var(--muted);
 }
 .pitch-tempo select { min-height: 44px; }
+
+.video-timing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px 44px auto;
+    align-items: center;
+    gap: 6px;
+    flex-basis: 100%;
+    color: var(--muted);
+}
+.video-timing-value { display: grid; font-size: .85rem; }
+.video-timing button { min-width: 44px; min-height: 44px; padding-inline: 8px; }

@@ -107,3 +107,7 @@ The worker starts preparing the library on startup and gives the current and que
 ## Network layout
 
 The karaoke process uses the host network namespace. Its admin listener binds directly to host loopback, as required by [D1](adr/0001-local-host-authority.md). Its guest listener is also loopback-only. A guest-only relay carries connections from Docker's published LAN port to that guest listener over a private Unix socket shared between the two relay services. The phone API assigns Guest authority on that route. The Compose file publishes only the guest port, on the configured LAN address. The relays use separate containers so each service can manage one foreground process.
+
+## Remembered video timing
+
+Video timing offsets are stored in `.karaoke-video-timing-v1` in the mounted song library. The existing writable `/songs` bind mount preserves the settings across container replacements. Back up this file with the library if you want to retain the adjustments. The server logs errors when the settings cannot be saved.

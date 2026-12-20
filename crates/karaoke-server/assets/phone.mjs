@@ -20,6 +20,10 @@ const normalizationToggle = pick("normalization");
 const normalizationStatus = pick("normalization-status");
 const pitchControl = pick("pitch");
 const tempoControl = pick("tempo");
+const videoOffset = pick("video-offset");
+const videoEarlier = pick("video-earlier");
+const videoLater = pick("video-later");
+const videoReset = pick("video-reset");
 const seekControl = pick("seek-control");
 const seekDuration = pick("seek-duration");
 const pause = pick("pause");
@@ -371,6 +375,11 @@ function renderTuning() {
     tuningControls.hidden = !active;
     pitchControl.disabled = !active || confirmedTuning.changing;
     tempoControl.disabled = pitchControl.disabled;
+    const offset = confirmedTuning?.video_offset_ms ?? 0;
+    videoEarlier.disabled = pitchControl.disabled || offset <= -2000;
+    videoLater.disabled = pitchControl.disabled || offset >= 2000;
+    videoReset.disabled = pitchControl.disabled || offset === 0;
+    write(videoOffset, offset === 0 ? "0 ms" : `${Math.abs(offset)} ms ${offset < 0 ? "earlier" : "later"}`);
     if (active) {
         pitchControl.value = String(confirmedTuning.semitones);
         tempoControl.value = String(confirmedTuning.tempo_percent);
@@ -703,7 +712,7 @@ const session = createSessionClient({
     },
     onRejected(reason, intent) {
         if (intent?.type === "seek") renderSeek();
-        if (["set_pitch", "set_tempo"].includes(intent?.type)) renderTuning();
+        if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
             message: downloadRejectionMessages[reason] ?? "Couldn’t request the download.",
@@ -737,7 +746,7 @@ const session = createSessionClient({
             confirmedTuning = frame;
             renderTuning();
         } else if (frame.play_token === confirmedTuning?.play_token) {
-            showNotice("Couldn’t change the shared pitch or tempo.");
+            showNotice("Couldn’t change the shared playback settings.");
         }
     },
     onSeek(frame) {
@@ -896,6 +905,15 @@ tempoControl.addEventListener("change", () => {
     }
     renderTuning();
 });
+
+function adjustVideoOffset(offset) {
+    if (confirmedTuning && !pitchControl.disabled) {
+        dispatch({ type: "set_video_offset", play_token: confirmedTuning.play_token, offset_ms: offset });
+    }
+}
+videoEarlier.addEventListener("click", () => adjustVideoOffset(confirmedTuning.video_offset_ms - 50));
+videoLater.addEventListener("click", () => adjustVideoOffset(confirmedTuning.video_offset_ms + 50));
+videoReset.addEventListener("click", () => adjustVideoOffset(0));
 
 seek?.addEventListener("pointerdown", () => { seekGesture = seekRange?.play_token ?? null; });
 seek?.addEventListener("pointercancel", () => { seekGesture = null; renderSeek(); });

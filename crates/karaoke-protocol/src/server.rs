@@ -306,7 +306,7 @@ pub enum ServerMessage {
         /// The load for which selection failed.
         play_token: u64,
     },
-    /// Confirmed shared pitch and tempo for one load.
+    /// Confirmed shared pitch, tempo and video timing for one load.
     PitchTempo {
         /// Protocol version.
         protocol_version: ProtocolVersion,
@@ -316,10 +316,12 @@ pub enum ServerMessage {
         semitones: i8,
         /// Confirmed tempo percentage.
         tempo_percent: u8,
+        /// Confirmed video offset in milliseconds.
+        video_offset_ms: i16,
         /// A change is awaiting player confirmation.
         changing: bool,
     },
-    /// Private notice that a pitch or tempo request failed.
+    /// Private notice that a playback tuning request failed.
     PitchTempoFailed {
         /// Protocol version.
         protocol_version: ProtocolVersion,

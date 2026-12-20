@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { checkPitchTempo } from "./pitch-tempo.mjs";
+import { checkSavedVideoTiming, checkVideoTiming } from "./video-timing.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -615,7 +616,7 @@ exec mpv "$@"
     };
     delete env.KARAOKE_YT_DLP_BIN;
     delete env.KARAOKE_CONFIG;
-    const server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
+    let server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
     await until(async () => (await fetch(guestBind + "/health").catch(() => null))?.ok, "server becomes ready");
     const preview = await fetch(guestBind + "/preview");
     assert.equal(preview.status, 200, "the former preview URL still serves the guest layout");
@@ -715,6 +716,7 @@ exec mpv "$@"
     await page(alex, "queue");
     await page(maya, "queue");
     await checkPitchTempo(alex, maya, host);
+    await checkVideoTiming(alex, maya, host);
     await alex.wait("document.querySelectorAll('#queue-entries li').length === 2");
     await maya.wait("document.querySelectorAll('#queue-entries li').length === 2");
     assert.equal(await alex.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Third");
@@ -758,6 +760,16 @@ exec mpv "$@"
     await checkLibraryDelete(maya, host);
     await checkHostLibraryLayout(host);
     await checkGuestPlaybackSummary(maya);
+    const savedSong = await maya.js("document.querySelector('#queue-current-title').textContent");
+    await checkSavedVideoTiming(maya, async () => {
+        await server.stop();
+        server = start(binary, [], { stdio: ["ignore", "ignore", "inherit"], env });
+        await until(async () => (await fetch(guestBind + "/health").catch(() => null))?.ok, "restarted server becomes ready");
+        await maya.call("Page.reload");
+        await maya.wait("document.querySelector('#connection')?.textContent === 'Live'");
+        await add(maya, savedSong);
+        await page(maya, "queue");
+    });
     await server.stop();
     await checkDownloads(open, guestBind, env);
     assert.deepEqual(errors, []);

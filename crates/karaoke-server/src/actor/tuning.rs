@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use karaoke_core::{PitchTempoChange, PlayToken, Playback, Semitones, SongId, Tempo};
+use karaoke_core::{PitchTempoChange, PlayToken, Playback, Semitones, SongId, Tempo, VideoOffset};
 use karaoke_protocol::{ServerMessage, VERSION, WireRejection};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
@@ -8,7 +8,10 @@ use tracing::{debug, warn};
 use super::{ConnectionId, Session};
 use crate::player_worker::{
     TuningRequest,
-    remembered::{Settings, SourceVersion},
+    remembered::{
+        Settings, SourceVersion,
+        persistence::{Offsets, Persistence},
+    },
 };
 
 #[derive(Default)]
@@ -16,9 +19,48 @@ pub(super) struct Tuning {
     pub(super) worker: Option<mpsc::Sender<TuningRequest>>,
     pitch: Semitones,
     tempo: Tempo,
+    video_offset: VideoOffset,
     pending: Option<TuningRequest>,
     source: Option<SourceVersion>,
     remembered: BTreeMap<SongId, (SourceVersion, Settings)>,
+    persistence: Option<tokio::sync::watch::Sender<Offsets>>,
+}
+
+impl Tuning {
+    pub(super) fn configure_persistence(&mut self, (offsets, worker): Persistence) {
+        self.remembered
+            .extend(offsets.into_iter().map(|(song, (source, video_offset))| {
+                (
+                    song,
+                    (
+                        source,
+                        Settings {
+                            video_offset,
+                            ..Settings::default()
+                        },
+                    ),
+                )
+            }));
+        self.persistence = Some(worker);
+    }
+
+    fn persist(&self) {
+        if let Some(worker) = &self.persistence {
+            let offsets = self
+                .remembered
+                .iter()
+                .filter(|(_, (_, settings))| settings.video_offset != VideoOffset::NEUTRAL)
+                .map(|(song, (source, settings))| (song.clone(), (*source, settings.video_offset)))
+                .collect::<Offsets>();
+            worker.send_if_modified(|previous| {
+                if *previous == offsets {
+                    return false;
+                }
+                *previous = offsets;
+                true
+            });
+        }
+    }
 }
 
 impl Session {
@@ -29,6 +71,7 @@ impl Session {
             play_token: self.state.current()?.play_token.get(),
             semitones: self.tuning.pitch.get(),
             tempo_percent: self.tuning.tempo.get(),
+            video_offset_ms: self.tuning.video_offset.get(),
             changing: self.tuning.pending.is_some(),
         })
     }
@@ -36,6 +79,7 @@ impl Session {
     pub(super) const fn reset_tuning(&mut self) {
         self.tuning.pitch = Semitones::NEUTRAL;
         self.tuning.tempo = Tempo::NORMAL;
+        self.tuning.video_offset = VideoOffset::NEUTRAL;
         self.tuning.pending = None;
         self.tuning.source = None;
     }
@@ -72,6 +116,7 @@ impl Session {
                 return settings;
             }
             self.tuning.remembered.remove(song);
+            self.tuning.persist();
             debug!(
                 song_id = song.as_str(),
                 play_token = token.get(),
@@ -86,6 +131,7 @@ impl Session {
         {
             self.tuning.pitch = settings.pitch;
             self.tuning.tempo = settings.tempo;
+            self.tuning.video_offset = settings.video_offset;
             self.remember_tuning();
             self.publish_tuning();
         }
@@ -97,12 +143,14 @@ impl Session {
         {
             self.tuning.remembered.insert(next.clone(), saved);
         }
+        self.tuning.persist();
     }
 
     pub(super) fn prune_tuning(&mut self) {
         self.tuning
             .remembered
             .retain(|song, _| self.state.has_song(song));
+        self.tuning.persist();
         if self
             .state
             .current()
@@ -120,6 +168,7 @@ impl Session {
             let settings = Settings {
                 pitch: self.tuning.pitch,
                 tempo: self.tuning.tempo,
+                video_offset: self.tuning.video_offset,
             };
             if settings == Settings::default() {
                 self.tuning.remembered.remove(&current.entry.song);
@@ -128,6 +177,7 @@ impl Session {
                     .remembered
                     .insert(current.entry.song.clone(), (source, settings));
             }
+            self.tuning.persist();
         }
     }
 
@@ -148,6 +198,9 @@ impl Session {
         let previous = match change {
             PitchTempoChange::Pitch(_) => PitchTempoChange::Pitch(self.tuning.pitch),
             PitchTempoChange::Tempo(_) => PitchTempoChange::Tempo(self.tuning.tempo),
+            PitchTempoChange::VideoOffset(_) => {
+                PitchTempoChange::VideoOffset(self.tuning.video_offset)
+            }
         };
         if previous == change {
             return Ok(());
@@ -185,6 +238,7 @@ impl Session {
             match request.change {
                 PitchTempoChange::Pitch(pitch) => self.tuning.pitch = pitch,
                 PitchTempoChange::Tempo(tempo) => self.tuning.tempo = tempo,
+                PitchTempoChange::VideoOffset(offset) => self.tuning.video_offset = offset,
             }
             self.remember_tuning();
         }

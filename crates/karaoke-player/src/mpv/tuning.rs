@@ -6,7 +6,7 @@ use serde_json::json;
 use super::MpvPlayer;
 
 impl MpvPlayer {
-    /// Changes one audio setting on the active generation.
+    /// Changes one playback setting on the active generation.
     ///
     /// Neutral pitch removes the filter entirely. Normal tempo uses mpv's
     /// default playback rate and does not need a time-stretch filter.
@@ -21,6 +21,26 @@ impl MpvPlayer {
                 self.runtime
                     .block_on(engine.filters(pitch, loudness.as_deref()))?;
                 engine.pitch = pitch;
+            }
+            PitchTempoChange::VideoOffset(offset) => {
+                // mpv audio-delay is positive when audio is delayed relative to video.
+                let seconds = -f64::from(offset.get()) / 1000.0_f64;
+                self.runtime.block_on(engine.exchange(json!([
+                    "set_property",
+                    "audio-delay",
+                    seconds
+                ])))?;
+                let confirmed = self
+                    .runtime
+                    .block_on(engine.exchange(json!(["get_property", "audio-delay"])))?;
+                if confirmed
+                    .as_f64()
+                    .is_none_or(|actual| (actual - seconds).abs() > 0.000_5_f64)
+                {
+                    return Err(io::Error::other(
+                        "mpv did not apply the requested video offset",
+                    ));
+                }
             }
             PitchTempoChange::Tempo(tempo) => {
                 self.runtime.block_on(engine.exchange(json!([

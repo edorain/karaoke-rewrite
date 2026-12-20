@@ -155,6 +155,7 @@ impl Player for MpvPlayer {
         BTreeSet::from([
             crate::PlayerCapability::Pitch,
             crate::PlayerCapability::Tempo,
+            crate::PlayerCapability::AudioDelay,
         ])
     }
 

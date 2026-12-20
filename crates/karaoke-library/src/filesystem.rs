@@ -17,6 +17,7 @@ use crate::{MediaStore, ScanReport, ScanWarning, ScanWarningReason, Song};
 
 mod delete;
 mod rename;
+mod video_timing;
 pub use rename::SongRename;
 
 const DIRECTORY_FLAGS: OFlags = OFlags::DIRECTORY

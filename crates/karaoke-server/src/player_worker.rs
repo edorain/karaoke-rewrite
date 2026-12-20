@@ -295,6 +295,9 @@ impl Startup<'_> {
                 player.tune(karaoke_core::PitchTempoChange::Tempo(
                     karaoke_core::Tempo::NORMAL,
                 ))?;
+                player.tune(karaoke_core::PitchTempoChange::VideoOffset(
+                    karaoke_core::VideoOffset::NEUTRAL,
+                ))?;
                 Settings::default()
             } else {
                 settings
@@ -487,10 +490,10 @@ fn service_tuning(
         return true;
     }
     if let Err(error) = player.tune(request.change) {
-        warn!(play_token = token.get(), %error, "pitch or tempo change failed");
+        warn!(play_token = token.get(), %error, "playback tuning change failed");
         // A timed-out IPC request may have changed the engine before its reply.
         if let Err(restore) = player.tune(request.previous) {
-            warn!(play_token = token.get(), %restore, "restoring pitch or tempo failed");
+            warn!(play_token = token.get(), %restore, "restoring playback tuning failed");
             stop_after_terminal(player);
             if actor
                 .blocking_send(Message::TuningFinished(request, false))

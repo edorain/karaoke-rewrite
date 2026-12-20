@@ -20,6 +20,8 @@ mod instrumental_tests;
 mod tests;
 #[cfg(test)]
 mod tuning_tests;
+#[cfg(test)]
+mod video_timing_tests;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

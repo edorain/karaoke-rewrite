@@ -1,9 +1,11 @@
-//! Source identity and initial pitch and tempo settings.
+//! Source identity and initial playback tuning settings.
 
 use std::{fs::Metadata, os::unix::fs::MetadataExt};
 
-use karaoke_core::{PitchTempoChange, Semitones, Tempo};
+use karaoke_core::{PitchTempoChange, Semitones, Tempo, VideoOffset};
 use karaoke_player::MpvPlayer;
+/// Durable video timing storage for the library.
+pub mod persistence;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct SourceVersion {
@@ -31,6 +33,7 @@ impl From<&Metadata> for SourceVersion {
 pub(crate) struct Settings {
     pub(crate) pitch: Semitones,
     pub(crate) tempo: Tempo,
+    pub(crate) video_offset: VideoOffset,
 }
 
 impl Settings {
@@ -40,6 +43,9 @@ impl Settings {
         }
         if self.tempo != Tempo::NORMAL {
             player.tune(PitchTempoChange::Tempo(self.tempo))?;
+        }
+        if self.video_offset != VideoOffset::NEUTRAL {
+            player.tune(PitchTempoChange::VideoOffset(self.video_offset))?;
         }
         Ok(())
     }

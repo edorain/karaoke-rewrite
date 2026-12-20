@@ -130,6 +130,7 @@ impl Session {
             | Intent::SelectAudio { .. }
             | Intent::SetPitch { .. }
             | Intent::SetTempo { .. }
+            | Intent::SetVideoOffset { .. }
             | Intent::SetNormalization { .. }
             | Intent::SetVolume { .. } => return Err(invalid),
         };

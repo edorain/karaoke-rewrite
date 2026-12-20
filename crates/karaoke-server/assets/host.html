@@ -46,13 +46,22 @@
                             <output id="volume-value" for="volume">100%</output>
                         </label>
                     </div>
-                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared pitch and tempo" hidden>
+                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared pitch, tempo and video timing" hidden>
                         <label for="pitch">Pitch
                             <select id="pitch" disabled aria-label="Pitch in semitones"></select>
                         </label>
                         <label for="tempo">Tempo
                             <select id="tempo" disabled aria-label="Tempo percentage"></select>
                         </label>
+                        <div class="video-timing" role="group" aria-label="Video timing relative to audio">
+                            <div class="video-timing-value">
+                                <span>Video timing</span>
+                                <output id="video-offset" aria-live="polite">0 ms</output>
+                            </div>
+                            <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−</button>
+                            <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+</button>
+                            <button id="video-reset" type="button" disabled>Reset</button>
+                        </div>
                     </div>
                     <div id="normalization-control" hidden>
                         <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>

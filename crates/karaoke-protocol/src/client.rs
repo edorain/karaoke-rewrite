@@ -1,4 +1,7 @@
-use karaoke_core::{Command, DisplayName, EntryId, Picture, PlayToken, SongId, Volume};
+use karaoke_core::{
+    Command, DisplayName, EntryId, Picture, PitchTempoChange, PlayToken, Semitones, SongId, Tempo,
+    VideoOffset, Volume,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -166,6 +169,13 @@ pub enum Intent {
         /// Whole percentage of original speed.
         percent: u8,
     },
+    /// Adjust video timing relative to audio.
+    SetVideoOffset {
+        /// Generation presented by the server.
+        play_token: u64,
+        /// Signed video offset in milliseconds.
+        offset_ms: i16,
+    },
     /// Enable or bypass automatic loudness leveling for this session.
     SetNormalization {
         /// Whether automatic leveling is enabled.
@@ -206,6 +216,7 @@ impl Intent {
             | Self::SelectAudio { .. }
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
+            | Self::SetVideoOffset { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -234,6 +245,7 @@ impl Intent {
             | Self::Seek { .. }
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
+            | Self::SetVideoOffset { .. }
             | Self::SetVolume { .. }
             | Self::SetNormalization { .. } => false,
         }
@@ -269,15 +281,7 @@ impl TryFrom<Intent> for Command {
             } else {
                 Some(Picture::new(picture).ok_or(invalid)?)
             }),
-            Intent::RenameSelf { name } => {
-                if name.trim().is_empty()
-                    || name.chars().take(81).count() > 80
-                    || name.chars().any(char::is_control)
-                {
-                    return Err(invalid);
-                }
-                Self::RenameSelf(DisplayName::new(name))
-            }
+            Intent::RenameSelf { name } => Self::RenameSelf(valid_name(name)?),
             Intent::Skip => Self::Skip,
             Intent::Restart => Self::Restart,
             Intent::Pause => Self::Pause,
@@ -289,22 +293,35 @@ impl TryFrom<Intent> for Command {
                 semitones,
             } => Self::Tune(
                 PlayToken::new(play_token),
-                karaoke_core::PitchTempoChange::Pitch(
-                    karaoke_core::Semitones::new(semitones).ok_or(invalid)?,
-                ),
+                PitchTempoChange::Pitch(Semitones::new(semitones).ok_or(invalid)?),
             ),
             Intent::SetTempo {
                 play_token,
                 percent,
             } => Self::Tune(
                 PlayToken::new(play_token),
-                karaoke_core::PitchTempoChange::Tempo(
-                    karaoke_core::Tempo::new(percent).ok_or(invalid)?,
-                ),
+                PitchTempoChange::Tempo(Tempo::new(percent).ok_or(invalid)?),
+            ),
+            Intent::SetVideoOffset {
+                play_token,
+                offset_ms,
+            } => Self::Tune(
+                PlayToken::new(play_token),
+                PitchTempoChange::VideoOffset(VideoOffset::new(offset_ms).ok_or(invalid)?),
             ),
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
     }
+}
+
+fn valid_name(name: String) -> Result<DisplayName, WireRejection> {
+    if name.trim().is_empty()
+        || name.chars().take(81).count() > 80
+        || name.chars().any(char::is_control)
+    {
+        return Err(WireRejection::InvalidCommand);
+    }
+    Ok(DisplayName::new(name))
 }
 
 /// A rejected client frame. Its text and token are intentionally excluded.

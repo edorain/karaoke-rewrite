@@ -694,6 +694,7 @@ pub(crate) async fn run_with_library(
             delete: None,
             separator: None,
             normalization: None,
+            video_timing: None,
         },
         None,
         None,
@@ -726,6 +727,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) rename: Option<mpsc::Sender<karaoke_library::SongRename>>,
     pub(crate) delete: Option<mpsc::Sender<SongId>>,
     pub(crate) normalization: Option<NormalizationChannels>,
+    pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -741,6 +743,9 @@ pub(crate) async fn run_with_workers(
     session.player = Some(workers.player);
     session.seek.worker = seeks;
     session.tuning.worker = tuning;
+    if let Some(persistence) = workers.video_timing {
+        session.tuning.configure_persistence(persistence);
+    }
     if let Some((worker, player)) = workers.normalization {
         session.normalization.worker = Some(worker);
         session.normalization.player = Some(player);

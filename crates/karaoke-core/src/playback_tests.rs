@@ -11,6 +11,7 @@ use crate::{
 mod properties;
 mod table;
 mod tuning;
+mod video_timing;
 
 const SINGER: ClientId = ClientId::new(1);
 

@@ -84,6 +84,8 @@ impl Session {
             Ok(applied) => {
                 self.library.install(scan);
                 self.publish(applied);
+                // An initially empty scan may not emit a catalog change.
+                self.prune_tuning();
             }
             Err(reason) => {
                 self.library.status = LibraryStatus::Failed;

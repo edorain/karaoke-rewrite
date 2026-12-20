@@ -89,7 +89,8 @@ async fn run(config: Config) -> Result<(), RunError> {
         (tx.clone(), rx),
         &config,
         (downloader.clone(), separator),
-    );
+    )
+    .await;
     let search_permits = Arc::new(Semaphore::new(2));
     for (listener, endpoint, role) in [
         (guest, config.guest, WireRole::Guest),
@@ -124,13 +125,22 @@ async fn run(config: Config) -> Result<(), RunError> {
         });
     }
     let outcome = tokio::select! {
-        signal = tokio::signal::ctrl_c() => signal.map_err(RunError::Io),
+        signal = shutdown_signal() => signal.map_err(RunError::Io),
         worker = workers.join_next() => worker.map_or(Ok(()), worker_result),
     };
     shutdown.cancel();
     let drained = timeout(Duration::from_secs(5), drain(&mut workers, &connections)).await;
     outcome?;
     drained.map_err(|_elapsed| RunError::ShutdownTimeout)?
+}
+
+// Both signal receivers are cancellation safe when the worker branch wins.
+async fn shutdown_signal() -> io::Result<()> {
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => result,
+        _ = terminate.recv() => Ok(()),
+    }
 }
 
 async fn tv_routes(config: &Config) -> Result<axum::Router, RunError> {
@@ -209,74 +219,115 @@ fn start_download_worker(
     }
 }
 
-fn start_actor(
+async fn start_actor(
     workers: &mut JoinSet<io::Result<()>>,
     shutdown: &CancellationToken,
     (tx, rx): (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
     config: &Config,
     (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
 ) {
-    let actor_shutdown = shutdown.clone();
     if let Some(root) = config.library_root.as_deref() {
-        let (playback, desired) = watch::channel(player_worker::Desired::default());
-        let (seeks, seek_requests) = mpsc::channel(8);
-        let (tuning, tuning_requests) = mpsc::channel(8);
-        let store = FileMediaStore::new(root.into());
-        // Both workers independently open paths relative to this configured root.
-        let (generation, seen) = watch::channel(0);
-        let library = start_library_worker(workers, shutdown, &tx, &store, seen);
-        let download = downloader.map(|downloader| {
-            start_download_worker(workers, shutdown, &tx, downloader, generation)
-        });
-        let (preparation, audio) = separator
-            .map(|separator| {
-                separator_worker::start(
-                    workers,
-                    separator,
-                    store.clone(),
-                    tx.clone(),
-                    shutdown.clone(),
-                )
-            })
-            .unzip();
-        let (options, volume) = (config.mpv.clone(), config.volume);
-        let normalization = start_player_worker(
+        start_library_actor(
             workers,
-            (store, audio),
-            options,
-            player_worker::Controls {
-                desired,
-                seeks: Some(seek_requests),
-                tuning: Some(tuning_requests),
-            },
-            (tx, shutdown.clone()),
-        );
-        workers.spawn(async move {
-            actor::run_with_workers(
-                rx,
-                actor_shutdown,
-                actor::LibraryWorkers {
-                    requests: library.scans,
-                    player: playback,
-                    volume,
-                    download,
-                    separator: preparation,
-                    rename: Some(library.renames),
-                    delete: Some(library.deletes),
-                    normalization: Some(normalization),
-                },
-                Some(seeks),
-                Some(tuning),
-            )
-            .await;
-            Ok(())
-        });
+            shutdown,
+            (tx, rx),
+            (config, FileMediaStore::new(root.into())),
+            (downloader, separator),
+        )
+        .await;
     } else {
+        let actor_shutdown = shutdown.clone();
         workers.spawn(async move {
             actor::run(rx, actor_shutdown, BTreeSet::new()).await;
             Ok(())
         });
     }
+}
+
+async fn start_library_actor(
+    workers: &mut JoinSet<io::Result<()>>,
+    shutdown: &CancellationToken,
+    (tx, rx): (mpsc::Sender<actor::Message>, mpsc::Receiver<actor::Message>),
+    (config, store): (&Config, FileMediaStore),
+    (downloader, separator): (Option<Arc<YtDlp>>, Option<Separator>),
+) {
+    let actor_shutdown = shutdown.clone();
+    let (playback, desired) = watch::channel(player_worker::Desired::default());
+    let (seeks, seek_requests) = mpsc::channel(8);
+    let (tuning, tuning_requests) = mpsc::channel(8);
+    let video_timing = start_video_timing(workers, &store).await;
+    // Workers independently open paths relative to this configured root.
+    let (generation, seen) = watch::channel(0);
+    let library = start_library_worker(workers, shutdown, &tx, &store, seen);
+    let download = downloader
+        .map(|downloader| start_download_worker(workers, shutdown, &tx, downloader, generation));
+    let (preparation, audio) = separator
+        .map(|separator| {
+            separator_worker::start(
+                workers,
+                separator,
+                store.clone(),
+                tx.clone(),
+                shutdown.clone(),
+            )
+        })
+        .unzip();
+    let (options, volume) = (config.mpv.clone(), config.volume);
+    let normalization = start_player_worker(
+        workers,
+        (store, audio),
+        options,
+        player_worker::Controls {
+            desired,
+            seeks: Some(seek_requests),
+            tuning: Some(tuning_requests),
+        },
+        (tx, shutdown.clone()),
+    );
+    workers.spawn(async move {
+        actor::run_with_workers(
+            rx,
+            actor_shutdown,
+            actor::LibraryWorkers {
+                requests: library.scans,
+                player: playback,
+                volume,
+                download,
+                separator: preparation,
+                rename: Some(library.renames),
+                delete: Some(library.deletes),
+                normalization: Some(normalization),
+                video_timing,
+            },
+            Some(seeks),
+            Some(tuning),
+        )
+        .await;
+        Ok(())
+    });
+}
+
+async fn start_video_timing(
+    workers: &mut JoinSet<io::Result<()>>,
+    store: &FileMediaStore,
+) -> Option<player_worker::remembered::persistence::Persistence> {
+    use player_worker::remembered::persistence;
+    let source = store.clone();
+    let offsets = match tokio::task::spawn_blocking(move || persistence::load(&source)).await {
+        Ok(offsets) => offsets,
+        Err(error) => {
+            tracing::warn!(%error, "could not load video timing");
+            return None;
+        }
+    };
+    let (sender, receiver) = watch::channel(offsets.clone());
+    let store = store.clone();
+    let runtime = tokio::runtime::Handle::current();
+    workers.spawn_blocking(move || {
+        persistence::run(&store, &runtime, receiver);
+        Ok(())
+    });
+    Some((offsets, sender))
 }
 
 fn start_player_worker(
