@@ -262,8 +262,11 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     await page(client, "library");
     await client.fill("#search", "Acquired song");
     await client.wait("document.querySelectorAll('#songs .row').length === 2");
-    assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij0 360p cc\]/);
-    assert.match(await client.js("document.querySelector('#songs').textContent"), /Acquired song \[abcdefghij1 720p\]/);
+    assert.deepEqual(await client.js("Array.from(document.querySelectorAll('#songs .row-text'), row => row.firstChild.textContent)"), ["Acquired song", "Acquired song"]);
+    const copyIds = ["Acquired song [abcdefghij0 360p cc].mp4", "Acquired song [abcdefghij1 720p].mp4"];
+    assert.deepEqual((await client.js("Array.from(document.querySelectorAll('#songs [data-instrumental-song]'), row => row.dataset.instrumentalSong)")).sort(), copyIds);
+    const installed = await readdir(library);
+    assert(copyIds.every(id => installed.includes(id)));
     await checkDownloadFeedback(open, guest, `http://${env.KARAOKE_HOST_BIND}`);
     await checkDownloadDismissal(open, guest, `http://${env.KARAOKE_HOST_BIND}`);
     assert.match(diagnostics.join(""), /private fixture diagnostic/);
