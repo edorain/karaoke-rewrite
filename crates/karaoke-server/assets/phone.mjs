@@ -15,6 +15,7 @@ const nextSinger = pick("next-singer");
 const position = pick("position");
 const seek = pick("seek");
 const tuningControls = pick("pitch-tempo");
+const playbackSettings = pick("playback-settings");
 const normalizationControl = pick("normalization-control");
 const normalizationToggle = pick("normalization");
 const normalizationStatus = pick("normalization-status");
@@ -472,6 +473,7 @@ function renderInstrumental(element) {
 function renderTuning() {
     const active = live && confirmedTuning && ["playing", "paused"].includes(view?.playback.type);
     tuningControls.hidden = !active;
+    updatePlaybackSettings();
     pitchControl.disabled = !active || confirmedTuning.changing;
     tempoControl.disabled = pitchControl.disabled;
     const offset = confirmedTuning?.video_offset_ms ?? 0;
@@ -660,6 +662,10 @@ function enableQueueDrag(item, entry) {
 }
 
 function renderQueue() {
+    const focused = document.activeElement;
+    const focusedRow = focused?.closest("li[data-entry-id]");
+    const restoreFocus = focusedRow && queueRows.contains(focusedRow);
+    const focusedIndex = restoreFocus ? [...queueRows.children].indexOf(focusedRow) : -1;
     cancelQueueDrag();
     const pending = view.pending;
     const isHost = member.role === "host";
@@ -681,10 +687,19 @@ function renderQueue() {
             }, `Remove ${entry.title}`));
         }
         const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id);
+        item.dataset.entryId = String(entry.entry_id);
         if (isHost && pending.length > 1) enableQueueDrag(item, entry);
         return item;
     });
     queueRows.replaceChildren(...entries);
+    if (restoreFocus) {
+        const sameRow = entries.find(item => item.dataset.entryId === focusedRow.dataset.entryId);
+        const row = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
+        const actions = [...(row?.querySelectorAll("button:enabled") ?? [])];
+        const sameAction = actions.find(action => action.textContent === focused.textContent);
+        const fallback = actions.find(action => action.textContent === "Up" || action.textContent === "Down");
+        (sameAction ?? fallback ?? actions[0] ?? pick("queue-heading")).focus();
+    }
     write(queueCount, pending.length ? `(${pending.length})` : "");
     write(queueEmpty, "No pending songs");
     queueEmpty.hidden = pending.length > 0;
@@ -720,9 +735,14 @@ function renderLoudnessRow(element) {
     write(element, `Original: ${describeLoudness(original)}${hasInstrumental ? ` · Instrumental: ${describeLoudness(instrumental)}` : ""}`);
 }
 
+function updatePlaybackSettings() {
+    playbackSettings.hidden = tuningControls.hidden && (!normalizationControl || normalizationControl.hidden);
+}
+
 function renderNormalization() {
     if (!normalizationControl) return;
     normalizationControl.hidden = !normalization;
+    updatePlaybackSettings();
     normalizationToggle.disabled = !live || !normalization;
     if (!live) renderNormalizationSettings();
     if (!normalization) return;

@@ -103,67 +103,71 @@
 
             <section id="queue" aria-labelledby="queue-heading" hidden>
                 <h1 id="queue-heading" class="page-heading" tabindex="-1">Queue</h1>
-                <div class="form-card">
-                    <h2>Shared playback</h2>
-                    <div id="queue-current" class="queue-current" hidden>
-                        <strong id="queue-current-title"></strong>
-                        <small id="current-instrumental" class="preparation" hidden></small>
-                        <p id="position" class="position" aria-label="Playback position"></p>
+                <section class="form-card queue-playback" aria-label="Shared playback">
+                    <div class="queue-transport">
+                        <div id="queue-current" class="queue-current" hidden>
+                            <strong id="queue-current-title"></strong>
+                            <small id="current-instrumental" class="preparation" hidden></small>
+                            <p id="position" class="position" aria-label="Playback position"></p>
+                        </div>
+                        <button id="restart" class="restart" type="button" disabled>
+                            <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart
+                        </button>
                     </div>
                     <div id="audio-selection" class="audio-selection" role="group" aria-label="Shared audio" hidden>
                         <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
                         <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental</button>
                     </div>
-                    <button id="restart" class="restart" type="button" disabled>
-                        <svg class="icon" aria-hidden="true"><use href="#i-restart"/></svg>Restart
-                    </button>
-                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared playback settings" hidden>
-                        <label for="pitch">Pitch
-                            <select id="pitch" disabled aria-label="Pitch in semitones"></select>
-                        </label>
-                        <label for="tempo">Tempo
-                            <select id="tempo" disabled aria-label="Tempo percentage"></select>
-                        </label>
-                        <label id="subtitle-control" for="subtitles" hidden>Subtitles
-                            <select id="subtitles" disabled></select>
-                        </label>
-                        <div id="find-lyrics-control" class="find-lyrics" hidden>
-                            <label for="lyric-query">Find lyrics</label>
-                            <div class="lyric-search-row">
-                                <input id="lyric-query" type="search" maxlength="128" placeholder="Song or artist">
-                                <button type="button" id="find-lyrics">Find</button>
-                            </div>
-                            <output id="lyric-search-status" aria-live="polite"></output>
-                            <div id="lyric-candidate-control" hidden>
-                                <label for="lyric-candidates">Recording</label>
-                                <select id="lyric-candidates"></select>
-                                <button id="choose-lyrics" type="button">Use lyrics</button>
-                            </div>
-                        </div>
-                        <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
-                            <div class="video-timing-value">
-                                <span>Lyric timing</span>
-                                <output id="lyric-offset" aria-live="polite">0 ms</output>
-                            </div>
-                            <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−</button>
-                            <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+</button>
-                            <button id="lyric-reset" type="button" disabled>Reset</button>
-                        </div>
-                        <div class="video-timing" role="group" aria-label="Video timing relative to audio">
-                            <div class="video-timing-value">
-                                <span>Video timing</span>
-                                <output id="video-offset" aria-live="polite">0 ms</output>
-                            </div>
-                            <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−</button>
-                            <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+</button>
-                            <button id="video-reset" type="button" disabled>Reset</button>
-                        </div>
-                    </div>
                     <label class="volume" for="volume">Volume
                         <input id="volume" type="range" min="0" max="100" value="100" disabled>
                         <output id="volume-value" for="volume">100%</output>
                     </label>
-                </div>
+                    <details id="playback-settings" hidden>
+                        <summary>Playback settings</summary>
+                        <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared playback settings" hidden>
+                            <label for="pitch">Pitch
+                                <select id="pitch" disabled aria-label="Pitch in semitones"></select>
+                            </label>
+                            <label for="tempo">Tempo
+                                <select id="tempo" disabled aria-label="Tempo percentage"></select>
+                            </label>
+                            <label id="subtitle-control" for="subtitles" hidden>Subtitles
+                                <select id="subtitles" disabled></select>
+                            </label>
+                            <div id="find-lyrics-control" class="find-lyrics" hidden>
+                                <label for="lyric-query">Find lyrics</label>
+                                <div class="lyric-search-row">
+                                    <input id="lyric-query" type="search" maxlength="128" placeholder="Song or artist">
+                                    <button type="button" id="find-lyrics">Find</button>
+                                </div>
+                                <output id="lyric-search-status" aria-live="polite"></output>
+                                <div id="lyric-candidate-control" hidden>
+                                    <label for="lyric-candidates">Recording</label>
+                                    <select id="lyric-candidates"></select>
+                                    <button id="choose-lyrics" type="button">Use lyrics</button>
+                                </div>
+                            </div>
+                            <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
+                                <div class="video-timing-value">
+                                    <span>Lyric timing</span>
+                                    <output id="lyric-offset" aria-live="polite">0 ms</output>
+                                </div>
+                                <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−</button>
+                                <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+</button>
+                                <button id="lyric-reset" type="button" disabled>Reset</button>
+                            </div>
+                            <div class="video-timing" role="group" aria-label="Video timing relative to audio">
+                                <div class="video-timing-value">
+                                    <span>Video timing</span>
+                                    <output id="video-offset" aria-live="polite">0 ms</output>
+                                </div>
+                                <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−</button>
+                                <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+</button>
+                                <button id="video-reset" type="button" disabled>Reset</button>
+                            </div>
+                        </div>
+                    </details>
+                </section>
                 <h2 class="section-heading">Coming up <span id="queue-count" class="secondary"></span></h2>
                 <p id="queue-empty" class="status">Waiting for the queue</p>
                 <ol id="queue-entries" class="rows" aria-label="Pending requests"></ol>

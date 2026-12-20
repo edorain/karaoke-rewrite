@@ -1,5 +1,13 @@
 # Status
 
+## UI polish implementation (2026-12-20)
+
+- [x] Implemented [UI06, HOSTUI05 and HOSTUI06](SPEC.md#phase-2-guest-phone-preview) following the review below. Guest Queue puts the full current title and Restart side by side, retains audio selection and Volume, and collapses detailed tuning into Playback settings. The host moves detailed tuning, subtitle and lyric controls and normalization into a separate expandable section outside the sticky transport. Host Pause and Resume retain the accent background and readable text. Queue redraws restore keyboard focus by stable entry ID and action, with adjacent-action or heading fallback.
+- VERIFIED. The [Chromium regression](../crates/karaoke-server/tests/ui-polish.mjs) reproduced the original Pause contrast failure and passed after implementation. It verifies enabled Pause and Resume contrast at rest and on hover, a visible first pending row at 320 × 568, available queue space at 840 × 520, expanded subtitle and lyric timing controls, the normalization sliders without sticky panel growth, and keyboard activation and focus after local reorder, remote reorder and removal. The existing browser workflows also passed, including visible host download feedback and transport with playback settings expanded, and shared video timing after reopening settings on reload.
+- VERIFIED. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Physical phone and TV interactions, assistive technology, browser engines beyond Chromium, and deployment to the running Compose stack. See the [manual walkthrough](manual-checks.md#playback-settings-and-queue-keyboard-navigation).
+- The UI polish findings are implemented. Localization remains the lowest-priority backlog item and needs approval of languages, locale selection and interface scope before implementation.
+
 ## UI polish review (2026-12-20)
 
 - [x] Reviewed the current guest and host layouts with the existing Chromium and headless mpv regression, plus viewport measurements, screenshots and a queue keyboard-focus probe during playback.

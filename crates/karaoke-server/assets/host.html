@@ -46,58 +46,6 @@
                             <output id="volume-value" for="volume">100%</output>
                         </label>
                     </div>
-                    <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared playback settings" hidden>
-                        <label for="pitch">Pitch
-                            <select id="pitch" disabled aria-label="Pitch in semitones"></select>
-                        </label>
-                        <label for="tempo">Tempo
-                            <select id="tempo" disabled aria-label="Tempo percentage"></select>
-                        </label>
-                        <label id="subtitle-control" for="subtitles" hidden>Subtitles
-                            <select id="subtitles" disabled></select>
-                        </label>
-                        <div id="find-lyrics-control" class="find-lyrics" hidden>
-                            <label for="lyric-query">Find lyrics</label>
-                            <div class="lyric-search-row">
-                                <input id="lyric-query" type="search" maxlength="128" placeholder="Song or artist">
-                                <button type="button" id="find-lyrics">Find</button>
-                            </div>
-                            <output id="lyric-search-status" aria-live="polite"></output>
-                            <div id="lyric-candidate-control" hidden>
-                                <label for="lyric-candidates">Recording</label>
-                                <select id="lyric-candidates"></select>
-                                <button id="choose-lyrics" type="button">Use lyrics</button>
-                            </div>
-                        </div>
-                        <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
-                            <div class="video-timing-value">
-                                <span>Lyric timing</span>
-                                <output id="lyric-offset" aria-live="polite">0 ms</output>
-                            </div>
-                            <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−</button>
-                            <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+</button>
-                            <button id="lyric-reset" type="button" disabled>Reset</button>
-                        </div>
-                        <div class="video-timing" role="group" aria-label="Video timing relative to audio">
-                            <div class="video-timing-value">
-                                <span>Video timing</span>
-                                <output id="video-offset" aria-live="polite">0 ms</output>
-                            </div>
-                            <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−</button>
-                            <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+</button>
-                            <button id="video-reset" type="button" disabled>Reset</button>
-                        </div>
-                    </div>
-                    <div id="normalization-control" hidden>
-                        <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>
-                        <p id="normalization-status" class="secondary" role="status"></p>
-                        <details id="normalization-advanced" hidden>
-                            <summary>Advanced normalization settings</summary>
-                            <p class="secondary">These settings apply to both Original and Instrumental audio. Each variant is analyzed and normalized independently.</p>
-                            <div id="normalization-parameters"></div>
-                            <button id="normalization-reset" type="button" disabled>Reset all</button>
-                        </details>
-                    </div>
                     <label class="seek" id="seek-control" for="seek" hidden>
                         <span>Seek</span>
                         <input id="seek" type="range" min="0" max="0" value="0" disabled>
@@ -116,6 +64,62 @@
                 </div>
                 <p id="download-announcement" class="sr-only" role="status"></p>
             </div>
+
+            <details id="playback-settings" class="host-playback-settings" hidden>
+                <summary>Playback settings</summary>
+                <div id="pitch-tempo" class="pitch-tempo" role="group" aria-label="Shared playback settings" hidden>
+                    <label for="pitch">Pitch
+                        <select id="pitch" disabled aria-label="Pitch in semitones"></select>
+                    </label>
+                    <label for="tempo">Tempo
+                        <select id="tempo" disabled aria-label="Tempo percentage"></select>
+                    </label>
+                    <label id="subtitle-control" for="subtitles" hidden>Subtitles
+                        <select id="subtitles" disabled></select>
+                    </label>
+                    <div id="find-lyrics-control" class="find-lyrics" hidden>
+                        <label for="lyric-query">Find lyrics</label>
+                        <div class="lyric-search-row">
+                            <input id="lyric-query" type="search" maxlength="128" placeholder="Song or artist">
+                            <button type="button" id="find-lyrics">Find</button>
+                        </div>
+                        <output id="lyric-search-status" aria-live="polite"></output>
+                        <div id="lyric-candidate-control" hidden>
+                            <label for="lyric-candidates">Recording</label>
+                            <select id="lyric-candidates"></select>
+                            <button id="choose-lyrics" type="button">Use lyrics</button>
+                        </div>
+                    </div>
+                    <div id="lyric-timing-control" class="video-timing" role="group" aria-label="Lyric timing" hidden>
+                        <div class="video-timing-value">
+                            <span>Lyric timing</span>
+                            <output id="lyric-offset" aria-live="polite">0 ms</output>
+                        </div>
+                        <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−</button>
+                        <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+</button>
+                        <button id="lyric-reset" type="button" disabled>Reset</button>
+                    </div>
+                    <div class="video-timing" role="group" aria-label="Video timing relative to audio">
+                        <div class="video-timing-value">
+                            <span>Video timing</span>
+                            <output id="video-offset" aria-live="polite">0 ms</output>
+                        </div>
+                        <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−</button>
+                        <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+</button>
+                        <button id="video-reset" type="button" disabled>Reset</button>
+                    </div>
+                </div>
+                <div id="normalization-control" hidden>
+                    <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>
+                    <p id="normalization-status" class="secondary" role="status"></p>
+                    <details id="normalization-advanced" hidden>
+                        <summary>Advanced normalization settings</summary>
+                        <p class="secondary">These settings apply to both Original and Instrumental audio. Each variant is analyzed and normalized independently.</p>
+                        <div id="normalization-parameters"></div>
+                        <button id="normalization-reset" type="button" disabled>Reset all</button>
+                    </details>
+                </div>
+            </details>
 
             <nav class="host-navigation" aria-label="Host controls">
                 <a href="#library">Library</a>
@@ -208,7 +212,7 @@
                 <div class="host-stack">
                     <section id="pending-queue" class="form-card queue-panel" aria-labelledby="queue-heading">
                         <div class="panel-heading">
-                            <h2 id="queue-heading">Queue <span id="queue-count" class="secondary"></span></h2>
+                            <h2 id="queue-heading" tabindex="-1">Queue <span id="queue-count" class="secondary"></span></h2>
                             <button id="clear-queue" type="button" aria-haspopup="dialog" hidden disabled>Clear queue</button>
                         </div>
                         <p id="queue-empty" class="status">Waiting for the queue</p>

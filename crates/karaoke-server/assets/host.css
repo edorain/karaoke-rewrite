@@ -57,7 +57,7 @@ main:has(.download-banner:not([hidden])) .host-stack > section {
 .player-card .track strong { font-size: 1.05rem; }
 .player-card .track .secondary { font-size: .85rem; }
 .player-card .position { grid-column: 1 / 3; margin: 0; }
-.player-card .pitch-tempo { grid-column: 1 / -1; }
+
 .seek:not([hidden]) {
     grid-column: 1 / -1;
     display: grid;
@@ -153,4 +153,12 @@ main:has(.download-banner:not([hidden])) .host-stack > section {
 .normalization-parameter output { text-align: right; white-space: nowrap; }
 .normalization-parameter input { width: 100%; min-width: 0; }
 .normalization-parameter button { min-width: 44px; min-height: 44px; }
-.session-controls:has(#normalization-advanced[open]) { position: static; }
+.host-playback-settings {
+    margin-top: 10px;
+    padding: 0 16px;
+    border-radius: 16px;
+    background: var(--surface);
+    scroll-margin-top: calc(var(--host-controls-height, 152px) + 10px);
+}
+.host-playback-settings[open] { padding-bottom: 16px; }
+.host-playback-settings .find-lyrics { flex-basis: 100%; }

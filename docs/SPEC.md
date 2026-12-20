@@ -127,6 +127,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **UI03** Show title search and catalog pagination on Library and the singer-name form on Session. Enable YouTube forms when the server advertises downloads. Apply the quality and caption choices to both download entry points and show the requester's outcome in the sticky banner.
 - **UI04** The guest sticky header and dock have backgrounds that reach both viewport edges. The header stays solid behind playback controls and fades at the lower edge. The playback row uses space below it for separation. The row and bottom navigation retain their inset layout.
 - **UI05** Guest buttons and links use a pressed state in place of the browser tap highlight. Keyboard focus remains visible.
+- **UI06** Guest Queue keeps the current song, Restart, audio selection and Volume visible. Pitch, Tempo, Subtitles, Find lyrics and lyric and video timing are in a Playback settings disclosure, closed on page load. The first pending entry is visible without scrolling on a 320 × 568 CSS pixel viewport with short song titles and no download banner or additional audio choices. Opening the disclosure exposes the same shared controls.
 
 ## Phase 2 library browsing
 
@@ -145,6 +146,8 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **HOSTUI03** In the host Library, keep each song title and its actions side by side when the row has room. When space is tight, let the title use the full row width above Add, Rename and Delete. Wrap the actions within the row as needed.
 
 - **HOSTUI04** The live host queue exposes a drag handle on each pending entry when at least two are waiting, including downloading entries. Dropping on the upper or lower half of another pending row moves the dragged entry before or after it via Q02, using the displayed revision. Highlight the insertion edge during the drag. Cancel the gesture on queue redraw, connection loss or drag cancellation. Render the reordered queue only after server confirmation. Keep the existing Up and Down buttons available for keyboard and touch use.
+- **HOSTUI05** Keep the desktop sticky playback panel compact with current and next song, transport, volume, seek and download feedback. Put detailed tuning, subtitles, lyric lookup and normalization in a separate Playback settings disclosure, closed on page load. Opening it does not increase the sticky panel height. Enabled Pause and Resume text has at least 4.5:1 contrast at rest and on hover.
+- **HOSTUI06** When a confirmed queue edit redraws the list, retain focus on the same entry and action if available. If a reorder reaches the opposite end of the queue, focus the remaining move action. If the focused entry disappears, focus an available action on the adjacent entry or the queue heading.
 
 ## Phase 2 confirmed queue clear
 

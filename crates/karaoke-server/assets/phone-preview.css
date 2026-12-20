@@ -296,9 +296,9 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 
 .playback-link:hover strong { text-decoration: underline; }
 .playback-link:active { background: var(--surface); }
-#pause { background: var(--surface); }
-#skip { background: transparent; }
-#pause:hover:not(:disabled), #skip:hover:not(:disabled) { background: var(--raised); }
+.guest-phone #pause { background: var(--surface); }
+.guest-phone #skip { background: transparent; }
+.guest-phone #pause:hover:not(:disabled), .guest-phone #skip:hover:not(:disabled) { background: var(--raised); }
 .current-track { display: grid; min-width: 0; }
 #current-title { font-size: .95rem; }
 .playback-meta, .up-next { color: var(--muted); font-size: .7rem; }
@@ -325,7 +325,19 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     76%, 100% { transform: translateX(calc(-1 * var(--scroll-distance))); }
 }
 
-.queue-current { overflow-wrap: anywhere; }
+.queue-playback { gap: 8px; }
+.queue-transport { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.queue-transport .restart { flex: none; }
+.queue-current { min-width: 0; overflow-wrap: anywhere; }
+#playback-settings > summary {
+    cursor: pointer;
+    min-height: 44px;
+    padding-block: 12px;
+    color: var(--muted);
+    font-weight: 650;
+}
+#playback-settings[open] > summary { color: var(--text); }
+#playback-settings:not([open]) > :not(summary) { display: none; }
 .position { margin-top: 3px; color: var(--muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
 .position:empty { display: none; }
 

@@ -131,6 +131,12 @@ Run the headless engine check with `cargo test --locked -p karaoke-server real_m
 Play a local MP4 from the host's Queue. Drag Seek forward while it plays, then pause and use the arrow keys to seek backward. Check that the TV and guest elapsed time follow the new position, that the TV stays paused, and that the next queued song stays in place. Reload the host page and check that the range and position return. Restart or skip and check that the slider follows the new load.
 
 
+## Playback settings and queue keyboard navigation
+
+1. With a song playing and two pending requests, open guest Queue on a small phone. Confirm the current song, Restart and Volume are available and the pending list starts close below them. Open Playback settings, try pitch, tempo and timing, then close it. Repeat with lyrics and instrumental audio available.
+2. Open host controls on a short desktop window. Confirm Pause and Resume are readable at rest and on hover. Open Playback settings and Advanced normalization settings. Scroll to the Library and Queue, including while a download result is visible, and confirm the sticky transport stays accessible.
+3. Use the keyboard to focus a pending row's Down or Up button and press Enter. Confirm focus remains on that entry's available move button. Edit the queue from another tab and confirm focus follows the entry or moves to an available adjacent control when it is removed.
+
 ## Phase 3 shared pitch and tempo on the attached TV
 
 Run the [packaged engine probe](adr/0005-playback-engine.md#packaged-pitch-and-tempo-probe) before the walkthrough.
