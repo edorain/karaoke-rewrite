@@ -8,7 +8,7 @@ use axum::{
         ConnectInfo, Query, State, WebSocketUpgrade,
         ws::{Message as Frame, WebSocket},
     },
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
     routing::get,
 };
@@ -69,6 +69,12 @@ pub(crate) fn router(listener: Listener) -> Router {
     let router = match listener.role {
         WireRole::Guest => router
             .route("/", get(|| async { phone::page() }))
+            .route("/host", get(|| async { phone::lan_host_page() }))
+            .route(
+                "/host/assets/host.css",
+                get(|| async { phone::host_stylesheet() }),
+            )
+            .route("/host/ws", get(upgrade))
             .route(
                 "/assets/karaoke.css",
                 get(|| async { phone::guest_stylesheet() }),
@@ -253,17 +259,23 @@ async fn upgrade(
     State(listener): State<Listener>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
+    uri: Uri,
     ws: WebSocketUpgrade,
 ) -> Response {
     if !authorized(&listener, peer, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let requested_role = if uri.path() == "/host/ws" {
+        WireRole::Host
+    } else {
+        listener.role
+    };
     let tracked = listener.connections.token();
     ws.max_frame_size(MAX_INBOUND_BYTES)
         .max_message_size(MAX_INBOUND_BYTES)
         .on_upgrade(move |socket| async move {
             let _tracked = tracked;
-            serve_connection(socket, listener).await;
+            serve_connection(socket, listener, requested_role).await;
         })
 }
 
@@ -284,7 +296,7 @@ fn header_matches(headers: &HeaderMap, name: header::HeaderName, expected: &str)
     values.next().is_some_and(|value| value == expected) && values.next().is_none()
 }
 
-async fn serve_connection(mut socket: WebSocket, listener: Listener) {
+async fn serve_connection(mut socket: WebSocket, listener: Listener, requested_role: WireRole) {
     let cancelled = listener.shutdown.child_token();
     let hello = tokio::select! {
         () = cancelled.cancelled() => return,
@@ -304,8 +316,10 @@ async fn serve_connection(mut socket: WebSocket, listener: Listener) {
     }
     let (outbound, mut incoming) = mpsc::channel(OUTBOUND_CAPACITY);
     let (response, joined) = oneshot::channel();
+    // Newly admitted LAN participants begin as guests. The actor validates
+    // the existing participant token before granting the requested role.
     let join = Message::Join {
-        role: listener.role,
+        role: token.map_or(listener.role, |_| requested_role),
         token,
         outbound: outbound.clone(),
         cancelled: cancelled.clone(),

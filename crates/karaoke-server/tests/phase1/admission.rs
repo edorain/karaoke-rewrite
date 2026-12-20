@@ -103,3 +103,133 @@ async fn catalog(bind: SocketAddr, token: Option<SessionToken>) -> String {
     .await
     .unwrap()
 }
+
+#[tokio::test]
+async fn lan_host_mode_requires_admission_and_preserves_connection_permissions() {
+    use karaoke_protocol::{Intent, WireRejection};
+
+    let fixture = Fixture::start().await;
+    let (mut guest, _) = Peer::join(fixture.guest, WireRole::Guest, None, None).await;
+    let (other, snapshot) = Peer::join(fixture.guest, WireRole::Guest, None, None).await;
+    guest.through(snapshot.revision).await;
+    for token in [
+        None,
+        Some(TEST_INVITATION),
+        Some(SessionToken::new([1; 16])),
+    ] {
+        let mut host = host_socket(fixture.guest, token, None).await;
+        assert!(matches!(
+            host_frame(&mut host).await,
+            ServerMessage::Error {
+                code: ErrorCode::InvalidSession,
+                ..
+            }
+        ));
+    }
+    let mut host = host_socket(fixture.guest, Some(guest.token), None).await;
+    let mut second_host = host_socket(fixture.guest, Some(other.token), None).await;
+    for (socket, id) in [(&mut host, guest.id), (&mut second_host, other.id)] {
+        assert!(
+            matches!(host_frame(socket).await, ServerMessage::Welcome { client_id, role: WireRole::Host, token: None, .. } if client_id == id)
+        );
+        assert!(
+            matches!(host_frame(socket).await, ServerMessage::Snapshot { state, .. } if state == snapshot.state)
+        );
+    }
+    let clear = ClientMessage::Command {
+        protocol_version: VERSION,
+        command_id: 91,
+        expected_revision: None,
+        command: Intent::ClearQueue,
+    };
+    host.send(Message::Text(encode_client(&clear).unwrap().into()))
+        .await
+        .unwrap();
+    assert!(matches!(
+        host_frame(&mut host).await,
+        ServerMessage::Accepted { command_id: 91, .. }
+    ));
+    guest
+        .reject(91, Intent::ClearQueue, WireRejection::Forbidden)
+        .await;
+    let original_token = guest.token;
+    let (returned, resumed) = guest.rejoin(fixture.guest, WireRole::Guest).await;
+    assert_eq!(returned.token, original_token);
+    assert_eq!(resumed.state, snapshot.state);
+    fixture.stop().await;
+}
+
+async fn host_socket(
+    bind: SocketAddr,
+    token: Option<SessionToken>,
+    invitation: Option<SessionToken>,
+) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>> {
+    let mut request = format!("ws://{bind}/host/ws")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", format!("http://{bind}").parse().unwrap());
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    let hello = ClientMessage::Hello {
+        protocol_version: VERSION,
+        token,
+        invitation,
+        last_revision: None,
+    };
+    socket
+        .send(Message::Text(encode_client(&hello).unwrap().into()))
+        .await
+        .unwrap();
+    socket
+}
+
+async fn host_frame(
+    socket: &mut tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>,
+) -> ServerMessage {
+    let frame = timeout(Duration::from_secs(3), socket.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    decode_server(frame.into_text().unwrap().as_str()).unwrap()
+}
+
+#[tokio::test]
+async fn direct_lan_host_invitation_starts_as_guest_and_requires_matching_origin() {
+    let fixture = Fixture::start().await;
+    let mut request = format!("ws://{}/host/ws", fixture.guest)
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", "http://wrong.invalid".parse().unwrap());
+    assert!(connect_async(request).await.is_err());
+    let mut host = host_socket(fixture.guest, None, Some(SessionToken::new([1; 16]))).await;
+    assert!(matches!(
+        host_frame(&mut host).await,
+        ServerMessage::Error {
+            code: ErrorCode::InvalidSession,
+            ..
+        }
+    ));
+    let mut invited = host_socket(fixture.guest, None, Some(TEST_INVITATION)).await;
+    let ServerMessage::Welcome {
+        client_id,
+        role: WireRole::Guest,
+        token: Some(token),
+        ..
+    } = host_frame(&mut invited).await
+    else {
+        panic!("new participants start as guests");
+    };
+    assert!(matches!(
+        host_frame(&mut invited).await,
+        ServerMessage::Snapshot { .. }
+    ));
+    let mut host = host_socket(fixture.guest, Some(token), None).await;
+    assert!(
+        matches!(host_frame(&mut host).await, ServerMessage::Welcome { client_id: id, role: WireRole::Host, token: None, .. } if id == client_id)
+    );
+    fixture.stop().await;
+}

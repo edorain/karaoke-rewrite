@@ -23,6 +23,15 @@ pub(super) fn host_page() -> Response {
     asset("text/html; charset=utf-8", HOST_PAGE.into())
 }
 
+pub(super) fn lan_host_page() -> Response {
+    asset(
+        "text/html; charset=utf-8",
+        HOST_PAGE
+            .replace("/assets/host.css", "/host/assets/host.css")
+            .into(),
+    )
+}
+
 pub(super) fn host_stylesheet() -> Response {
     asset("text/css; charset=utf-8", HOST_STYLESHEET.into())
 }

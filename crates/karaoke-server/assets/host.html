@@ -9,12 +9,17 @@
     <script type="module" src="/assets/phone.mjs"></script>
 </head>
 <body>
+    <dialog id="join-prompt" aria-labelledby="join-title" aria-describedby="join-description">
+        <h2 id="join-title">Join karaoke</h2>
+        <p id="join-description">Scan the QR on the TV or open a shared invitation link to join this session.</p>
+    </dialog>
     <div class="shell">
         <header class="masthead">
             <h1>Host controls</h1>
             <div class="header-actions">
                 <p id="connection" class="connection" role="status">Connecting</p>
-                <a class="primary tv-link" href="/tv" target="_blank" rel="noopener">Open TV display</a>
+                <a id="local-tv-link" class="primary tv-link" href="/tv" target="_blank" rel="noopener">Open TV display</a>
+                <a id="return-guest" class="primary tv-link" href="/#profile" hidden>Return to Guest mode</a>
             </div>
         </header>
         <main>

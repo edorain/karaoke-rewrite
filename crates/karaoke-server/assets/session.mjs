@@ -131,9 +131,9 @@ const failureText = {
     engine_operation: "A playback operation failed.",
 };
 
-function browserSocket() {
+function browserSocket(path) {
     const scheme = globalThis.location.protocol === "https:" ? "wss:" : "ws:";
-    return new WebSocket(`${scheme}//${globalThis.location.host}/ws`);
+    return new WebSocket(`${scheme}//${globalThis.location.host}${path}`);
 }
 
 function randomCommandId() {
@@ -143,7 +143,8 @@ function randomCommandId() {
 }
 
 export function createSessionClient({
-    makeSocket = browserSocket,
+    socketPath = "/ws",
+    makeSocket = () => browserSocket(socketPath),
     schedule = setTimeout,
     storage,
     requiresInvitation = false,

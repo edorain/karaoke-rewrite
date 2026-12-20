@@ -463,3 +463,5 @@ fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
     width: min(360px, calc(100% - 32px));
 }
 #join-prompt::backdrop { background: rgba(0, 0, 0, .85); }
+
+.mode-link { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 22px; text-decoration: none; }

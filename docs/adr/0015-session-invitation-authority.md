@@ -1,6 +1,6 @@
 # Session invitation and host authority
 
-Status: Accepted · 2026-12-21 · User decision (Option A). Session admission implemented. Remote Host mode and deployment cutover pending.
+Status: Accepted · 2026-12-21 · User decision (Option A). Session admission and remote Host mode implemented. Deployment cutover pending.
 
 Supersedes [D1 local host authority](0001-local-host-authority.md) when implemented.
 
@@ -15,7 +15,7 @@ Supersedes [D1 local host authority](0001-local-host-authority.md) when implemen
 ## Implementation plan
 
 1. [x] Session admission. Generate and validate the invitation, introduce the join prompt, protect session data and catalog and YouTube endpoints, and update all QR presentations. Handle an expired identity by returning to the join prompt. Place the invitation in the URL fragment and remove it from the address bar after admission. Keep credentials out of ordinary logs and public state.
-2. [ ] Host access. Serve the host interface at a dedicated path on the LAN origin, authenticate role selection on each connection, preserve identity across views and add the Session navigation button and return link. Retain Host and Origin validation, server-side command authorization and the existing command deduplication rules.
+2. [x] Host access. Serve the host interface at a dedicated path on the LAN origin, authenticate role selection on each connection, preserve identity across views and add the Session navigation button and return link. Retain Host and Origin validation, server-side command authorization and the existing command deduplication rules.
 3. [ ] Deployment and documentation. Review local TV access and compatibility with existing launch configuration and bookmarks. Update the architecture, SPEC, release scenarios, configuration and Compose guidance to reflect the implemented behavior. Obtain human review for existing test and protocol snapshot changes required by the new policy.
 
 ## Acceptance criteria
@@ -30,4 +30,4 @@ Supersedes [D1 local host authority](0001-local-host-authority.md) when implemen
 
 Everyone who possesses the invitation link is trusted to administer the running session. This is the approved household policy. Sharing the link shares that authority until server restart. The existing LAN deployment uses HTTP, so the invitation assumes a trusted local network.
 
-Verification: VERIFIED for LAN admission, protected HTTP operations, reconnect and invitation QR encoding. See [STATUS.md](../STATUS.md#session-admission-and-remote-host-access-approved-2026-12-21). Remote Host access and deployed physical-device acceptance remain UNVERIFIED.
+Verification: VERIFIED for LAN admission, protected HTTP operations, reconnect and invitation QR encoding. See [STATUS.md](../STATUS.md#session-admission-and-remote-host-access-approved-2026-12-21). Remote Host access is implemented using `/host` and `/host/ws`. Deployed physical-device acceptance remains UNVERIFIED.

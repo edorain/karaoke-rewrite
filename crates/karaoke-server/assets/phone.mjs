@@ -960,7 +960,14 @@ async function searchYoutube(event) {
     }
 }
 
-const joinPrompt = document.getElementById("join-prompt");
+const lanHost = location.pathname === "/host";
+const joinPrompt = lanHost || document.body.classList.contains("guest-phone")
+    ? document.getElementById("join-prompt") : null;
+const hostAccess = document.getElementById("host-access");
+if (lanHost) {
+    document.getElementById("local-tv-link").hidden = true;
+    document.getElementById("return-guest").hidden = false;
+}
 function invitationFromFragment() {
     const value = new URLSearchParams(location.hash.slice(1)).get("invite");
     return /^[0-9a-f]{32}$/i.test(value ?? "") ? value : null;
@@ -970,14 +977,22 @@ window.addEventListener("hashchange", () => {
     if (joinPrompt && invitationFromFragment()) location.reload();
 });
 const session = createSessionClient({
+    socketPath: lanHost ? "/host/ws" : "/ws",
     requiresInvitation: Boolean(joinPrompt),
     invitation: joinPrompt ? invitationFromFragment() : null,
     onAdmitted() {
         if (invitationFromFragment()) history.replaceState(null, "", location.pathname + location.search);
     },
-    onState: render,
+    onState(model, identity) {
+        if (lanHost && identity.role === "guest") {
+            location.replace("/");
+            return;
+        }
+        render(model, identity);
+    },
     onStatus(status) {
         live = status === "Live";
+        if (hostAccess) hostAccess.hidden = !live;
         if (joinPrompt && status === "Join required" && !joinPrompt.open) joinPrompt.showModal();
         if (live && joinPrompt?.open) joinPrompt.close();
         connection.dataset.live = String(live);
