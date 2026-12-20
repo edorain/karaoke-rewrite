@@ -167,3 +167,12 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 2. Pause from the host, select Off, and resume. Confirm video position and audio remain consistent and subtitles disappear. Switch to another track, seek, adjust pitch and tempo, and switch audio variants when an instrumental is available.
 3. Restart the song and confirm the selected track returns. Stop the server cleanly, start it again and queue the same song. Verify the selection returns. Repeat with Off selected. Queue a song without embedded subtitle tracks and confirm the selector is hidden.
 4. In a disposable library, rename an unused song with a saved selection and queue it again. Confirm the selection follows the rename. Replace the source and rescan, then queue it and check that the player's default applies.
+
+## Shared TV join QR
+
+1. Open the local `/tv` page fullscreen with a configured LAN guest origin. Scan the idle QR with two phones and open Session on both. Confirm the QR switch shows the idle state and is disabled.
+2. Queue two songs. During playback, show the join QR from one phone. Confirm the symbol appears in the top-right of fullscreen mpv, can be scanned by a third phone and shows the configured guest URL. Check the second phone's switch reflects the choice.
+3. Pause, resume, restart and advance to the next song while the QR is visible. Confirm audio and subtitles continue normally and the QR remains scannable. Hide the QR from the second phone and check it disappears. Reload a guest page and verify the current preference.
+4. Show the QR again and finish or skip the final song. Confirm the idle TV QR returns. Queue another song and confirm its overlay starts hidden.
+
+The opt-in rendering test `rendered_overlay_decodes_to_the_configured_join_url` requires FFmpeg with libass and `zbarimg`; it verifies the generated symbol without the physical display.

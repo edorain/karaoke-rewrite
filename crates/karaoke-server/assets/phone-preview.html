@@ -22,6 +22,7 @@
         <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
         <symbol id="i-skip" viewBox="0 0 24 24"><path d="m5 6 10 6-10 6zm13 0v12"/></symbol>
         <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 7m-2-12v5h5"/></symbol>
+        <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h4m-7 4v-3m7 3v-1"/></symbol>
         <symbol id="picture-1" viewBox="0 0 24 24"><path d="M4 11V3l6 5h4l6-5v8a8 8 0 0 1-16 0Z"/><path d="M8 12h1m6 0h1m-5 3 1 1 1-1"/></symbol>
         <symbol id="picture-2" viewBox="0 0 24 24"><path d="M4 4l8 5 8-5-2 12-6 5-6-5Z"/><path d="m7 12 5 5 5-5M12 17v3"/></symbol>
         <symbol id="picture-3" viewBox="0 0 24 24"><path d="M5 8a4 4 0 1 1 5-4h4a4 4 0 1 1 5 4v5a7 7 0 0 1-14 0Z"/><path d="M8 12h1m6 0h1"/><ellipse cx="12" cy="15" rx="2" ry="1"/></symbol>
@@ -182,8 +183,14 @@
             </section>
 
             <section id="profile" aria-labelledby="profile-heading" hidden>
-                <h1 id="profile-heading" class="page-heading" tabindex="-1">Profile</h1>
+                <h1 id="profile-heading" class="page-heading" tabindex="-1">Session</h1>
+                <div class="form-card" id="join-qr-control" hidden>
+                    <h2>TV display</h2>
+                    <button id="join-qr" type="button" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg>Show join QR on TV<span class="qr-switch" aria-hidden="true"></span></button>
+                    <p class="secondary" id="join-qr-status">Let new guests scan the QR code during playback.</p>
+                </div>
                 <div class="form-card">
+                    <h2>Your profile</h2>
                     <div class="profile-card">
                         <span id="profile-picture" class="avatar" aria-hidden="true"><svg class="icon"><use href="#i-person"/></svg></span>
                         <strong id="profile-name" role="status">Waiting for the session</strong>
@@ -218,7 +225,7 @@
             <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</a>
             <a href="#queue"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>Queue</a>
             <a href="#youtube"><svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>YouTube</a>
-            <a href="#profile"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>Profile</a>
+            <a href="#profile"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>Session</a>
         </nav>
     </footer>
     <dialog id="download-details" aria-labelledby="download-heading" aria-describedby="download-description">

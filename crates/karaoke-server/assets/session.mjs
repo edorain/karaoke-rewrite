@@ -64,12 +64,14 @@ function applyEvent(state, event) {
             if (playback.type !== "paused") return null;
             return { ...state, playback: { ...playback, type: "playing" } };
         case "playback_idle":
-            return { ...state, playback: { type: "idle" } };
+            return { ...state, playback: { type: "idle" }, ...(state.join_qr === undefined ? {} : { join_qr: false }) };
         case "playback_position":
             if (playback.type !== "paused" && playback.type !== "playing") return null;
             return { ...state, playback: { ...playback, position_ms: event.position_ms } };
         case "volume_changed":
             return { ...state, volume: event.volume };
+        case "join_qr_changed":
+            return { ...state, join_qr: event.visible };
         case "singer_changed":
             return {
                 ...state,
@@ -248,6 +250,12 @@ export function createSessionClient({
                 case "audio_selection":
                 case "audio_switch_failed":
                     if (ready) onAudio(frame);
+                    break;
+                case "join_qr":
+                    if (ready) {
+                        model = { ...model, state: { ...model.state, join_qr: frame.visible } };
+                        onState(model, identity);
+                    }
                     break;
                 case "subtitles":
                     if (ready) onSubtitles(frame);

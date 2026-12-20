@@ -21,7 +21,11 @@
 - VERIFIED. The full Chromium phone regression and a temporary variant with embedded subtitles passed after bounding the sticky host player height. The latter reproduced the download banner falling below a 320 × 568 viewport before the correction.
 - VERIFIED. Final `just check` reported 163 Rust tests passed and eight skipped, seven JavaScript tests passed and seven Python tests passed. Cargo Machete found no unused dependencies.
 - UNVERIFIED. Physical TV subtitle rendering, physical phones, other browser engines and the rebuilt Compose deployment. This slice controls loaded tracks, including embedded creator captions. External sidecar loading retains the existing player behavior. Source identity follows the video-timing metadata lifecycle. An abrupt kill before the atomic write completes may lose the latest selection.
-- Next Phase 3 work: additional media formats. Host drag-and-drop reorder remains deferred.
+- Additional media formats (MKV, AVI, WebM, MOV, MP3, M4A, MP3+CDG and zipped CDG) deferred by the user on 2026-12-20. Host drag-and-drop reorder remains deferred.
+- [Shared TV join QR](SPEC.md#shared-tv-join-qr) implements the approved Session page design from the [guest mockup](guest-qr-mockup.html). Both roles can change the shared overlay preference during loading, playing and paused playback. The actor resets it when playback returns to idle. The actual mpv process receives a generated ASS QR drawing in the top-right corner of the video, with the same LAN URL as the idle TV screen. The existing profile bookmark and settings are retained.
+- VERIFIED on 2026-12-20. The native Chromium and mpv smoke test covered the Session switch at 320 CSS pixels, two independent guests, same-token reconnect, shared visibility in the TV browser, advancement and idle reset. Core, protocol, actor and JavaScript tests cover permissions, idempotence, revisions, strict frames and visibility restoration. FFmpeg/libass rendered the overlay and zbarimg decoded the exact configured URL. All ten opt-in Rust tests passed, including the new headless mpv overlay command and QR rendering tests.
+- VERIFIED. The full existing Chromium phone regression also passed. `just check` passed with 166 Rust tests passed and ten skipped, eight JavaScript tests passed and seven Python tests passed. Cargo Machete found no unused dependencies.
+- UNVERIFIED. The visible QR over fullscreen video on the attached TV, physical phone scanning and the rebuilt Compose deployment. See the [shared TV QR walkthrough](manual-checks.md#shared-tv-join-qr).
 
 - VERIFIED on 2026-12-20. The baseline for AI model and harness experiments passed `just check` with 140 tests passed and seven skipped. The checkpoint includes the pending loudness study findings and approved normalization controls below.
 
@@ -106,6 +110,7 @@
 
 ## Subsequent work
 
+- Localization and transliterated catalog sorting remain candidates for the next Phase 3 slice.
 - Verify real-music pitch and tempo and remembered settings on the deployed TV.
 - Phase 3 playback timing. Add a live audio/video sync control for the current song. Decide which roles can change the shared offset and whether to remember it for future plays.
 - Phase 1 release verification remains open. The offline walkthrough with two physical phones and the attached TV is deferred. Record fullscreen placement, TV audio, the return to the QR screen, and hosted CI evidence when available.

@@ -95,18 +95,17 @@ impl Session {
         role: WireRole,
         request: &ReceiptRequest,
     ) -> Result<(), WireRejection> {
-        let invalid = WireRejection::InvalidCommand;
         let edit = match &request.command {
             Intent::RenameSong { song_id, title } => {
                 let rename = SongId::new(song_id.clone())
                     .and_then(|source| SongRename::new(source, title.clone()))
-                    .ok_or(invalid)?;
+                    .ok_or(WireRejection::InvalidCommand)?;
                 self.state
                     .check_song_rename(role.into(), rename.source(), rename.destination())?;
                 Edit::Rename(rename)
             }
             Intent::DeleteSong { song_id } => {
-                let song = SongId::new(song_id.clone()).ok_or(invalid)?;
+                let song = SongId::new(song_id.clone()).ok_or(WireRejection::InvalidCommand)?;
                 self.state.check_song_delete(role.into(), &song)?;
                 Edit::Delete(song)
             }
@@ -133,7 +132,8 @@ impl Session {
             | Intent::SetVideoOffset { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
-            | Intent::SetVolume { .. } => return Err(invalid),
+            | Intent::SetJoinQr { .. }
+            | Intent::SetVolume { .. } => return Err(WireRejection::InvalidCommand),
         };
         if self.edits.pending.is_some() {
             return Err(WireRejection::Busy);

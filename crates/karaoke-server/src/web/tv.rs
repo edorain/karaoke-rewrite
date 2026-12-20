@@ -1,4 +1,4 @@
-use std::{net::IpAddr, sync::Arc};
+use std::{fmt::Write as _, net::IpAddr, sync::Arc};
 
 use axum::{
     Router,
@@ -78,6 +78,10 @@ impl Display {
         Some(banner)
     }
 
+    pub(super) fn overlay(&self) -> Option<String> {
+        self.join.as_ref().and_then(|join| overlay(&join.code))
+    }
+
     pub(super) fn router(self) -> Router {
         Router::new()
             .route(
@@ -107,6 +111,34 @@ impl Display {
             |join| response("image/svg+xml", join.svg.clone()),
         )
     }
+}
+
+fn overlay(code: &QrCode) -> Option<String> {
+    // Four white modules on every edge are required for a scannable symbol.
+    let width = code.width();
+    let modules = width.saturating_add(8);
+    let scale = 180_usize.checked_div(modules).unwrap_or(1).max(1);
+    let size = modules.saturating_mul(scale);
+    let left = 1280_usize.saturating_sub(size).saturating_sub(24);
+    let mut drawing = format!(
+        "{{\\an7\\pos({left},24)\\p1\\bord0\\shad0\\1c&HFFFFFF&}}m 0 0 l {size} 0 {size} {size} 0 {size}\n{{\\an7\\pos({left},24)\\p1\\bord0\\shad0\\1c&H000000&}}"
+    );
+    for y in 0..width {
+        for x in 0..width {
+            if code[(x, y)] == qrcode::Color::Dark {
+                let x = x.saturating_add(4).saturating_mul(scale);
+                let y = y.saturating_add(4).saturating_mul(scale);
+                let right = x.saturating_add(scale);
+                let bottom = y.saturating_add(scale);
+                write!(
+                    drawing,
+                    "m {x} {y} l {right} {y} {right} {bottom} {x} {bottom} "
+                )
+                .ok()?;
+            }
+        }
+    }
+    Some(drawing)
 }
 
 fn local_only(host: &str) -> bool {

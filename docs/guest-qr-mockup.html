@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Karaoke · Join QR control preview</title>
+    <link rel="stylesheet" href="../crates/karaoke-server/assets/phone-preview.css">
+    <style>
+        #join-qr { display: flex; align-items: center; gap: 12px; text-align: start; font-weight: 650; border-radius: 12px; padding: 12px; }
+        #join-qr .switch { margin-inline-start: auto; width: 42px; height: 24px; flex: none; border-radius: 16px; background: var(--surface); display: flex; align-items: center; padding: 4px; }
+        #join-qr .switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+        #join-qr[aria-pressed="true"] .switch { background: var(--accent); justify-content: end; }
+        #join-qr[aria-pressed="true"] .switch::after { background: var(--ink); }
+        .hero { background-image: linear-gradient(90deg, #171024ed, #21143275 59%, #21143219), url("../crates/karaoke-server/assets/library-hero.webp"); }
+    </style>
+</head>
+<body class="guest-phone">
+    <svg class="symbols" aria-hidden="true">
+        <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h4m-7 4v-3m7 3v-1"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="2.6"/></symbol>
+        <symbol id="i-skip" viewBox="0 0 24 24"><path d="m5 6 10 6-10 6zm13 0v12"/></symbol>
+        <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17V6l10-2v11M9 17c0 3-5 4-5 1.5S9 15 9 17Zm10-2c0 3-5 4-5 1.5s5-3.5 5-1.5Z"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+        <symbol id="i-library" viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="16" rx="2"/><path d="M4 6v12m6-6 2.5 2.5L17 10"/></symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9m4-3 4 3-4 3z"/></symbol>
+        <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
+        <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
+        <symbol id="picture-1" viewBox="0 0 24 24"><path d="M4 11V3l6 5h4l6-5v8a8 8 0 0 1-16 0Z"/><path d="M8 12h1m6 0h1m-5 3 1 1 1-1"/></symbol>
+        <symbol id="picture-2" viewBox="0 0 24 24"><path d="M4 4l8 5 8-5-2 12-6 5-6-5Z"/><path d="m7 12 5 5 5-5M12 17v3"/></symbol>
+        <symbol id="picture-3" viewBox="0 0 24 24"><path d="M5 8a4 4 0 1 1 5-4h4a4 4 0 1 1 5 4v5a7 7 0 0 1-14 0Z"/><path d="M8 12h1m6 0h1"/><ellipse cx="12" cy="15" rx="2" ry="1"/></symbol>
+        <symbol id="picture-4" viewBox="0 0 24 24"><path d="m4 4 4 3h8l4-3v10a8 8 0 0 1-16 0Z"/><circle cx="8" cy="12" r="3"/><circle cx="16" cy="12" r="3"/><path d="m11 16 1 2 1-2"/></symbol>
+    </svg>
+    <header class="masthead guest-masthead">
+        <section class="playback" aria-label="Session playback">
+            <a class="playback-link" href="#queue">
+                <span class="current-track">
+                    <strong id="current-title">Dancing Queen</strong>
+                    <span class="playback-meta">Now playing<span id="current-singer">Mei</span></span>
+                </span>
+                <span class="up-next"><span class="up-next-label">Up next</span><span class="up-next-window">Perfect</span></span>
+            </a>
+            <button id="pause" class="icon-button" aria-label="Pause"><svg class="icon"><use href="#i-pause"/></svg></button>
+            <button id="skip" class="icon-button" aria-label="Skip song"><svg class="icon"><use href="#i-skip"/></svg></button>
+        </section>
+    </header>
+    <main class="shell">
+        <section id="session">
+            <h1 class="page-heading">Session</h1>
+            <div class="form-card">
+                <h2>TV display</h2>
+                <button id="join-qr" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg>Show join QR on TV<span class="switch" aria-hidden="true"></span></button>
+                <p class="secondary">Let new guests scan the QR code during playback.</p>
+            </div>
+            <div class="form-card">
+                <h2>Your profile</h2>
+                <div class="profile-card"><span class="avatar"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg></span><strong>Mei</strong></div>
+                <fieldset>
+                    <legend>Profile picture</legend>
+                    <div class="picture-options">
+                        <button type="button" class="picture-choice" aria-label="Default" aria-pressed="true"><span class="avatar"><svg class="icon"><use href="#i-person"/></svg></span></button>
+                        <button type="button" class="picture-choice" aria-label="Cat" data-picture="1"><span class="avatar"><svg class="icon"><use href="#picture-1"/></svg></span></button>
+                        <button type="button" class="picture-choice" aria-label="Fox" data-picture="2"><span class="avatar"><svg class="icon"><use href="#picture-2"/></svg></span></button>
+                        <button type="button" class="picture-choice" aria-label="Bear" data-picture="3"><span class="avatar"><svg class="icon"><use href="#picture-3"/></svg></span></button>
+                        <button type="button" class="picture-choice" aria-label="Owl" data-picture="4"><span class="avatar"><svg class="icon"><use href="#picture-4"/></svg></span></button>
+                    </div>
+                </fieldset>
+                <form><label for="singer-name">Singer name</label><div class="form-row"><input id="singer-name" value="Mei"><button class="primary" type="button">Save</button></div></form>
+                <p class="secondary">Your name appears in the queue and on the TV.</p>
+            </div>
+        </section>
+        <section id="library" hidden>
+        <header class="hero"><h1>Song library</h1></header>
+        <label class="searchbox"><svg class="icon"><use href="#i-search"/></svg><input type="search" placeholder="Search by song title"></label>
+        <div class="library-filters">
+            <label>Sort by<select><option>Title A–Z</option></select></label>
+            <label>Folder<select><option>All folders</option></select></label>
+        </div>
+        <p id="library-status" class="status">3 songs</p>
+        <ul class="rows">
+            <li class="row"><span class="cover"><svg class="icon"><use href="#i-note"/></svg></span><span class="row-text">Dancing Queen</span><button class="add-song">Add</button></li>
+            <li class="row"><span class="cover"><svg class="icon"><use href="#i-note"/></svg></span><span class="row-text">Perfect</span><button class="add-song">Add</button></li>
+            <li class="row"><span class="cover"><svg class="icon"><use href="#i-note"/></svg></span><span class="row-text">月亮代表我的心</span><button class="add-song">Add</button></li>
+        </ul>
+        </section>
+    </main>
+    <footer class="dock">
+        <p id="notice" class="notice" role="status" hidden></p>
+        <nav class="bottom-nav" aria-label="Guest pages">
+            <a href="#library"><svg class="icon"><use href="#i-library"/></svg>Library</a>
+            <a href="#queue"><svg class="icon"><use href="#i-queue"/></svg>Queue</a>
+            <a href="#youtube"><svg class="icon"><use href="#i-video"/></svg>YouTube</a>
+            <a href="#session" aria-current="page"><svg class="icon"><use href="#i-person"/></svg>Session</a>
+        </nav>
+    </footer>
+    <script>
+        const button = document.getElementById("join-qr");
+        const notice = document.getElementById("notice");
+        button.addEventListener("click", () => {
+            const showing = button.getAttribute("aria-pressed") !== "true";
+            button.setAttribute("aria-pressed", String(showing));
+            notice.textContent = showing ? "TV join QR shown" : "TV join QR hidden";
+            notice.hidden = false;
+        });
+        for (const link of document.querySelectorAll('.bottom-nav a')) {
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                const page = document.querySelector(link.getAttribute('href'));
+                if (!page) return;
+                for (const section of document.querySelectorAll('main > section')) section.hidden = section !== page;
+                for (const item of document.querySelectorAll('.bottom-nav a')) item.removeAttribute('aria-current');
+                link.setAttribute('aria-current', 'page');
+                notice.hidden = true;
+            });
+        }
+    </script>
+</body>
+</html>

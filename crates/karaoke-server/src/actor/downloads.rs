@@ -229,6 +229,7 @@ impl Session {
             | Intent::SetVideoOffset { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::SetNormalization { .. }
+            | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return None,
         };
         match outcome {

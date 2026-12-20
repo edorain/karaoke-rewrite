@@ -205,6 +205,8 @@ pub enum Command {
     Tune(PlayToken, crate::PitchTempoChange),
     /// Requests a host-only change of the session loudness leveling preference.
     SetNormalization,
+    /// Shows or hides the join QR during the current playback session.
+    SetJoinQr(bool),
     /// Sets the shared volume to a validated percentage.
     SetVolume(Volume),
 }
@@ -235,6 +237,8 @@ pub enum Event {
     },
     /// The shared volume setting changed.
     VolumeChanged(Volume),
+    /// The shared join QR overlay preference changed.
+    JoinQrChanged(bool),
     /// The current generation failed before playback advanced.
     PlaybackFailed {
         /// Generation that failed.
@@ -331,6 +335,7 @@ pub struct State {
     last_entry_id: Option<EntryId>,
     playback: Playback,
     volume: Option<Volume>,
+    join_qr: bool,
     pending: Vec<PendingEntry>,
 }
 
@@ -354,6 +359,7 @@ impl State {
             last_entry_id: None,
             playback: Playback::Idle,
             volume: None,
+            join_qr: false,
             pending: Vec::new(),
         }
     }
@@ -375,6 +381,12 @@ impl State {
     #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
+    }
+
+    /// Whether the join QR should be shown over active playback.
+    #[must_use]
+    pub const fn join_qr(&self) -> bool {
+        self.join_qr
     }
 
     /// Returns the revision of the last successful catalog replacement.

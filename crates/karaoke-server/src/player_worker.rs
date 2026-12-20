@@ -23,9 +23,11 @@ use tracing::{debug, warn};
 
 use crate::actor::{ConnectionId, Message};
 
+pub mod join_qr;
 pub mod normalization;
 pub mod remembered;
 mod subtitles;
+pub(crate) use join_qr::JoinQrOverlay;
 use normalization::{Leveling, Plan};
 use remembered::{Settings, SourceVersion};
 
@@ -158,29 +160,42 @@ pub(crate) fn run_with_controls(
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
-    run_engine(sources, options, (controls, None, None), actor, shutdown)
+    run_engine(
+        sources,
+        options,
+        (controls, None, None, None),
+        actor,
+        shutdown,
+    )
 }
 
 pub(crate) fn run_with_normalization(
     sources: Sources<'_>,
     options: MpvOptions,
-    controls: (Controls, Option<watch::Receiver<Plan>>),
+    controls: NormalizationControls,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) -> io::Result<()> {
     run_engine(
         sources,
         options,
-        (controls.0, controls.1, Some(actor)),
+        (controls.0, controls.1, Some(actor), controls.2),
         actor,
         shutdown,
     )
 }
 
+type NormalizationControls = (
+    Controls,
+    Option<watch::Receiver<Plan>>,
+    Option<JoinQrOverlay>,
+);
+
 type EngineControls<'a> = (
     Controls,
     Option<watch::Receiver<Plan>>,
     Option<&'a mpsc::Sender<Message>>,
+    Option<JoinQrOverlay>,
 );
 
 fn run_engine(
@@ -199,7 +214,7 @@ fn run_engine(
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    (controls, plans, subtitle_actor): EngineControls<'_>,
+    (controls, plans, subtitle_actor, mut join_qr): EngineControls<'_>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
@@ -243,6 +258,9 @@ fn follow(
             .as_ref()
             .filter(|track| player.active_token() == Some(track.token))
         {
+            if let Some(overlay) = &mut join_qr {
+                overlay.sync(player, track);
+            }
             if !poll(player, actor, track, &sources, &mut startup) {
                 break;
             }

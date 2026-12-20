@@ -47,6 +47,7 @@ fn advance(state: &mut State) -> Result<Event, Rejection> {
         return Ok(event);
     }
     state.playback = Playback::Idle;
+    state.join_qr = false;
     Ok(Event::PlaybackIdle)
 }
 

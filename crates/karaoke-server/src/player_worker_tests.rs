@@ -180,6 +180,54 @@ async fn real_mpv_plays_checked_mp4_to_headless_eof() {
 
 #[tokio::test]
 #[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_accepts_join_qr_overlay_without_interrupting_playback() {
+    use karaoke_core::PlayToken;
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+    let runtime = tokio::runtime::Handle::current();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || {
+        let root = tempfile::tempdir().unwrap();
+        make_video(root.path());
+        let mut player = MpvPlayer::new(
+            runtime,
+            MpvOptions {
+                output: MpvOutput::Headless,
+                ..MpvOptions::default()
+            },
+        );
+        let token = PlayToken::new(1);
+        player.load(&root.path().join("sample.mp4"), token).unwrap();
+        assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+        let drawing = crate::web::join_qr_overlay("http://192.0.2.2:8787")
+            .unwrap()
+            .unwrap();
+        player.set_join_qr(Some(&drawing)).unwrap();
+        player.set_join_qr(None).unwrap();
+        player.play().unwrap();
+        loop {
+            match next_engine_event(&mut player) {
+                PlayerEvent::Ended(ended) => {
+                    assert_eq!(ended, token);
+                    break;
+                }
+                PlayerEvent::Error { .. } => panic!("overlay disrupted playback"),
+                PlayerEvent::Loaded(_)
+                | PlayerEvent::Position { .. }
+                | PlayerEvent::Duration { .. }
+                | PlayerEvent::SkipRequested(_) => {}
+            }
+        }
+        player.stop().unwrap();
+    });
+    timeout(Duration::from_secs(25), tasks.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
 async fn real_mpv_rejects_invalid_instrumental_and_can_retry_on_the_same_load() {
     let runtime = tokio::runtime::Handle::current();
     let mut tasks = JoinSet::new();

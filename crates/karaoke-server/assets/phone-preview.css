@@ -199,6 +199,11 @@ button:hover:not(:disabled) { background: #40345d; }
 .form-row input { flex: 1 1 11ch; }
 .profile-card { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
 .profile-card strong { min-width: 0; }
+#join-qr { display: flex; align-items: center; gap: 12px; text-align: start; font-weight: 650; border-radius: 12px; padding: 12px; }
+.qr-switch { margin-inline-start: auto; width: 42px; height: 24px; flex: none; border-radius: 16px; background: var(--surface); display: flex; align-items: center; padding: 4px; }
+.qr-switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+#join-qr[aria-pressed="true"] .qr-switch { background: var(--accent); justify-content: end; }
+#join-qr[aria-pressed="true"] .qr-switch::after { background: var(--ink); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 .caption-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; }

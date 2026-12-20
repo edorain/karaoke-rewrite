@@ -128,6 +128,25 @@ const welcome = (role = "guest", token = null) => ({
     type: "welcome", protocol_version: 1, client_id: 9, role, token,
 });
 
+test("join QR preference is shared, restored on reconnect, and cleared by idle", () => {
+    const { sockets, scheduled, states } = testClient("saved");
+    sockets[0].open();
+    sockets[0].receive(welcome());
+    sockets[0].receive(snapshot(3, [first]));
+    sockets[0].receive({ type: "join_qr", protocol_version: 1, visible: false });
+    sockets[0].receive(batch(4, { type: "playback_loading", entry: first }, { type: "join_qr_changed", visible: true }));
+    assert.equal(states.at(-1).model.state.join_qr, true);
+    sockets[0].close();
+    scheduled.shift()();
+    sockets[1].open();
+    sockets[1].receive(welcome());
+    sockets[1].receive(snapshot(4));
+    sockets[1].receive({ type: "join_qr", protocol_version: 1, visible: true });
+    assert.equal(states.at(-1).model.state.join_qr, true);
+    sockets[1].receive(batch(5, { type: "playback_idle" }));
+    assert.equal(states.at(-1).model.state.join_qr, false);
+});
+
 test("reconnect sends the saved token and last revision, then replaces state after a gap", () => {
     const { sockets, scheduled, states } = testClient("saved");
     sockets[0].open();

@@ -7,6 +7,33 @@ use crate::{
 };
 
 #[test]
+fn join_qr_frames_are_strict_and_shared() {
+    let command = r#"{"type":"command","protocol_version":1,"command_id":6,"expected_revision":null,"command":{"type":"set_join_qr","visible":true}}"#;
+    let frame = decode_client(command).unwrap();
+    assert!(
+        matches!(&frame, ClientMessage::Command { command: intent @ Intent::SetJoinQr { visible: true }, .. } if !intent.requires_host())
+    );
+    assert_eq!(encode_client(&frame).unwrap(), command);
+    assert!(decode_client(&command.replace("true", "1")).is_err());
+    assert!(decode_client(&command.replace("true", "true,\"role\":\"host\"")).is_err());
+    let state = ServerMessage::JoinQr {
+        protocol_version: VERSION,
+        visible: true,
+    };
+    assert_snapshot!(encode_server(&state).unwrap(), @r#"{"type":"join_qr","protocol_version":1,"visible":true}"#);
+    let events = ServerMessage::Event {
+        protocol_version: VERSION,
+        revision: 7,
+        events: vec![WireEvent::JoinQrChanged { visible: true }],
+    };
+    assert_snapshot!(encode_server(&events).unwrap(), @r#"{"type":"event","protocol_version":1,"revision":7,"events":[{"type":"join_qr_changed","visible":true}]}"#);
+    assert_eq!(
+        decode_server(&encode_server(&state).unwrap()).unwrap(),
+        state
+    );
+}
+
+#[test]
 fn client_message_snapshots() {
     let hello = ClientMessage::Hello {
         protocol_version: VERSION,

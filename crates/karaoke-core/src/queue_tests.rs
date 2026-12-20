@@ -55,6 +55,43 @@ fn pending_ids(state: &State) -> Vec<EntryId> {
 }
 
 #[test]
+fn shared_join_qr_is_idempotent_and_resets_when_the_queue_ends() {
+    let idle = initial_state();
+    assert!(!idle.join_qr());
+    let loading = updated(&idle, add(), &ctx(GUEST, Role::Guest, 1));
+    let shown = apply(
+        &loading,
+        Command::SetJoinQr(true),
+        &ctx(GUEST, Role::Guest, 2),
+    )
+    .unwrap();
+    assert!(shown.state.join_qr());
+    assert_eq!(shown.state.revision().get(), loading.revision().get() + 1);
+    assert_eq!(shown.events, [crate::Event::JoinQrChanged(true)]);
+    let repeated = apply(
+        &shown.state,
+        Command::SetJoinQr(true),
+        &ctx(HOST, Role::Host, 3),
+    )
+    .unwrap();
+    assert_eq!(repeated.state, shown.state);
+    assert_eq!(repeated.events, []);
+    let hidden = updated(
+        &shown.state,
+        Command::SetJoinQr(false),
+        &ctx(HOST, Role::Host, 4),
+    );
+    assert!(!hidden.join_qr());
+    let shown = updated(&hidden, Command::SetJoinQr(true), &ctx(HOST, Role::Host, 5));
+    let ended = updated(&shown, Command::Skip, &ctx(GUEST, Role::Guest, 6));
+    assert!(!ended.join_qr());
+    assert_eq!(
+        apply(&idle, Command::SetJoinQr(true), &ctx(GUEST, Role::Guest, 7)).unwrap_err(),
+        Rejection::InvalidPlaybackState
+    );
+}
+
+#[test]
 fn both_roles_can_add_duplicates_and_the_first_request_becomes_current() {
     let state = initial_state();
     let applied = apply(&state, add(), &ctx(GUEST, Role::Guest, 1)).expect("guest may add");

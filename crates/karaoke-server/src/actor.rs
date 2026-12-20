@@ -33,6 +33,8 @@ mod edits;
 #[cfg(test)]
 mod instrumental_tests;
 mod instrumentals;
+#[cfg(test)]
+mod join_qr_tests;
 mod library;
 mod mailbox;
 mod normalization;
@@ -184,6 +186,7 @@ pub(crate) struct Session {
     subtitles: subtitles::Subtitles,
     normalization: normalization::Normalization,
     player: Option<watch::Sender<Desired>>,
+    join_qr: Option<watch::Sender<bool>>,
     last_connection: u64,
     last_singer: u64,
     last_entry: u64,
@@ -213,6 +216,7 @@ impl Session {
             subtitles: subtitles::Subtitles::default(),
             normalization: normalization::Normalization::default(),
             player: None,
+            join_qr: None,
             last_connection: 0,
             last_singer: 0,
             last_entry: 0,
@@ -304,6 +308,14 @@ impl Session {
         role: WireRole,
         singer: ClientId,
     ) -> Option<()> {
+        if self.join_qr.is_some() {
+            outbound
+                .try_send(ServerMessage::JoinQr {
+                    protocol_version: VERSION,
+                    visible: self.state.join_qr(),
+                })
+                .ok()?;
+        }
         if self.downloads.enabled() {
             outbound
                 .try_send(ServerMessage::DownloadsAvailable {
@@ -525,6 +537,9 @@ impl Session {
         if let Some(outcome) = self.download_command(singer, role.into(), intent) {
             return outcome;
         }
+        if matches!(intent, Intent::SetJoinQr { .. }) && self.join_qr.is_none() {
+            return Outcome::Rejected(WireRejection::InvalidCommand);
+        }
         let command = match Command::try_from(intent.clone()) {
             Ok(command) => command,
             Err(reason) => return Outcome::Rejected(reason),
@@ -611,27 +626,18 @@ impl Session {
         let token = |state: &State| state.current().map(|current| current.play_token);
         let load_changed = token(&self.state) != token(&applied.state);
         self.downloads.forget_removed_entries(&applied.events);
+        if self.state.join_qr() != applied.state.join_qr()
+            && let Some(overlay) = &self.join_qr
+        {
+            overlay.send_replace(applied.state.join_qr());
+        }
         self.state = applied.state;
         if load_changed {
             self.reset_audio();
             self.reset_tuning();
             self.reset_normalization();
         }
-        if let Some(player) = &self.player {
-            let mut desired = Desired::from(&self.state);
-            if self.audio.starting_instrumental
-                && let Some(track) = &mut desired.track
-            {
-                track.mode = crate::player_worker::Mode::LoadingInstrumental;
-            }
-            player.send_if_modified(|previous| {
-                if *previous == desired {
-                    return false;
-                }
-                *previous = desired;
-                true
-            });
-        }
+        self.update_player();
         let revision = self.state.revision().get();
         let frame = ServerMessage::Event {
             protocol_version: VERSION,
@@ -663,6 +669,24 @@ impl Session {
             self.reconcile_loudness();
         }
         self.schedule_instrumental();
+    }
+
+    fn update_player(&self) {
+        if let Some(player) = &self.player {
+            let mut desired = Desired::from(&self.state);
+            if self.audio.starting_instrumental
+                && let Some(track) = &mut desired.track
+            {
+                track.mode = crate::player_worker::Mode::LoadingInstrumental;
+            }
+            player.send_if_modified(|previous| {
+                if *previous == desired {
+                    return false;
+                }
+                *previous = desired;
+                true
+            });
+        }
     }
 
     pub(crate) fn diagnostics(&self) -> Diagnostics {
@@ -720,6 +744,7 @@ pub(crate) async fn run_with_library(
             normalization: None,
             video_timing: None,
             subtitle_settings: None,
+            join_qr: None,
         },
         None,
         None,
@@ -754,6 +779,7 @@ pub(crate) struct LibraryWorkers {
     pub(crate) normalization: Option<NormalizationChannels>,
     pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
     pub(crate) subtitle_settings: Option<crate::player_worker::remembered::subtitles::Persistence>,
+    pub(crate) join_qr: Option<watch::Sender<bool>>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -767,6 +793,7 @@ pub(crate) async fn run_with_workers(
     let mut session = Session::from_state(state);
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
+    session.join_qr = workers.join_qr;
     session.seek.worker = seeks;
     session.tuning.worker = tuning;
     if let Some(persistence) = workers.video_timing {

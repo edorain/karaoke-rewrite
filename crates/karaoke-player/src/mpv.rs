@@ -118,6 +118,30 @@ impl MpvPlayer {
         self.active.as_ref().map(|engine| engine.token)
     }
 
+    /// Sets the application's QR drawing in the video OSD, or removes it.
+    ///
+    /// # Errors
+    /// Returns an error if the current engine cannot apply the overlay.
+    pub fn set_join_qr(&mut self, drawing: Option<&str>) -> io::Result<()> {
+        let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let command = drawing.map_or_else(
+            || json!(["osd-overlay", 42_i32, "none", ""]),
+            |data| {
+                json!([
+                    "osd-overlay",
+                    42_i32,
+                    "ass-events",
+                    data,
+                    1280_i32,
+                    720_i32,
+                    1_i32
+                ])
+            },
+        );
+        self.runtime.block_on(engine.exchange(command))?;
+        Ok(())
+    }
+
     /// Reads at most one observation, waiting up to the supplied interval.
     ///
     /// # Errors

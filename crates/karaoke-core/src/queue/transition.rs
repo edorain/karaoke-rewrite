@@ -37,6 +37,17 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
         Command::RenameSelf(name) => rename(&mut next, ctx.client, name),
         Command::SelectPicture(picture) => select_picture(&mut next, ctx.client, picture)?,
         Command::RescanLibrary | Command::SetNormalization => Vec::new(),
+        Command::SetJoinQr(visible) => {
+            if next.current().is_none() {
+                return Err(Rejection::InvalidPlaybackState);
+            }
+            if next.join_qr == visible {
+                Vec::new()
+            } else {
+                next.join_qr = visible;
+                vec![Event::JoinQrChanged(visible)]
+            }
+        }
         Command::Skip => playback::skip(&mut next)?,
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
@@ -134,6 +145,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Resume
         | Command::SelectAudio(_)
         | Command::Tune(_, _)
+        | Command::SetJoinQr(_)
         | Command::SetVolume(_) => false,
     }
 }

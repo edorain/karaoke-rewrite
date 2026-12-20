@@ -2,6 +2,7 @@ import { createSessionClient } from "./session.mjs";
 
 const connection = document.getElementById("connection");
 const join = document.getElementById("join");
+const joinHeading = document.getElementById("join-heading");
 const track = document.getElementById("track");
 const phase = document.getElementById("phase");
 const title = document.getElementById("title");
@@ -18,7 +19,8 @@ const session = createSessionClient({
     },
     onState({ state }) {
         const { type, entry } = state.playback;
-        join.hidden = Boolean(entry);
+        join.hidden = Boolean(entry) && !state.join_qr;
+        write(joinHeading, entry ? "Scan to join karaoke" : "Add a song to get started");
         track.hidden = !entry;
         if (!entry) return;
         write(phase, { loading: "Up next", playing: "Now playing", paused: "Paused" }[type]);

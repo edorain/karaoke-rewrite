@@ -40,6 +40,9 @@ const nameField = pick("singer-name");
 const saveName = pick("save-name");
 const profileName = pick("profile-name");
 const profilePicture = pick("profile-picture");
+const joinQr = pick("join-qr");
+const joinQrControl = pick("join-qr-control");
+const joinQrStatus = pick("join-qr-status");
 const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
 const queueRows = pick("queue-entries") ?? pick("queue");
@@ -242,6 +245,12 @@ function formatPosition(milliseconds) {
 
 function syncControls() {
     const phase = view?.playback.type;
+    if (joinQr) {
+        joinQrControl.hidden = view?.join_qr === undefined;
+        joinQr.disabled = !live || joinQrControl.hidden || phase === "idle";
+        joinQr.setAttribute("aria-pressed", String(phase === "idle" || view?.join_qr === true));
+        write(joinQrStatus, phase === "idle" ? "The join QR is shown while the TV is idle." : "Let new guests scan the QR code during playback.");
+    }
     renderAudio();
     renderTuning();
     renderSubtitles();
@@ -1000,6 +1009,7 @@ renameSongTitle?.addEventListener("input", () => renameSongTitle.setCustomValidi
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
 skip.addEventListener("click", () => dispatch({ type: "skip" }));
 normalizationToggle?.addEventListener("change", () => dispatch({ type: "set_normalization", enabled: normalizationToggle.checked }));
+joinQr?.addEventListener("click", () => dispatch({ type: "set_join_qr", visible: view?.join_qr !== true }));
 rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
 clearQueue?.addEventListener("click", () => clearQueueDialog.showModal());
 pick("confirm-clear-queue")?.addEventListener("click", () => {

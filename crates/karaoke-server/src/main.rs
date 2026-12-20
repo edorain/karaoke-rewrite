@@ -274,10 +274,10 @@ async fn start_library_actor(
         })
         .unzip();
     let (options, volume) = (config.mpv.clone(), config.volume);
-    let normalization = start_player_worker(
+    let (normalization, join_qr) = start_player_worker(
         workers,
         (store, audio),
-        options,
+        (options, &config.guest.origin),
         player_worker::Controls {
             desired,
             seeks: Some(seek_requests),
@@ -300,6 +300,7 @@ async fn start_library_actor(
                 normalization: Some(normalization),
                 video_timing,
                 subtitle_settings,
+                join_qr,
             },
             Some(seeks),
             Some(tuning),
@@ -358,10 +359,10 @@ async fn start_subtitle_settings(
 fn start_player_worker(
     workers: &mut JoinSet<io::Result<()>>,
     media: (FileMediaStore, Option<player_worker::AudioInput>),
-    options: karaoke_player::MpvOptions,
+    (options, guest_origin): (karaoke_player::MpvOptions, &str),
     controls: player_worker::Controls,
     lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
-) -> actor::NormalizationChannels {
+) -> (actor::NormalizationChannels, Option<watch::Sender<bool>>) {
     let (store, audio) = media;
     let (actor, shutdown) = lifetime;
     let analyzer = loudness_worker::start(
@@ -372,6 +373,7 @@ fn start_player_worker(
         shutdown.clone(),
     );
     let (normalization, plans) = watch::channel(player_worker::normalization::Plan::default());
+    let (join_qr, overlay) = start_join_qr(guest_origin);
     workers.spawn_blocking(move || {
         let sources = player_worker::Sources {
             store: &store,
@@ -380,12 +382,34 @@ fn start_player_worker(
         player_worker::run_with_normalization(
             sources,
             options,
-            (controls, Some(plans)),
+            (controls, Some(plans), overlay),
             &actor,
             &shutdown,
         )
     });
-    (analyzer, normalization)
+    ((analyzer, normalization), join_qr)
+}
+
+fn start_join_qr(
+    guest_origin: &str,
+) -> (
+    Option<watch::Sender<bool>>,
+    Option<player_worker::JoinQrOverlay>,
+) {
+    match web::join_qr_overlay(guest_origin) {
+        Ok(Some(drawing)) => {
+            let (sender, receiver) = watch::channel(false);
+            (
+                Some(sender),
+                Some(player_worker::JoinQrOverlay::new(receiver, drawing)),
+            )
+        }
+        Ok(None) => (None, None),
+        Err(error) => {
+            tracing::warn!(%error, "could not create join QR overlay");
+            (None, None)
+        }
+    }
 }
 
 struct LibraryChannels {

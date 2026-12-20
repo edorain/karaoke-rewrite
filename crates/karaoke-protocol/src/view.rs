@@ -202,6 +202,11 @@ pub enum WireEvent {
         /// Whole percentage.
         volume: u8,
     },
+    /// Shared join QR overlay visibility changed.
+    JoinQrChanged {
+        /// Whether the overlay should be visible.
+        visible: bool,
+    },
     /// The previous playback operation failed.
     PlaybackFailed {
         /// Category of failure.
@@ -252,6 +257,7 @@ impl From<&Event> for WireEvent {
             Event::VolumeChanged(volume) => Self::VolumeChanged {
                 volume: volume.get(),
             },
+            Event::JoinQrChanged(visible) => Self::JoinQrChanged { visible: *visible },
             Event::PlaybackFailed { reason, .. } => Self::PlaybackFailed {
                 reason: (*reason).into(),
             },

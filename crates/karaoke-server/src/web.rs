@@ -119,6 +119,12 @@ pub(crate) fn tv_routes(
     Ok((display.router(), banner))
 }
 
+pub(crate) fn join_qr_overlay(
+    guest_origin: &str,
+) -> Result<Option<String>, qrcode::types::QrError> {
+    Ok(tv::Display::new(guest_origin)?.overlay())
+}
+
 async fn browse_library(
     State(listener): State<Listener>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,

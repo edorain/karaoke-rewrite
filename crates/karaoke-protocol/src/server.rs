@@ -361,6 +361,13 @@ pub enum ServerMessage {
         /// Measurement status.
         analysis: WireLoudness,
     },
+    /// Shared join QR availability and current playback preference.
+    JoinQr {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// Whether the overlay should be visible.
+        visible: bool,
+    },
     /// Host-only session leveling preference and confirmed application state.
     Normalization {
         /// Protocol version.

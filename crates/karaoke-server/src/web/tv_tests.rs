@@ -90,3 +90,68 @@ fn startup_banner_suppresses_qr_for_local_only_guest_origins() {
         assert!(display.startup_banner("http://127.0.0.1:8788").is_none());
     }
 }
+
+#[test]
+#[ignore = "requires FFmpeg with libass and zbarimg"]
+fn rendered_overlay_decodes_to_the_configured_join_url() {
+    use std::{fs, process::Command};
+    let directory = tempfile::tempdir().unwrap();
+    let origin = "http://192.0.2.2:8787";
+    let drawing = Display::new(origin).unwrap().overlay().unwrap();
+    let mut ass = String::from(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+    );
+    for (layer, line) in drawing.lines().enumerate() {
+        use std::fmt::Write as _;
+        writeln!(
+            ass,
+            "Dialogue: {layer},0:00:00.00,0:00:10.00,Default,,0,0,0,,{line}"
+        )
+        .unwrap();
+    }
+    fs::write(directory.path().join("overlay.ass"), ass).unwrap();
+    let rendered = Command::new("ffmpeg")
+        .current_dir(directory.path())
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=1280x720",
+            "-vf",
+            "ass=overlay.ass",
+            "-frames:v",
+            "1",
+            "-threads",
+            "1",
+            "overlay.png",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let decoded = Command::new("zbarimg")
+        .current_dir(directory.path())
+        .args(["--quiet", "--raw", "overlay.png"])
+        .output()
+        .unwrap();
+    assert!(
+        decoded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&decoded.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(decoded.stdout).unwrap().trim(),
+        format!("{origin}/")
+    );
+    assert!(
+        Display::new("http://127.0.0.1:8787")
+            .unwrap()
+            .overlay()
+            .is_none()
+    );
+}

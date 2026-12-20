@@ -188,6 +188,11 @@ pub enum Intent {
         /// Whether automatic leveling is enabled.
         enabled: bool,
     },
+    /// Set the shared join QR visibility during playback.
+    SetJoinQr {
+        /// Whether the overlay should be visible.
+        visible: bool,
+    },
     /// Set the playback volume.
     SetVolume {
         /// Whole percentage from zero to 100.
@@ -225,6 +230,7 @@ impl Intent {
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
             | Self::SelectSubtitle { .. }
+            | Self::SetJoinQr { .. }
             | Self::SetVolume { .. } => false,
         }
     }
@@ -256,6 +262,7 @@ impl Intent {
             | Self::SetVideoOffset { .. }
             | Self::SelectSubtitle { .. }
             | Self::SetVolume { .. }
+            | Self::SetJoinQr { .. }
             | Self::SetNormalization { .. } => false,
         }
     }
@@ -285,6 +292,7 @@ impl TryFrom<Intent> for Command {
             | Intent::DeleteSong { .. }
             | Intent::CancelDownload { .. } => return Err(invalid),
             Intent::SetNormalization { .. } => Self::SetNormalization,
+            Intent::SetJoinQr { visible } => Self::SetJoinQr(visible),
             Intent::SelectPicture { picture } => Self::SelectPicture(valid_picture(picture)?),
             Intent::RenameSelf { name } => Self::RenameSelf(valid_name(name)?),
             Intent::Skip => Self::Skip,
