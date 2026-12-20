@@ -2,6 +2,7 @@
 
 ## Installation guide (2026-12-21)
 
+- The [installer plan](INSTALLER-PLAN.md) proposes an interactive setup script, Mel-Band Roformer as the recommended default on compatible NVIDIA hardware, and later prebuilt images. Implementation awaits review.
 - The [README](../README.md#installation) directs experienced Docker users to the quickstart and new users to fresh-host prerequisites. The [installation guide](DOCKER.md) includes Arch package commands, other Linux installation references, desktop checks, library setup and optional NVIDIA preparation.
 - VERIFIED. `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed. A full installation on a clean physical host remains UNVERIFIED.
 

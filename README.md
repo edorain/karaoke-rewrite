@@ -2,7 +2,7 @@
 
 A self-hosted karaoke system written in Rust. The host plays local songs on a connected TV, and guests use their phone browsers to browse the library, request songs and follow the shared queue.
 
-Local MP4 playback works offline. YouTube search and downloads require internet access. Optional instrumental preparation runs locally using a CUDA or CPU backend.
+Local MP4 playback works offline. YouTube search and downloads require internet access. For the best karaoke experience, we recommend Mel-Band Roformer on an NVIDIA GPU to prepare high-quality instrumental tracks locally.
 
 ## Installation
 
@@ -10,7 +10,7 @@ Requires an x86-64 Linux host with Wayland and PulseAudio-compatible audio.
 
 - [Quickstart](docs/DOCKER.md#quickstart) if you already use Docker Compose.
 - [Fresh-host installation](docs/DOCKER.md#fresh-host-installation) if you need to install Docker and prepare the host.
-- [Optional vocal separation](docs/DOCKER.md#enable-offline-instrumental-preparation) for NVIDIA GPU or CPU setups.
+- [Recommended Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation) on CUDA-capable NVIDIA hardware. HTDemucs and playback without separation are also supported.
 
 Once running, scan the TV QR code or open the private invitation URL. Use **Session → Open Host Controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.
 

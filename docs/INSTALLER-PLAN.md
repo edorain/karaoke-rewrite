@@ -1,0 +1,51 @@
+# Simplified installation plan
+
+Proposed for review. Target the existing x86-64 Linux Wayland deployment, with Arch as the reference host.
+
+## User experience
+
+```bash
+git clone https://github.com/edorain/karaoke-rewrite.git
+cd karaoke-rewrite
+./install.sh
+```
+
+Example prompts:
+
+```text
+Song directory [~/Music/Karaoke]:
+LAN address [192.168.1.20]:
+Vocal separation [Roformer (recommended) / HTDemucs / Off]:
+Start karaoke? [Y/n]:
+```
+
+The installer builds the selected image, starts the stack and displays the join QR. Later sessions use `docker compose up -d`, `docker compose down` and `docker compose logs karaoke` from the repository. The existing manual quickstart remains available.
+
+## Slice 1 — base installer
+
+- Use Bash and the existing Compose files. Run as the desktop user, detect whether Docker commands need sudo, and check the local Docker Engine, Compose, Buildx, Wayland and audio sockets.
+- If Docker is missing, guide the user through the documented host prerequisites. On Arch, offer to run the package installation and enable Docker after confirmation. Other distributions follow the linked installation instructions.
+- Detect UID, GID, session sockets and local IPv4 addresses. Suggest the default-route LAN address and let the user choose another when needed. Offer optional TV output selection.
+- Create the chosen library directory if needed. Generate `.env` with absolute paths and Compose-compatible quoting. For existing configuration, reuse values, preserve custom settings and confirm changes before writing. Validate the candidate configuration before replacing it atomically.
+- Build, start and verify the stack using the existing deployment check. Report an actionable error if a prerequisite or startup fails. Leave the configuration available for retry. Ask before restarting an existing running stack.
+
+## Slice 2 — recommended vocal separation
+
+- Default to Mel-Band Roformer on compatible NVIDIA hosts. Detect the GPU, offer guidance for missing NVIDIA drivers or Container Toolkit, and verify container GPU access before the CUDA build. On other hosts, offer HTDemucs CPU or basic playback.
+- Guide Roformer users to obtain the required model files from the existing documented sources and verify both checksums. Offer HTDemucs CUDA or CPU and Off as alternatives. If Roformer setup fails, let the user retry or explicitly choose an alternative.
+- Create the cache directory outside the library. Store the selected Compose override list in `.env` using [`COMPOSE_FILE`](https://docs.docker.com/compose/how-tos/environment-variables/envvars/#compose_file), so subsequent start, stop and log commands automatically use the same preset.
+
+Include both slices in the public installer experience.
+
+## Acceptance checks
+
+- Fresh setup with defaults and a custom library path containing spaces or special characters.
+- Multiple LAN interfaces, missing desktop sockets, missing Docker, and Docker requiring sudo.
+- Repeat installation preserves custom settings and files. Invalid configuration or a failed build permits retry.
+- Each preset resolves the existing service images, mounts and GPU settings correctly. Run scripted installer tests with simulated host commands and real `docker compose config` checks, followed by `just check`.
+- Compatible NVIDIA hardware defaults to Roformer. Missing GPU support or model assets produces clear recovery options.
+- On a clean reference host, launch karaoke, join from two phones, play a local song, stop and restart offline. Check each available separation preset separately.
+
+## Later release packaging
+
+Publish versioned prebuilt images to remove the first build delay. Keep the current local build path available and do not redistribute operator-supplied model weights. Decide registry, release tags and update workflow when this slice is approved.

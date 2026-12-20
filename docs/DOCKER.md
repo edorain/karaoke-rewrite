@@ -2,6 +2,8 @@
 
 Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and PulseAudio-compatible audio (such as PipeWire). If you already self-host with rootful Docker Engine and Compose, skip to the [quickstart](#quickstart).
 
+**Recommended setup:** Mel-Band Roformer on a CUDA-capable NVIDIA GPU for high-quality instrumental preparation. CPU separation and basic playback are available on other hardware.
+
 ## Fresh-host installation
 
 1. Log in to the Wayland desktop, connect the TV and confirm that sound works. Connect the host and phones to the same LAN. Keep internet access for the initial build.
@@ -56,6 +58,8 @@ If the native karaoke server is running, stop it before using the default ports.
 
 ### Build once, run offline
 
+For the recommended full experience, follow the [Roformer setup](#enable-offline-instrumental-preparation) after editing `.env`, then return to [Join and verify](#join-and-verify). For basic playback without vocal separation, run:
+
 ```bash
 docker compose config --quiet
 docker compose build karaoke
@@ -81,6 +85,8 @@ sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 Use the actual LAN address and ports from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) from the fullscreen idle step. Verify with UFW enabled and without adding a guest-port allow rule. Stop with `docker compose down`.
 
 ## Enable offline instrumental preparation
+
+Mel-Band Roformer is the recommended preset. Use HTDemucs for CPU separation or as an alternative CUDA model.
 
 For NVIDIA GPU preparation, install the driver for your GPU and Linux distribution and verify it with `nvidia-smi`. Install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (on Arch, `sudo pacman -S nvidia-container-toolkit`), then configure rootful Docker:
 
