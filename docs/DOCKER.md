@@ -1,12 +1,38 @@
-# Run karaoke with Docker Compose
+# Installation with Docker Compose
 
-This deployment targets x86-64 Linux with rootful Docker Engine and Compose, a Wayland desktop session, and a PulseAudio-compatible sound socket such as PipeWire's. Run it on the computer connected to the TV. Build or load the image before taking the machine offline.
+Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and PulseAudio-compatible audio (such as PipeWire). If you already self-host with rootful Docker Engine and Compose, skip to the [quickstart](#quickstart).
 
-## Set up the host once
+## Fresh-host installation
 
-From the repository, copy the example and edit `.env` with the library path, host LAN IPv4 address, and desktop session details.
+1. Log in to the Wayland desktop, connect the TV and confirm that sound works. Connect the host and phones to the same LAN. Keep internet access for the initial build.
+2. Install Git, curl, Docker Engine, Buildx and the Compose plugin. On Arch-based Linux, run:
+
+   ```bash
+   sudo pacman -Syu git curl docker docker-buildx docker-compose
+   sudo systemctl enable --now docker
+   ```
+
+   Other distributions can follow the [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/linux/) instructions.
+3. Verify Docker and the desktop sockets from a terminal in the desktop session:
+
+   ```bash
+   sudo docker run --rm hello-world
+   sudo docker compose version
+   test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && test -S "$XDG_RUNTIME_DIR/pulse/native"
+   ```
+
+   The socket check should exit successfully. Continue as your desktop user.
+
+## Quickstart
+
+### Set up the host once
+
+On first installation, clone the repository and create the library and configuration. If you already have the repository, work from its root.
 
 ```bash
+git clone https://github.com/edorain/karaoke-rewrite.git
+cd karaoke-rewrite
+mkdir -p "$HOME/Music/Karaoke"
 cp deploy/docker/example.env .env
 ip -br -4 addr
 id -u
@@ -14,24 +40,37 @@ id -g
 printenv XDG_RUNTIME_DIR WAYLAND_DISPLAY
 ```
 
-Use the host IP on the network the phones will join. Set `KARAOKE_LIBRARY_ROOT` to the absolute path of the folder with your MP4s. Use the desktop session's UID, GID, runtime directory and Wayland display for `KARAOKE_UID`, `KARAOKE_GID`, `KARAOKE_RUNTIME_DIR` and `KARAOKE_WAYLAND_DISPLAY`. The song directory is a writable bind mount. The configured UID and GID need write access at the library root to install downloads and at songs' parent directories to rename songs and companion subtitles. The Wayland and PulseAudio sockets are read-only bind mounts. Playback uses mpv's software Wayland output and PulseAudio output.
+Copy some MP4s into the song directory and edit `.env` with these values.
+
+| Variable | Value |
+|---|---|
+| `KARAOKE_LAN_IP` | Host IPv4 address on the phones' network |
+| `KARAOKE_LIBRARY_ROOT` | Absolute path to the song directory |
+| `KARAOKE_UID`, `KARAOKE_GID` | Output of `id -u` and `id -g` |
+| `KARAOKE_RUNTIME_DIR`, `KARAOKE_WAYLAND_DISPLAY` | Output of `printenv` above, in order |
+| `KARAOKE_MPV_SCREEN` | Optional TV output name, e.g. `HDMI-A-1` |
+
+The configured UID and GID need write access to the library and song parent directories for downloads, renames and settings. Playback uses mpv with read-only Wayland and audio socket mounts.
 
 If the native karaoke server is running, stop it before using the default ports. `KARAOKE_GUEST_PORT` and `KARAOKE_HOST_PORT` can select alternate ports. The internal relay uses host loopback port `18787`.
 
-## Build once, run offline
+### Build once, run offline
 
 ```bash
+docker compose config --quiet
 docker compose build karaoke
 docker compose up --no-build
 ```
 
-If your Docker installation requires administrator access, run these commands as `sudo docker compose …`. The `.env` file still supplies the desktop user's UID and GID to the containers. The build needs internet to retrieve the base images, Debian packages, locked Cargo dependencies and pinned yt-dlp artifact. Once `karaoke:local` exists, Compose uses the local image. To move the built image between hosts, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
+Prefix Compose commands with `sudo` if required. The containers use the desktop UID and GID from `.env`. The first build needs internet. To transfer the image to another host, use `docker save -o karaoke.tar karaoke:local` on the builder and `docker load -i karaoke.tar` on the target.
 
-Compose enables YouTube search and downloads with the packaged yt-dlp, Node.js and FFmpeg. Search and downloads need internet access from the karaoke container. Startup and local playback work offline. See [Phase 2 Compose download checks](manual-checks.md#phase-2-compose-download-check).
+Startup and local playback work offline. YouTube search and downloads need internet. The image includes yt-dlp, Node.js and FFmpeg. See [download checks](manual-checks.md#phase-2-compose-download-check).
 
-When the server starts with a LAN guest origin, mpv opens a fullscreen idle screen with a large join QR and the private session invitation URL. The same screen returns after the last playable song finishes or is skipped. Set `KARAOKE_MPV_SCREEN` in `.env` to the TV output name (for example `HDMI-A-1`) to direct both idle and song playback to it.
+### Join and verify
 
-At startup, Compose prints **Guest join URL**, **TV display**, and a scannable QR in the terminal. The QR uses the LAN address and guest port from `.env` and a fresh random invitation for this server session. The printed TV link provides a browser-based display if mpv cannot open the TV, and phones can also open the complete printed invitation link, including its fragment. Opening the LAN origin alone displays a join prompt for new guests. Admitted browsers reconnect using their stored participant token. A restart requires a new invitation. Keep the invitation and startup banner private to the participants. The TV link defaults to `http://127.0.0.1:8788/tv`. With detached startup, retrieve the banner with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` in `.env` to disable the terminal banner.
+1. Scan the fullscreen TV QR or open the complete **Guest join URL** printed at startup. If mpv cannot open the TV, use `http://127.0.0.1:8788/tv` on the host. The idle screen returns automatically after playback.
+2. Open **Session → Open Host Controls** on an admitted phone to manage the queue and library. **Return to Guest mode** keeps the same singer identity. Direct Host bookmarks use `/host` on the LAN or `http://127.0.0.1:8788/` locally.
+3. Keep the invitation private. Every admitted participant can administer the session over the trusted LAN. Browsers reconnect using their stored token, and a restart requires a fresh invitation. For detached startup, retrieve the invitation with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` to disable the terminal banner.
 
 With the default ports and the example LAN address, check the running deployment from the host with:
 
@@ -39,13 +78,23 @@ With the default ports and the example LAN address, check the running deployment
 sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 ```
 
-Use the actual guest origin from `.env`. The check verifies the LAN Host page, protected catalog, local TV routes and loopback port isolation. On each admitted phone, open **Session → Open Host Controls** to manage the shared queue and library. Use **Return to Guest mode** to return with the same singer identity. Direct LAN Host bookmarks use `/host`; new browsers need the current invitation. The existing local control and TV bookmarks continue to work on the TV computer. Everyone with the private invitation can administer the session, so share it with trusted participants. The LAN uses HTTP on the trusted household network. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the fullscreen idle screen step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
+Use the actual LAN address and ports from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) from the fullscreen idle step. Verify with UFW enabled and without adding a guest-port allow rule. Stop with `docker compose down`.
 
 ## Enable offline instrumental preparation
 
+For NVIDIA GPU preparation, install the driver for your GPU and Linux distribution and verify it with `nvidia-smi`. Install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (on Arch, `sudo pacman -S nvidia-container-toolkit`), then configure rootful Docker:
+
+```bash
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo docker run --rm --gpus all ubuntu nvidia-smi
+```
+
+Use the CPU preset below if you want to run without an NVIDIA GPU.
+
 ### Mel-Band Roformer (preferred on CUDA)
 
-Use `compose.instrumentals.roformer.yaml` with the base Compose file for the instrumental model selected in the listening study. It requires an NVIDIA GPU accessible to the container. On the reference RTX 3050 Ti Laptop GPU, separation took approximately 84–88 seconds for songs of 253–268 seconds and PyTorch reserved up to 3,084 MiB. The helper retains the source video timeline, processes float32 stereo audio at 44.1 kHz and stores 24-bit FLAC. It uses the study's CUDA autocast, overlap 4 and batch size 1 settings. The existing ten-minute job deadline still applies.
+Requires CUDA. On the reference RTX 3050 Ti Laptop GPU, a four-minute song took about 85 seconds and PyTorch reserved up to 3 GiB. Each job has a ten-minute deadline.
 
 Create an existing model directory outside the library, and place these two files in it. The container mounts it read-only. The checkpoint is supplied by the operator because its repository does not specify redistribution terms.
 
@@ -71,15 +120,11 @@ The helper checks both hashes and loads the model locally during readiness check
 
 ### HTDemucs (CUDA or CPU)
 
-Plain `docker compose up -d --build` uses `compose.yaml` and builds `karaoke:local`. That image leaves instrumental preparation disabled. Include `compose.instrumentals.yaml` to build `karaoke:instrumentals` with the Demucs runtime, the pinned HTDemucs checkpoint and the separator helper.
-
-The instrumental build defaults to CUDA 12.6 and requests GPU access. Use Docker Compose with `gpus` support and a Docker Engine configured for the NVIDIA Container Toolkit. Create a writable cache directory outside the song library and set `KARAOKE_SEPARATOR_CACHE_DIR` in `.env` to its absolute host path. The configured container UID and GID need write access there. Run the combined configuration when playback is idle. Compose replaces the karaoke container, which resets the live queue. Keep the host's internet connection on for the build and the phone and TV walkthrough.
+The base image leaves instrumental preparation disabled. The HTDemucs override packages the pinned model and defaults to CUDA 12.6 with Compose `gpus` support. Create a writable cache directory outside the library and set `KARAOKE_SEPARATOR_CACHE_DIR` to its absolute path in `.env`. Build online, while idle, because replacing the container resets the queue.
 
 ```bash
 docker compose -f compose.yaml -f compose.instrumentals.yaml up -d --build
 ```
-
-This command builds `karaoke:instrumentals` for the karaoke service and both guest relays, including on a fresh host.
 
 Use the same `-f` arguments for later starts and restarts. To confirm the running container can see the GPU, run the command below. The CUDA build disables instrumental preparation if PyTorch cannot access CUDA.
 

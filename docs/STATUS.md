@@ -1,5 +1,10 @@
 # Status
 
+## Installation guide (2026-12-21)
+
+- The [README](../README.md#installation) directs experienced Docker users to the quickstart and new users to fresh-host prerequisites. The [installation guide](DOCKER.md) includes Arch package commands, other Linux installation references, desktop checks, library setup and optional NVIDIA preparation.
+- VERIFIED. `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed. A full installation on a clean physical host remains UNVERIFIED.
+
 ## Session admission and remote host access (approved 2026-12-21)
 
 - The human approved Option A: generate a private join link per running session for all QR presentations, require the invitation for new browser identities and retain individual reconnect tokens for admitted participants. Any admitted participant can open Host controls from Session on the LAN without a PIN or approval.

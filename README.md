@@ -4,16 +4,15 @@ A self-hosted karaoke system written in Rust. The host plays local songs on a co
 
 Local MP4 playback works offline. YouTube search and downloads require internet access. Optional instrumental preparation runs locally using a CUDA or CPU backend.
 
-## Run on a Linux host
+## Installation
 
-The reference deployment uses Docker Compose, a Wayland desktop and PulseAudio-compatible audio. Follow the [Docker setup guide](docs/DOCKER.md) to configure the song directory, LAN address and desktop session, then build and start the service.
+Requires an x86-64 Linux host with Wayland and PulseAudio-compatible audio.
 
-```sh
-docker compose build karaoke
-docker compose up --no-build
-```
+- [Quickstart](docs/DOCKER.md#quickstart) if you already use Docker Compose.
+- [Fresh-host installation](docs/DOCKER.md#fresh-host-installation) if you need to install Docker and prepare the host.
+- [Optional vocal separation](docs/DOCKER.md#enable-offline-instrumental-preparation) for NVIDIA GPU or CPU setups.
 
-Open the complete private invitation URL printed at startup, or scan the QR code on the TV. After joining, open **Session → Open Host Controls** on any admitted device. A server restart requires a fresh invitation. On the TV computer, the local host controls remain at `http://127.0.0.1:8788/` and the browser TV display is at `http://127.0.0.1:8788/tv` by default.
+Once running, scan the TV QR code or open the private invitation URL. Use **Session → Open Host Controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.
 
 ## Develop locally
 
