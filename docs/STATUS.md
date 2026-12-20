@@ -7,6 +7,8 @@
 
 ## Next development slice
 
+- VERIFIED on 2026-12-20. [Transliterated catalog sorting](SPEC.md#phase-3-transliterated-catalog-sorting) uses the approved offline Pinyin dictionary for the existing A–Z and Z–A controls in both Library views. The new library regression covers mixed Latin, simplified and traditional Han titles, homophone ties in both directions, emoji fallback, original title search and stable IDs. The existing actor regression covers ordering before folder-filtered pagination. `just check` passed with 167 Rust tests passed and ten skipped, eight JavaScript tests passed and seven Python tests passed. Dependency policy and unused-dependency checks passed. UNVERIFIED on physical phones and the deployed Compose stack. Polyphonic characters use the dictionary's default reading.
+
 - The user approved the smoothed loudness envelope with the study settings in D15. [Automatic loudness leveling](SPEC.md#phase-3-automatic-loudness-leveling) now uses one bounded background analysis worker, source-versioned session caching, independent Original and Instrumental results, a media-time gain envelope and oversampled peak limiting. The host controls expose session bypass, per-variant LUFS, peak and range, plus player-confirmed leveling status. The shared pitch, tempo and volume controls retain their authority.
 - VERIFIED on the native server. The isolated Chromium and mpv check measured a synthetic MP4 at −9.9 LUFS and its fixture instrumental at −20.3 LUFS. Guest Library received no analysis data or bypass control. Two host tabs shared the bypass, and paused audio switching, pitch changes, seek and Restart retained the correct leveling state. Replacing the source without a catalog rescan caused Original to be reanalyzed at −23.9 LUFS and retired the old instrumental measurements. The new FLAC follows the existing instrumental rescan/preparation lifecycle. The full existing Chromium phone regression also passed.
 - VERIFIED. The PCM probe confirmed that an mpv time-dependent gain filter uses media timestamps on direct seeks into quiet and loud sections. Core, protocol, analyzer, player-filter and actor regressions cover host-only admission, strict frames, smoothing, gain limits, silence, queue priority, catalog rechecks without dropping active leveling, stale results and replaced-source invalidation. All eight opt-in mpv/WebSocket tests passed separately, including the new FFmpeg analysis and player test.
@@ -110,7 +112,7 @@
 
 ## Subsequent work
 
-- Localization and transliterated catalog sorting remain candidates for the next Phase 3 slice.
+- Localization remains a candidate for the next Phase 3 slice. Initial interface languages and locale selection are open decisions.
 - Verify real-music pitch and tempo and remembered settings on the deployed TV.
 - Phase 3 playback timing. Add a live audio/video sync control for the current song. Decide which roles can change the shared offset and whether to remember it for future plays.
 - Phase 1 release verification remains open. The offline walkthrough with two physical phones and the attached TV is deferred. Record fullscreen placement, TV audio, the return to the QR screen, and hosted CI evidence when available.

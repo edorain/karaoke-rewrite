@@ -149,6 +149,46 @@ fn mixed_mp4_extensions_and_unicode_titles_survive_scan_and_search() {
 }
 
 #[test]
+fn chinese_titles_sort_by_pinyin_with_original_search_and_path_ties() {
+    let (root, store) = fixture();
+    for path in [
+        "爱.mp4",
+        "安.mp4",
+        "岸.mp4",
+        "Banana.mp4",
+        "中國.mp4",
+        "中国.mp4",
+        "🎤.mp4",
+    ] {
+        fs::write(root.path().join(path), b"fixture").expect("write media fixture");
+    }
+    let catalog = Catalog::new(store.scan().expect("scan library").songs);
+    let ascending: Vec<_> = catalog.search("").map(|song| song.title.as_str()).collect();
+    assert_eq!(
+        ascending,
+        ["爱", "安", "岸", "Banana", "中国", "中國", "🎤"]
+    );
+    let descending: Vec<_> = catalog
+        .search_descending("")
+        .map(|song| song.title.as_str())
+        .collect();
+    assert_eq!(
+        descending,
+        ["🎤", "中国", "中國", "Banana", "安", "岸", "爱"]
+    );
+    assert_eq!(
+        catalog
+            .search("中国")
+            .next()
+            .expect("original title")
+            .id
+            .as_str(),
+        "中国.mp4"
+    );
+    assert_eq!(catalog.search("zhong").count(), 0);
+}
+
+#[test]
 fn non_utf8_paths_symlink_loops_and_outside_files_are_skipped() {
     let (root, store) = fixture();
     let outside = tempfile::tempdir().expect("create sibling directory");

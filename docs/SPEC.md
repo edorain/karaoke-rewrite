@@ -132,6 +132,10 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **LIB02** The folder filter lists the exact library-relative parent folders of catalogued songs. All folders is the default. A selected folder includes its direct songs only. Library root selects songs directly under the configured library root. The folder list comes from the whole catalog, independent of title search and result pagination.
 - **LIB03** Apply title search, folder selection and ordering before paging. Changing any of those controls starts at the first page. If the catalog changes while paging, replace the results from page one. If the selected folder disappears, browse all folders.
 
+## Phase 3 transliterated catalog sorting
+
+- **LIB10** In both Library views, sort A–Z and Z–A by the normalized title with mapped Han characters replaced by their default toneless Mandarin Pinyin syllables. Concatenate syllables and preserve other characters. Use the same exact relative path tiebreaker in ascending order for both directions. Titles, song IDs, folder names, and normalized original-title search retain their existing spelling and behavior. Apply the order on the server before pagination. Polyphonic characters use the dictionary's default reading, and unmapped characters keep their normalized Unicode order. The dictionary is bundled for offline operation.
+
 ## Phase 2 host controls
 
 - **HOSTUI01** The loopback host listener serves the desktop controls at `/` and redirects `/admin-preview` to `/`. The controls link to `/tv`. The guest listener serves its own layout at `/` and returns 404 for `/admin-preview` and the host stylesheet.
