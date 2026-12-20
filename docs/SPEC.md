@@ -144,6 +144,8 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **HOSTUI02** Show Now Playing, Up Next, playback controls, the queue and searchable library together on desktop. Use the host session and server intents for rescan, reorder, removal, playback, singer name and downloads. Show active download jobs with Cancel when the server reports host jobs.
 - **HOSTUI03** In the host Library, keep each song title and its actions side by side when the row has room. When space is tight, let the title use the full row width above Add, Rename and Delete. Wrap the actions within the row as needed.
 
+- **HOSTUI04** The live host queue exposes a drag handle on each pending entry when at least two are waiting, including downloading entries. Dropping on the upper or lower half of another pending row moves the dragged entry before or after it via Q02, using the displayed revision. Highlight the insertion edge during the drag. Cancel the gesture on queue redraw, connection loss or drag cancellation. Render the reordered queue only after server confirmation. Keep the existing Up and Down buttons available for keyboard and touch use.
+
 ## Phase 2 confirmed queue clear
 
 - **Q03** The host controls offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.

@@ -86,7 +86,8 @@ On the host, open `http://127.0.0.1:8788/`. Bookmarks to `/admin-preview` redire
 
 1. Select **Open TV display** and join from the TV QR on a phone. Queue several songs from the phone. Check that the host controls show the same current song, upcoming song and pending queue.
 2. Reorder two pending entries, remove one, and try Pause, Resume, Restart, Skip and Volume. Confirm the phone reflects each change. Find a song through the Library controls and rescan after adding one local file.
-3. On a native setup with downloads enabled, request a download from the guest and cancel it from the host's active jobs. Check that the guest receives the cancellation and playback continues.
+3. With at least three pending entries, drag a handle to the top half of the first row, then to the bottom half of the last row. Check the insertion indicator and confirm the new order on the phone, including Up Next. Cancel a drag with Escape, then start another while a guest adds or removes a request. Confirm that the cancelled gestures leave the remaining order intact. Try the Up and Down buttons with the keyboard.
+4. On a native setup with downloads enabled, request a download from the guest and cancel it from the host's active jobs. Check that the guest receives the cancellation and playback continues.
 
 ## Automated release checks
 

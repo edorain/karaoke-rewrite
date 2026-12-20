@@ -129,6 +129,7 @@ let live = false;
 let view = null;
 let member = null;
 let revision = null;
+let queueDrag = null;
 let nextOffset = null;
 let libraryRevision = null;
 let instrumentals = null;
@@ -356,6 +357,8 @@ function syncControls() {
     more.disabled = !live || browseRequest !== null;
     syncDownloadControls();
     if (!live) {
+        cancelQueueDrag();
+        for (const handle of queueRows.querySelectorAll(".queue-drag-handle")) handle.draggable = false;
         if (renameSongDialog?.open) renameSongDialog.close();
         if (deleteSongDialog?.open) deleteSongDialog.close();
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
@@ -594,7 +597,70 @@ function row(title, subtitle, actions, song) {
     return item;
 }
 
+function clearQueueDropIndicator() {
+    for (const item of queueRows.querySelectorAll(".drop-before, .drop-after")) {
+        item.classList.remove("drop-before", "drop-after");
+    }
+}
+
+function cancelQueueDrag() {
+    queueDrag?.row.classList.remove("dragging");
+    queueDrag = null;
+    clearQueueDropIndicator();
+}
+
+function enableQueueDrag(item, entry) {
+    const handle = document.createElement("span");
+    handle.className = "queue-drag-handle";
+    handle.textContent = "⠿";
+    handle.title = "Drag to reorder";
+    handle.setAttribute("aria-hidden", "true");
+    handle.draggable = live;
+    item.prepend(handle);
+
+    handle.addEventListener("dragstart", event => {
+        if (!live || member.role !== "host" || !event.dataTransfer) {
+            event.preventDefault();
+            return;
+        }
+        cancelQueueDrag();
+        queueDrag = { row: item, entryId: entry.entry_id };
+        item.classList.add("dragging");
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", String(entry.entry_id));
+    });
+    handle.addEventListener("dragend", cancelQueueDrag);
+
+    const before = event => {
+        const bounds = item.getBoundingClientRect();
+        return event.clientY < bounds.top + bounds.height / 2;
+    };
+    item.addEventListener("dragover", event => {
+        if (!queueDrag || !live || member.role !== "host") return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        clearQueueDropIndicator();
+        if (queueDrag.row !== item) item.classList.add(before(event) ? "drop-before" : "drop-after");
+    });
+    item.addEventListener("dragleave", event => {
+        if (!item.contains(event.relatedTarget)) item.classList.remove("drop-before", "drop-after");
+    });
+    item.addEventListener("drop", event => {
+        if (!queueDrag || !live || member.role !== "host") return;
+        event.preventDefault();
+        const id = queueDrag.entryId;
+        cancelQueueDrag();
+        if (id === entry.entry_id) return;
+        const remaining = view.pending.filter(pending => pending.entry_id !== id);
+        const target = remaining.findIndex(pending => pending.entry_id === entry.entry_id);
+        if (target < 0) return;
+        const after = before(event) ? remaining[target - 1]?.entry_id ?? null : entry.entry_id;
+        dispatch({ type: "reorder", entry: id, after }, revision);
+    });
+}
+
 function renderQueue() {
+    cancelQueueDrag();
     const pending = view.pending;
     const isHost = member.role === "host";
     const entries = pending.map((entry, index) => {
@@ -614,7 +680,9 @@ function renderQueue() {
                 type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
             }, `Remove ${entry.title}`));
         }
-        return row(entry.title, queueSubtitle(entry), actions, entry.song_id);
+        const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id);
+        if (isHost && pending.length > 1) enableQueueDrag(item, entry);
+        return item;
     });
     queueRows.replaceChildren(...entries);
     write(queueCount, pending.length ? `(${pending.length})` : "");

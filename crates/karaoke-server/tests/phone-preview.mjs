@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkQueueDrag } from "./queue-drag.mjs";
 import { checkPitchTempo } from "./pitch-tempo.mjs";
 import { checkSavedVideoTiming, checkVideoTiming } from "./video-timing.mjs";
 import { execFileSync, spawn } from "node:child_process";
@@ -722,6 +723,7 @@ exec mpv "$@"
     assert.equal(await alex.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Third");
     assert.equal(await maya.js("document.querySelector('#queue-entries button').getAttribute('aria-label')"), "Remove Second");
     await host.wait("document.querySelector('#queue button[aria-label=\"Move Second down\"]') !== null");
+    await checkQueueDrag(host, alex, maya);
     await page(alex, "youtube");
     assert.equal(await alex.js("document.querySelector('#youtube-search-form').hidden"), true);
     assert.equal(await alex.js("document.querySelector('#youtube-availability').hidden"), false);

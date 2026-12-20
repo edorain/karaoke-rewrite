@@ -1,12 +1,19 @@
 # Status
 
+## Host drag-and-drop queue reordering (2026-12-20)
+
+- [x] [HOSTUI04](SPEC.md#phase-2-host-controls) adds host-only pending-row drag handles and insertion indicators, using the existing stable-ID reorder command and displayed revision. Up and Down remain available. Queue redraw, disconnect and drag cancellation clear the gesture. Server-confirmed updates determine the order on every client.
+- VERIFIED. The new Chromium regression failed on the original server and passed after implementation. It covers movement to the front and back, shared host and two-guest ordering, preserved current playback, same-row drops, cancellation, concurrent removal and Up/Down fallback. The existing Chromium workflows also passed. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Physical mouse and touch interactions, non-Chromium browser engines, and deployment to the running Compose stack. The browser regression dispatches drag events with a DataTransfer object. See the [manual walkthrough](manual-checks.md#phase-2-host-controls).
+- Next development slice. UI polish review.
+
 ## Automatic fullscreen TV idle QR (2026-12-20)
 
 - [x] [S01](SPEC.md#session-and-library) automatically presents the locally generated join QR, LAN URL and invitation in fullscreen mpv when the configured library is idle. The player worker owns the idle subprocess, stops it before loading a song and restores it when playback returns to Idle. Both windows use the configured `KARAOKE_MPV_SCREEN`. The browser and terminal join displays remain available.
 - VERIFIED. A new default Rust test checks idle QR content and loopback suppression. A new opt-in real mpv test checks idle-to-song-to-idle process ownership without exposing an idle playback generation. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests and seven Python tests passed. Dependency policy and unused-dependency checks passed. All twelve opt-in Rust tests passed separately.
 - VERIFIED. An isolated 1280×720 virtual Wayland output with the native server and mpv's software Wayland driver displayed a QR that zbarimg decoded to the exact configured guest URL. A host WebSocket queued a red video fixture, verified its displayed frame and decoded the full idle QR again after natural EOF and after Skip. The server exited cleanly. The existing offline container image's mpv supports the idle screensaver inhibition option.
 - UNVERIFIED. Physical TV output selection, QR scanning by physical phones and a rebuilt live Compose deployment. An idle display startup failure is logged, and the next idle period retries presentation. The [manual walkthrough](manual-checks.md#offline-tv-and-two-phones) covers physical acceptance.
-- Next development slice: host drag-and-drop queue reordering.
+- The next slice, host drag-and-drop queue reordering, is recorded above.
 
 ## Advanced normalization settings (2026-12-20)
 

@@ -102,6 +102,22 @@ main:has(.download-banner:not([hidden])) .host-stack > section {
 .host-workspace .row-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .host-workspace .row-actions:empty { display: none; }
 .host-workspace .row-actions button { padding-inline: 11px; }
+.queue-drag-handle {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    min-height: 44px;
+    color: var(--muted);
+    font-size: 24px;
+    cursor: grab;
+    user-select: none;
+}
+.queue-drag-handle[draggable="false"] { cursor: default; opacity: .5; }
+#queue .dragging { opacity: .5; }
+#queue .dragging .queue-drag-handle { cursor: grabbing; }
+#queue .drop-before { box-shadow: 0 -3px var(--accent); }
+#queue .drop-after { box-shadow: 0 3px var(--accent); }
 .host-workspace #youtube-acquisition { display: grid; gap: 12px; }
 
 @media (min-width: 840px) {
