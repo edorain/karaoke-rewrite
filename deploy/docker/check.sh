@@ -26,8 +26,15 @@ expect_status() {
 }
 
 expect_status "$guest_origin/health" 204
+expect_status "$guest_origin/host" 200
+expect_status "$guest_origin/host/assets/host.css" 200
+expect_status "$guest_origin/library" 401
 expect_status "$guest_origin/tv" 404
+expect_status "$guest_origin/tv/join.svg" 404
+expect_status "$guest_origin/debug/state" 404
 expect_status "$host_origin/health" 204
+expect_status "$host_origin/" 200
+expect_status "$host_origin/admin-preview" 308
 expect_status "$host_origin/tv" 200
 expect_status "$host_origin/tv/join.svg" 200
 
@@ -36,4 +43,4 @@ if [ "$guest_port" != "$host_port" ] && status "$guest_address:$host_port/health
     exit 1
 fi
 
-printf 'Guest port responds, and the TV and admin port stay local.\n'
+printf 'LAN Guest and Host pages respond, catalog admission is required, and TV and local Host routes stay local.\n'

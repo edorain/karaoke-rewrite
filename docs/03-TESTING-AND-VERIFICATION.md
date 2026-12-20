@@ -32,6 +32,8 @@ Name each test after the scenario. These must exist before the related feature i
 - Queue empties while playing the last song, then a new song is added while idle.
 - Guest attempts every host-only command: all rejected, state unchanged, rejection reason correct. Host succeeds.
 - A client sends a forged role or someone else's `entry_id` for removal: rejected.
+- A LAN browser without valid credentials cannot join or read the catalog. A current invitation admits a new Guest; a previous session's credentials fail.
+- An admitted participant opens LAN Host mode with the same identity, performs Host commands, and returns to Guest mode. Concurrent Host connections preserve queue ownership; Guest connections reject Host-only commands and cached receipts. Wrong Origin and unauthenticated TV access are rejected.
 - Slow client: its outbound channel fills, it is dropped and resyncs, other clients and the actor are unaffected.
 - Malformed, oversized, unknown-field, and wrong-version messages: rejected without crashing.
 - Library with Unicode titles (CJK, accents, combining marks, emoji): preserved on display, findable by normalized search.

@@ -13,7 +13,7 @@ docker compose build karaoke
 docker compose up --no-build
 ```
 
-Open the host's printed guest URL on phones, or scan the QR code on the TV. By default the host controls are at `http://127.0.0.1:8788/` and the TV display is at `http://127.0.0.1:8788/tv`.
+Open the complete private invitation URL printed at startup, or scan the QR code on the TV. After joining, open **Session → Open Host Controls** on any admitted device. A server restart requires a fresh invitation. On the TV computer, the local host controls remain at `http://127.0.0.1:8788/` and the browser TV display is at `http://127.0.0.1:8788/tv` by default.
 
 ## Develop locally
 
@@ -23,7 +23,7 @@ Install Rust through rustup using the pinned [toolchain](rust-toolchain.toml). N
 KARAOKE_LIBRARY_ROOT="/path/to/songs" cargo run --locked -p karaoke-server
 ```
 
-The local guest page is at `http://127.0.0.1:8787/`. The host and TV URLs are the same as in the Compose deployment.
+The local guest page is at `http://127.0.0.1:8787/`. Open the local TV page to obtain the session invitation. The host and TV URLs are the same as in the Compose deployment.
 
 Install the verification tools listed in [the CI workflow](.github/workflows/check.yml), plus Node.js, Python 3 and Docker Compose. The configuration tests use the Compose CLI without starting containers or requiring a GPU.
 

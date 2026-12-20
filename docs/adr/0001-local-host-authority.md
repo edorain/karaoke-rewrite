@@ -1,8 +1,8 @@
 # D1 · Local host authority
 
-Status: Accepted · 2026-12-12 · User decision
+Status: Superseded by ADR 0015 · Originally accepted 2026-12-12
 
-The user approved [session invitation and host authority](0015-session-invitation-authority.md) on 2026-12-21. Session admission now follows ADR 0015. This ADR governs Host authority until the remote Host mode cutover.
+The user approved [session invitation and host authority](0015-session-invitation-authority.md) on 2026-12-21. Session admission and Host authority now follow ADR 0015. The decision below records the original policy.
 
 ## Decision
 

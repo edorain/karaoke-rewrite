@@ -40,7 +40,7 @@ Applied { state: State, events: Vec<Event> }
 - A client is identified by an opaque, server-issued, random 128-bit token stored in the browser (not an IP, not a username).
 - New LAN identities require the random invitation generated at server startup (ADR 0015). It is distinct from participant tokens and appears in the fragment of the private join URL. The actor validates participant tokens for protected LAN HTTP requests. Both credentials expire at restart. Local TV routes require the configured Host and loopback peer.
 - One client may hold many connections (second tab, reconnect). Connections are tracked per connection id, clients per token.
-- Roles: `Host`, `Guest`. A client cannot claim a role. Under D1, the LAN `/ws` endpoint grants Guest and `/host/ws` grants Host only after validating an existing participant token. New invited identities start as Guest on either endpoint. The loopback Host listener remains available until deployment cutover. The actor stores the granted role per connection and checks it on every command, including retries.
+- Roles: `Host`, `Guest`. A client cannot claim a role. Under D1, the LAN `/ws` endpoint grants Guest and `/host/ws` grants Host only after validating an existing participant token. New invited identities start as Guest on either endpoint. The dedicated loopback Host listener retains local Host access and serves the protected TV and development diagnostics. Existing local bookmarks remain valid. The actor stores the granted role per connection and checks it on every command, including retries.
 - Display names are cosmetic and not unique.
 
 ## 5. Permissions

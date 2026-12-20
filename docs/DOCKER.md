@@ -39,7 +39,7 @@ With the default ports and the example LAN address, check the running deployment
 sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 ```
 
-Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the fullscreen idle screen step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
+Use the actual guest origin from `.env`. The check verifies the LAN Host page, protected catalog, local TV routes and loopback port isolation. On each admitted phone, open **Session → Open Host Controls** to manage the shared queue and library. Use **Return to Guest mode** to return with the same singer identity. Direct LAN Host bookmarks use `/host`; new browsers need the current invitation. The existing local control and TV bookmarks continue to work on the TV computer. Everyone with the private invitation can administer the session, so share it with trusted participants. The LAN uses HTTP on the trusted household network. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the fullscreen idle screen step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
 
 ## Enable offline instrumental preparation
 
@@ -103,12 +103,12 @@ The worker starts preparing the library on startup and gives the current and que
 `docker compose logs --since 10m --tail 200 karaoke guest-socket guest-publish` shows recent activity from the server and both relay services. The startup banner goes to stdout and the server's `tracing` events go to stderr. Compose includes both streams. In listener events, `origin` is the browser address and `bind_address` is the socket the server opened. The guest bind address of `127.0.0.1:18787` is the internal relay target.
 
 - Use INFO for startup and shutdown, library scan totals, and download start and finish. Use WARN for recoverable problems such as a failed song or scan, and ERROR when the service cannot start or continue.
-- Keep command outcomes and connection details at DEBUG for troubleshooting. Include stable IDs and the revision where applicable so a queue incident can be traced across the actor and player. Leave tokens, raw WebSocket payloads, and download URL query strings out of logs. Review filenames and LAN addresses before sharing logs.
+- Keep command outcomes and connection details at DEBUG for troubleshooting. Include stable IDs and the revision where applicable so a queue incident can be traced across the actor and player. Leave tokens, raw WebSocket payloads, and download URL query strings out of logs. Review filenames and LAN addresses before sharing logs. Remove the private invitation URL and startup QR from any shared log excerpt.
 - For a long-running deployment, configure Docker log rotation so logs have a bounded disk footprint. Collect the relevant time window from the server and relays when reporting a join or playback failure.
 
 ## Network layout
 
-The karaoke process uses the host network namespace. Its admin listener binds directly to host loopback, as required by [D1](adr/0001-local-host-authority.md). Its guest listener is also loopback-only. A guest-only relay carries connections from Docker's published LAN port to that guest listener over a private Unix socket shared between the two relay services. The phone API assigns Guest authority on that route. The Compose file publishes only the guest port, on the configured LAN address. The relays use separate containers so each service can manage one foreground process.
+The karaoke process uses the host network namespace. The local Host listener binds directly to host loopback, and the LAN-facing listener binds to internal loopback port 18787. A relay carries connections from Docker's published LAN port to that listener over a private Unix socket shared between the two relay services. Both Guest and authenticated Host mode use the published LAN origin under [D1](adr/0015-session-invitation-authority.md). The LAN WebSocket endpoints are `/ws` for Guest and `/host/ws` for Host. The latter requires an existing participant token to grant Host. The Compose file publishes only the LAN port on the configured LAN address. Keep the local Host listener outside the relay so the TV and diagnostics stay local. Existing Compose environment variable names and port defaults are retained.
 
 ## Remembered video timing
 
