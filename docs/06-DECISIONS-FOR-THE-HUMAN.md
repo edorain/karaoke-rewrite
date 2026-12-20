@@ -1,6 +1,6 @@
 # Design decisions
 
-D1–D4 record the household policy. D5–D12 were selected under delegated authority. D13 records household download policy and the delegated operating rules. D14 records the approved shared pitch and tempo policy. Acceptance records design intent. Runtime behavior remains UNVERIFIED.
+D1–D4 record the household policy. D5–D12 were selected under delegated authority. D13 records household download policy and the delegated operating rules. D14 records the approved shared pitch and tempo policy. D15 records the approved loudness normalization controls. Acceptance records design intent. Runtime behavior remains UNVERIFIED.
 
 | ID | Accepted decision |
 |---|---|
@@ -18,3 +18,4 @@ D1–D4 record the household policy. D5–D12 were selected under delegated auth
 | D12 | [Download tool](adr/0012-download-tool.md) — Use external yt-dlp for Phase 2. Pin the initial evaluation release to 2026.12.06. Record the exact release and artifact digest in packaging, check the version before enabling jobs, and update only through a reviewed change. |
 | D13 | [Download requests](SPEC.md#phase-2-first-slice-pasted-url-downloads) — Let guests and the host request downloads. Let the host cancel shared jobs. Bound work and report outcomes privately to each requester. Share requests for identical copies of a video. Keep separate copies for different settings and include creator captions when available and selected. See [download quality and captions](SPEC.md#phase-2-third-slice-download-quality-and-captions). |
 | D14 | [Shared pitch and tempo](SPEC.md#phase-3-shared-pitch-and-tempo) — Both roles may adjust the current song, within ±6 semitones and 75–125% tempo, provided neutral settings bypass additional audio processing. Remembered settings must follow a successful host rename, be removed on deletion and invalidated on source replacement. |
+| D15 | [Automatic loudness leveling](STATUS.md#next-development-slice) — Enable normalization by default. Only the host may toggle the shared normalization bypass, which lasts for the running session. Retain the shared volume control for guests and host. Choose target loudness, gain limits and dynamics after auditioning the study copies. |
