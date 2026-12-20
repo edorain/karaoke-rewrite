@@ -1,11 +1,22 @@
 # Status
 
+## UI polish review (2026-12-20)
+
+- [x] Reviewed the current guest and host layouts with the existing Chromium and headless mpv regression, plus viewport measurements, screenshots and a queue keyboard-focus probe during playback.
+- VERIFIED. Host Pause uses the dark primary-button foreground on a dark card background because the guest-specific ID selector overrides its accent background. The calculated contrast is approximately 1.03:1. Scope the guest transport styling to the guest interface and verify Pause and Resume at rest and on hover.
+- VERIFIED. Host playback controls occupy 428 CSS pixels during playback even with normalization settings collapsed and no active subtitle track. At 1366 × 768, 1024 × 600 and 840 × 520 the space below the sticky panel is 330, 162 and 82 pixels respectively. Recommend keeping transport, current and next song, and download feedback accessible while moving detailed tuning into a compact expandable section. Verify usable library and queue controls at the shorter desktop heights, including with active lyrics and download feedback.
+- VERIFIED. Guest Queue's Coming up heading starts at y=585 at both 320 × 568 and 390 × 844, while the dock begins at y=498 and y=774 respectively. A guest on the smaller viewport must scroll before seeing any pending entries. Recommend keeping core playback controls visible and grouping pitch, tempo, subtitles, lyric lookup and timing in a collapsible playback-settings section. Verify that a pending entry is immediately visible at 320 × 568, with every existing control still reachable.
+- VERIFIED. Focusing the host queue's Move Second down button and successfully reordering moves focus to the document body. The queue redraw replaces its buttons. Recommend restoring keyboard focus by stable entry ID and action after a confirmed reorder, with a logical fallback when that action is no longer available. Verify continued keyboard operation after local and remote queue edits.
+- Recommended implementation order: correct host Pause/Resume contrast, then preserve queue keyboard focus, then review the compact host and guest playback layouts with the human before implementing their presentation changes. Localization remains the lowest priority.
+- VERIFIED. The existing Chromium regression and temporary review probe both ran through the guest and host workflows, including queue drag, library edits, playback tuning, reconnect and download feedback. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests and seven Python tests passed. Dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Physical phone and TV interaction, assistive technology, browser engines beyond Chromium, and deployed Compose layout. The proposed layout changes require review with the human.
+
 ## Host drag-and-drop queue reordering (2026-12-20)
 
 - [x] [HOSTUI04](SPEC.md#phase-2-host-controls) adds host-only pending-row drag handles and insertion indicators, using the existing stable-ID reorder command and displayed revision. Up and Down remain available. Queue redraw, disconnect and drag cancellation clear the gesture. Server-confirmed updates determine the order on every client.
 - VERIFIED. The new Chromium regression failed on the original server and passed after implementation. It covers movement to the front and back, shared host and two-guest ordering, preserved current playback, same-row drops, cancellation, concurrent removal and Up/Down fallback. The existing Chromium workflows also passed. `just check` passed with 190 Rust tests passed and twelve skipped, eight JavaScript tests and seven Python tests passed. Dependency policy and unused-dependency checks passed.
 - UNVERIFIED. Physical mouse and touch interactions, non-Chromium browser engines, and deployment to the running Compose stack. The browser regression dispatches drag events with a DataTransfer object. See the [manual walkthrough](manual-checks.md#phase-2-host-controls).
-- Next development slice. UI polish review.
+- UI polish review is recorded above.
 
 ## Automatic fullscreen TV idle QR (2026-12-20)
 
