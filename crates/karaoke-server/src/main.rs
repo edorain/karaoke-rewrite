@@ -382,7 +382,7 @@ fn start_player_worker(
         shutdown.clone(),
     );
     let (normalization, plans) = watch::channel(player_worker::normalization::Plan::default());
-    let (join_qr, overlay) = start_join_qr(guest_origin);
+    let (join_qr, overlay) = start_join_qr(guest_origin, options.output);
     workers.spawn_blocking(move || {
         let sources = player_worker::Sources {
             store: &store,
@@ -401,16 +401,28 @@ fn start_player_worker(
 
 fn start_join_qr(
     guest_origin: &str,
+    output: karaoke_player::MpvOutput,
 ) -> (
     Option<watch::Sender<bool>>,
     Option<player_worker::JoinQrOverlay>,
 ) {
     match web::join_qr_overlay(guest_origin) {
         Ok(Some(drawing)) => {
+            let idle = if output == karaoke_player::MpvOutput::Fullscreen {
+                match web::idle_qr_overlay(guest_origin) {
+                    Ok(idle) => idle,
+                    Err(error) => {
+                        tracing::warn!(%error, "could not create idle QR overlay");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             let (sender, receiver) = watch::channel(false);
             (
                 Some(sender),
-                Some(player_worker::JoinQrOverlay::new(receiver, drawing)),
+                Some(player_worker::JoinQrOverlay::new(receiver, drawing, idle)),
             )
         }
         Ok(None) => (None, None),

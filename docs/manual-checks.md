@@ -34,12 +34,12 @@ KARAOKE_LIBRARY_ROOT="/path/to/songs" \
 cargo run --locked --offline -p karaoke-server
 ```
 
-Open `http://127.0.0.1:8788/` on the host and select **Open TV display**. Move the new tab to the TV and press F11 for fullscreen. You can also open `http://127.0.0.1:8788/tv` directly. Keep the host controls open in another tab or window. Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output.
+Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output. Confirm the fullscreen idle screen opens automatically on the TV with no browser interaction. Open `http://127.0.0.1:8788/` on the host for playback controls. The **Open TV display** link remains available for the browser view, including the incoming title and singer during loading.
 
 1. Confirm the idle screen shows the host's LAN URL and a scannable QR. Join from both phones, give them distinct singer names, and search for local songs.
 2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.
 3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
-4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen.
+4. With at least two pending songs, use the host controls to reorder them, then skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes.
 
 ## Phase 2 native download check
 

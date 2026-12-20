@@ -155,3 +155,20 @@ fn rendered_overlay_decodes_to_the_configured_join_url() {
             .is_none()
     );
 }
+
+#[test]
+fn idle_tv_drawing_contains_join_url_and_large_centered_qr() {
+    let origin = "http://192.0.2.2:8787";
+    let drawing = Display::new(origin).unwrap().idle_overlay().unwrap();
+    assert!(drawing.contains("Add a song to get started"));
+    assert!(drawing.contains(&format!("{origin}/")));
+    assert!(drawing.contains("\\pos(640,100)"));
+    assert!(drawing.contains("\\pos(640,610)"));
+    assert!(drawing.contains("\\p1"));
+    assert!(
+        Display::new("http://127.0.0.1:8787")
+            .unwrap()
+            .idle_overlay()
+            .is_none()
+    );
+}

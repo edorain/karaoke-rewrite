@@ -79,6 +79,7 @@ pub struct MpvPlayer {
     runtime: Handle,
     options: MpvOptions,
     active: Option<Engine>,
+    idle: Option<Engine>,
     volume: Option<Volume>,
 }
 
@@ -90,6 +91,7 @@ impl MpvPlayer {
             runtime,
             options,
             active: None,
+            idle: None,
             volume: None,
         }
     }
@@ -105,9 +107,12 @@ impl MpvPlayer {
     /// subprocess or its private IPC stream cannot start.
     pub fn load_file(&mut self, media: File, token: PlayToken) -> io::Result<()> {
         self.stop()?;
-        let engine =
-            self.runtime
-                .block_on(Engine::start(&self.options, media, token, self.volume))?;
+        let engine = self.runtime.block_on(Engine::start(
+            &self.options,
+            Some(media),
+            token,
+            self.volume,
+        ))?;
         self.active = Some(engine);
         Ok(())
     }
@@ -124,21 +129,26 @@ impl MpvPlayer {
     /// Returns an error if the current engine cannot apply the overlay.
     pub fn set_join_qr(&mut self, drawing: Option<&str>) -> io::Result<()> {
         let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
-        let command = drawing.map_or_else(
-            || json!(["osd-overlay", 42_i32, "none", ""]),
-            |data| {
-                json!([
-                    "osd-overlay",
-                    42_i32,
-                    "ass-events",
-                    data,
-                    1280_i32,
-                    720_i32,
-                    1_i32
-                ])
-            },
-        );
-        self.runtime.block_on(engine.exchange(command))?;
+        self.runtime
+            .block_on(engine.exchange(qr_command(drawing)))?;
+        Ok(())
+    }
+
+    /// Presents the idle join screen using a supervised, paused background.
+    /// It has no active song generation and is stopped before loading a song.
+    /// # Errors
+    /// Returns an error if the background or its overlay cannot be loaded.
+    pub fn show_idle(&mut self, drawing: &str) -> io::Result<()> {
+        self.stop()?;
+        let idle = self.runtime.block_on(async {
+            let mut engine = Engine::start(&self.options, None, PlayToken::new(0), None).await?;
+            if let Err(error) = engine.present_idle(drawing).await {
+                engine.stop().await?;
+                return Err(error);
+            }
+            Ok::<_, io::Error>(engine)
+        })?;
+        self.idle = Some(idle);
         Ok(())
     }
 
@@ -221,6 +231,9 @@ impl Player for MpvPlayer {
     }
 
     fn stop(&mut self) -> io::Result<()> {
+        if let Some(idle) = self.idle.take() {
+            self.runtime.block_on(idle.stop())?;
+        }
         self.active
             .take()
             .map_or(Ok(()), |engine| self.runtime.block_on(engine.stop()))
@@ -246,13 +259,14 @@ struct Engine {
 impl Engine {
     async fn start(
         options: &MpvOptions,
-        media: File,
+        media: Option<File>,
         token: PlayToken,
         volume: Option<Volume>,
     ) -> io::Result<Self> {
         let (local, remote) = SocketPair::pair()?;
         local.set_nonblocking(true)?;
         let ipc = UnixStream::from_std(local)?;
+        let song = media.is_some();
         let child = spawn(options, media, remote, volume)?;
         let mut engine = Self {
             child,
@@ -268,11 +282,40 @@ impl Engine {
             loudness: None,
             queued: VecDeque::new(),
         };
-        if let Err(error) = engine.begin_load(options.output).await {
+        let load = if song {
+            engine.begin_load(options.output).await
+        } else {
+            engine
+                .send(json!([
+                    "loadfile",
+                    "av://lavfi:color=c=0x141321:s=1280x720:r=1",
+                    "replace"
+                ]))
+                .await
+        };
+        if let Err(error) = load {
             engine.stop().await?;
             return Err(error);
         }
         Ok(engine)
+    }
+
+    async fn present_idle(&mut self, drawing: &str) -> io::Result<()> {
+        loop {
+            match self.poll_event(Duration::from_millis(100)).await? {
+                Some(PlayerEvent::Loaded(_)) => break,
+                Some(PlayerEvent::Error { kind, .. }) => return Err(kind.into()),
+                Some(PlayerEvent::Ended(_)) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Some(
+                    PlayerEvent::SkipRequested(_)
+                    | PlayerEvent::Duration { .. }
+                    | PlayerEvent::Position { .. },
+                )
+                | None => {}
+            }
+        }
+        self.exchange(qr_command(Some(drawing))).await?;
+        Ok(())
     }
 
     async fn begin_load(&mut self, output: MpvOutput) -> io::Result<()> {
@@ -350,7 +393,7 @@ impl Engine {
 
 fn spawn(
     options: &MpvOptions,
-    media: File,
+    media: Option<File>,
     remote: SocketPair,
     volume: Option<Volume>,
 ) -> io::Result<Child> {
@@ -378,8 +421,6 @@ fn spawn(
         "--sub-back-color=#D9000000",
         "--sub-shadow-offset=2",
         "--cover-art-auto=no",
-        "--demuxer=lavf",
-        "--demuxer-lavf-format=mov",
         "--load-unsafe-playlists=no",
     ]);
     match options.output {
@@ -396,12 +437,34 @@ fn spawn(
     if let Some(volume) = volume {
         command.arg(format!("--volume={}", volume.get()));
     }
+    if media.is_some() {
+        command.args(["--demuxer=lavf", "--demuxer-lavf-format=mov"]);
+    } else {
+        command.args(["--no-audio", "--stop-screensaver=always"]);
+    }
     command
-        .stdin(Stdio::from(media))
+        .stdin(media.map_or_else(Stdio::null, Stdio::from))
         .stdout(Stdio::from(OwnedFd::from(remote)))
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
+}
+
+fn qr_command(drawing: Option<&str>) -> Value {
+    drawing.map_or_else(
+        || json!(["osd-overlay", 42_i32, "none", ""]),
+        |data| {
+            json!([
+                "osd-overlay",
+                42_i32,
+                "ass-events",
+                data,
+                1280_i32,
+                720_i32,
+                1_i32
+            ])
+        },
+    )
 }
 
 // Keep partial bytes across timeout cancellation. fill_buf itself is cancel safe.

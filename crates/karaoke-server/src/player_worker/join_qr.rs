@@ -10,14 +10,36 @@ pub(crate) struct JoinQrOverlay {
     desired: watch::Receiver<bool>,
     drawing: String,
     applied: Option<(PlayToken, bool)>,
+    idle: Option<String>,
+    idle_attempted: bool,
 }
 
 impl JoinQrOverlay {
-    pub(crate) const fn new(desired: watch::Receiver<bool>, drawing: String) -> Self {
+    pub(crate) const fn new(
+        desired: watch::Receiver<bool>,
+        drawing: String,
+        idle: Option<String>,
+    ) -> Self {
         Self {
             desired,
             drawing,
             applied: None,
+            idle,
+            idle_attempted: false,
+        }
+    }
+
+    pub(super) fn sync_idle(&mut self, player: &mut MpvPlayer, track: Option<&Selection>) {
+        if track.is_some() {
+            self.idle_attempted = false;
+        } else if !self.idle_attempted
+            && let Some(drawing) = &self.idle
+        {
+            self.idle_attempted = true;
+            match player.show_idle(drawing) {
+                Ok(()) => tracing::info!("idle TV display started"),
+                Err(error) => tracing::warn!(%error, "idle TV display failed"),
+            }
         }
     }
 

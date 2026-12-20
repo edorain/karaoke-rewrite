@@ -29,7 +29,9 @@ If your Docker installation requires administrator access, run these commands as
 
 Compose enables YouTube search and downloads with the packaged yt-dlp, Node.js and FFmpeg. Search and downloads need internet access from the karaoke container. Startup and local playback work offline. See [Phase 2 Compose download checks](manual-checks.md#phase-2-compose-download-check).
 
-At startup, Compose prints **Guest join URL**, **TV display**, and a scannable QR in the terminal. The QR uses the LAN address and guest port from `.env`. Open the printed TV link in the host's browser for a larger QR, or type the printed guest URL on a phone. The TV link defaults to `http://127.0.0.1:8788/tv`. With detached startup, retrieve the banner with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` in `.env` to disable the terminal banner.
+When the server starts with a LAN guest origin, mpv opens a fullscreen idle screen with a large join QR and the guest URL. The same screen returns after the last playable song finishes or is skipped. Set `KARAOKE_MPV_SCREEN` in `.env` to the TV output name (for example `HDMI-A-1`) to direct both idle and song playback to it.
+
+At startup, Compose prints **Guest join URL**, **TV display**, and a scannable QR in the terminal. The QR uses the LAN address and guest port from `.env`. The printed TV link provides a browser-based display if mpv cannot open the TV, and phones can also enter the guest URL manually. The TV link defaults to `http://127.0.0.1:8788/tv`. With detached startup, retrieve the banner with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` in `.env` to disable the terminal banner.
 
 With the default ports and the example LAN address, check the running deployment from the host with:
 
@@ -37,7 +39,7 @@ With the default ports and the example LAN address, check the running deployment
 sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 ```
 
-Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the browser step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
+Use the actual guest origin from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) starting at the fullscreen idle screen step. Verify this with UFW enabled and without adding a guest-port allow rule, so the check covers the deployment goal. Stop the stack with `docker compose down`.
 
 ## Enable offline instrumental preparation
 

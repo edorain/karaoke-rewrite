@@ -234,10 +234,15 @@ fn follow(
         let next = desired.borrow_and_update().clone();
         let result = reconcile(player, &mut sources, &previous, &next, &mut startup);
         previous = next;
-        if let Err(failure) = result {
-            if !report_failure(player, actor, previous.track.as_ref(), &failure) {
-                break;
-            }
+        if let Err(failure) = &result
+            && !report_failure(player, actor, previous.track.as_ref(), failure)
+        {
+            break;
+        }
+        if let Some(overlay) = &mut join_qr {
+            overlay.sync_idle(player, previous.track.as_ref());
+        }
+        if result.is_err() {
             continue;
         }
         if let Some(input) = &mut sources.audio
@@ -272,18 +277,22 @@ fn follow(
                 break;
             }
         } else {
-            // watch::Receiver::changed and cancellation are cancel safe.
-            let changed = Handle::current().block_on(async {
-                tokio::select! {
-                    () = shutdown.cancelled() => false,
-                    change = desired.changed() => change.is_ok(),
-                }
-            });
+            let changed = wait_for_desired(&mut desired, shutdown);
             if !changed {
                 break;
             }
         }
     }
+}
+
+fn wait_for_desired(desired: &mut watch::Receiver<Desired>, shutdown: &CancellationToken) -> bool {
+    // watch::Receiver::changed and cancellation are cancel safe.
+    Handle::current().block_on(async {
+        tokio::select! {
+            () = shutdown.cancelled() => false,
+            change = desired.changed() => change.is_ok(),
+        }
+    })
 }
 
 struct Failure {

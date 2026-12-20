@@ -12,6 +12,8 @@ Verification notes identify exercised behavior. KEEP identifies a feature descri
 
 The host controls link to the TV display at `/tv`. Its idle view advertises the configured guest origin with a locally generated QR, or shows setup guidance if the guest origin is loopback. The display uses the public WebSocket state for the incoming title and singer. VERIFIED in route and response tests for host navigation, local assets and join URL selection. The attached-TV check is recorded separately.
 
+With a configured library and non-loopback guest origin, fullscreen mpv automatically presents the centered join QR, guest URL and invitation at startup and whenever playback returns to Idle. The idle presentation is stopped before loading a song, and both use the configured display output. Headless playback omits the automatic screen.
+
 On Compose startup, the host terminal shows the same join QR, the guest URL and the local TV link. The terminal banner can be disabled with `KARAOKE_STARTUP_QR=false`. A loopback or unspecified guest origin suppresses the startup QR.
 
 ## Shared TV join QR

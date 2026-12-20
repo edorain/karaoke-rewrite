@@ -82,6 +82,18 @@ impl Display {
         self.join.as_ref().and_then(|join| overlay(&join.code))
     }
 
+    pub(super) fn idle_overlay(&self) -> Option<String> {
+        let join = self.join.as_ref()?;
+        let size = qr_size(&join.code, 400);
+        let left = 1280_usize.saturating_sub(size) / 2;
+        let top = 720_usize.saturating_sub(size) / 2;
+        let qr = draw_qr(&join.code, size, left, top)?;
+        Some(format!(
+            "{{\\an5\\pos(640,100)\\fs52\\bord0\\shad0}}Add a song to get started\n{qr}\n{{\\an5\\pos(640,610)\\fs36\\bord0\\shad0}}{}",
+            join.url
+        ))
+    }
+
     pub(super) fn router(self) -> Router {
         Router::new()
             .route(
@@ -114,14 +126,23 @@ impl Display {
 }
 
 fn overlay(code: &QrCode) -> Option<String> {
-    // Four white modules on every edge are required for a scannable symbol.
-    let width = code.width();
-    let modules = width.saturating_add(8);
-    let scale = 180_usize.checked_div(modules).unwrap_or(1).max(1);
-    let size = modules.saturating_mul(scale);
+    let size = qr_size(code, 180);
     let left = 1280_usize.saturating_sub(size).saturating_sub(24);
+    draw_qr(code, size, left, 24)
+}
+
+fn qr_size(code: &QrCode, target: usize) -> usize {
+    // Four white modules on every edge are required for a scannable symbol.
+    let modules = code.width().saturating_add(8);
+    let scale = target.checked_div(modules).unwrap_or(1).max(1);
+    modules.saturating_mul(scale)
+}
+
+fn draw_qr(code: &QrCode, size: usize, left: usize, top: usize) -> Option<String> {
+    let width = code.width();
+    let scale = size.checked_div(width.saturating_add(8))?;
     let mut drawing = format!(
-        "{{\\an7\\pos({left},24)\\p1\\bord0\\shad0\\1c&HFFFFFF&}}m 0 0 l {size} 0 {size} {size} 0 {size}\n{{\\an7\\pos({left},24)\\p1\\bord0\\shad0\\1c&H000000&}}"
+        "{{\\an7\\pos({left},{top})\\p1\\bord0\\shad0\\1c&HFFFFFF&}}m 0 0 l {size} 0 {size} {size} 0 {size}\n{{\\an7\\pos({left},{top})\\p1\\bord0\\shad0\\1c&H000000&}}"
     );
     for y in 0..width {
         for x in 0..width {

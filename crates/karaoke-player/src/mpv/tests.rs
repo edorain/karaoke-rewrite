@@ -147,3 +147,46 @@ fn enter_requests_one_skip_for_the_ready_generation() {
     assert_eq!(events.decode(skip).expect("duplicate shortcut"), None);
     assert_eq!(events.decode(eof).expect("late EOF"), None);
 }
+
+#[test]
+#[ignore = "requires mpv and local IPC support"]
+fn idle_display_is_supervised_without_a_song_generation() {
+    use crate::{MpvOptions, MpvOutput, MpvPlayer, Player};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    runtime.block_on(async move {
+        tokio::task::spawn_blocking(move || {
+            let mut player = MpvPlayer::new(
+                handle,
+                MpvOptions {
+                    output: MpvOutput::Headless,
+                    ..MpvOptions::default()
+                },
+            );
+            player
+                .show_idle("{\\an5\\pos(640,360)}Scan to join")
+                .unwrap();
+            assert_eq!(player.active_token(), None);
+            assert_eq!(player.poll_event(Duration::ZERO).unwrap(), None);
+            assert!(player.idle.is_some());
+            let token = PlayToken::new(1);
+            player
+                .load_file(std::fs::File::open("/dev/null").unwrap(), token)
+                .unwrap();
+            assert_eq!(player.active_token(), Some(token));
+            assert!(player.idle.is_none());
+            player
+                .show_idle("{\\an5\\pos(640,360)}Scan to join")
+                .unwrap();
+            assert_eq!(player.active_token(), None);
+            assert!(player.idle.is_some());
+            player.stop().unwrap();
+            assert!(player.idle.is_none());
+        })
+        .await
+        .unwrap();
+    });
+}
