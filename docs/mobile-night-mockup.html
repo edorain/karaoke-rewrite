@@ -53,10 +53,37 @@ nav button{flex:1;display:grid;justify-items:center;gap:3px;color:#e4e0ef;font-s
 nav [aria-current]{background:#ffdf83;color:var(--ink)}
 .num{width:31px;text-align:center;font-weight:800;color:var(--muted)}
 .mine{color:#663ab8}
-.problem{display:flex;align-items:center;width:100%;text-align:left;padding:16px 0;border-radius:0;border-bottom:1px solid var(--rule);gap:12px}
-.problem:after{content:'›';font-size:24px;margin-left:auto}
-.badge{width:42px;height:42px;flex:none;background:#ffe0d5;display:grid;place-items:center;border-radius:15px;font-size:19px}
-.problem:nth-of-type(even) .badge{background:#e6dfff}
+.studio{margin-top:18px;font-variant-numeric:tabular-nums}
+.studio h2{font-size:25px;overflow-wrap:anywhere}
+.practice{background:var(--ink);color:white;padding:14px;border-radius:20px;margin:12px 0 16px;font-size:13px}
+.practice span{color:#ddd6f1}
+#time{color:#ffdf83}
+#sound{position:relative;height:82px;isolation:isolate}
+.bars{display:flex;align-items:center;height:100%;gap:1px}
+.bars i{flex:1;background:#cdc6e5;border-radius:2px}
+.bars .played{background:#ff8667}
+#sound:after{content:'';position:absolute;top:5%;bottom:5%;width:2px;left:var(--head);background:white}
+#region{position:absolute;inset-block:0;background:#ffdf8333;border-inline:2px solid #ffdf83;z-index:1;pointer-events:none}
+#wave{position:absolute;inset:0;height:100%;opacity:0;margin:0;z-index:2;cursor:ew-resize}
+#sound:focus-within{outline:2px solid #ffdf83}
+.transport,.increments,.knobs{display:flex;gap:6px}
+.transport button,.increments button{flex:1;padding:4px;font-size:14px;white-space:nowrap}
+.transport button{color:white;background:#413d59;border-radius:12px;font-size:13px}
+.transport .pop{color:var(--ink);background:#ffdf83;padding-inline:10px}
+#loop{padding-inline:10px}
+#bounds label{display:grid;grid-template-columns:38px 42px 1fr;align-items:center}
+#bounds input{accent-color:#ffdf83;min-width:0}
+.knobs{gap:12px}
+.knobs>div{background:#eee8fc;border-radius:16px;padding:12px;flex:1}
+.knobs b,.studio>.between b{color:#6035af}
+.increments{margin-top:7px}
+.increments button{background:#eee8fc}
+.knobs button{font-size:23px;background:white}
+#lyrics{font-size:19px}
+.studio .row{margin-bottom:14px;font-size:14px}
+#track{width:100%;margin:10px 0 18px}
+.reset{display:block;font-size:14px;color:var(--muted);margin:10px auto 20px}
+@media(max-width:365px){.practice{padding:10px}.transport{flex-wrap:wrap}#loop{flex-basis:100%}.increments button{font-size:12px}.knobs button{font-size:21px}}
 .pair{margin-top:12px;gap:8px}
 .pair button{flex:1;background:#eee8fc;min-height:56px;font-size:15px}
 .pair button[aria-pressed=true]{background:var(--ink);color:white}
@@ -143,42 +170,129 @@ function lineup(){
  ${queue.map((song,i)=>`<div class="row"><span class="num">${i+1}</span><div class="grow">${i===first?'<span class="label">Next to sing</span>':''}<strong>${safe(song.title)}</strong><small class="${song.own?'mine':''}">${singer(song)}${song.loading?' · Downloading':''}</small></div>${host||song.own?button('edit-'+i,'Edit'):''}</div>`).join('')||'<p>The queue is empty.</p>'}
  ${host?'<section class="block"><h2>Vocal separator</h2><p>Preparing Yellow · 2 waiting</p><small>Sample worker status</small></section>'+button('clear','Clear pending songs'):''}`;
 }
-const problems={
- vocals:['♫','I hear the original singer','Switch vocals on or off'],
- key:['♯','Too high or low','Change the key'],
- lyrics:['Aa','Lyrics are off','Fix timing or find lyrics'],
- tempo:['↝','Too fast or slow','Change the tempo'],
- volume:['◖','Too loud or quiet','Adjust room volume'],
- video:['▣','Video is out of sync','Align picture and sound'],
- position:['↺','Missed a part','Seek or start over']
-};
+const duration=245;
+let loop=null, track='Synced lyrics', leveling=true;
+const limits={key:[-6,6],tempo:[75,125],lyrics:[-15000,15000],video:[-2000,2000]};
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function waveform(){
+ // Illustrative sample with alternating quiet and loud phrases.
+ return Array.from({length:100},(_,i)=>{
+  const phrase=[.28,.53,.68,.88,.39,.68,.98,.9,.55,.36][Math.floor(i/10)];
+  const height=8+phrase*(50+23*Math.sin(i*7)+18*Math.cos(i*3));
+  return `<i style="height:${height}%"></i>`;
+ }).join('');
+}
+function timeline(){
+ const fraction=t=>100*t/duration+'%';
+ $('wave').value=values.position;
+ $('wave').setAttribute('aria-valuetext',clock(values.position));
+ $('time').textContent=clock(values.position);
+ $('sound').style.setProperty('--head',fraction(values.position));
+ document.querySelectorAll('.bars i').forEach((bar,index)=>bar.classList.toggle('played',index<values.position*100/duration));
+ $('region').hidden=!loop;
+ if(loop){
+  $('region').style.left=fraction(loop.start);
+  $('region').style.width=fraction(loop.end-loop.start);
+ }
+}
+function advanceClock(seconds){
+ if(paused || !current)return;
+ values.position+=seconds*values.tempo/100;
+ if(loop && values.position>=loop.end){
+  values.position=loop.start+(values.position-loop.start)%(loop.end-loop.start);
+ }else if(values.position>=duration){
+  values.position=duration;
+  paused=true;
+  if($('wave'))$('pause').textContent='Resume';
+ }
+ if($('wave'))timeline();
+}
+let previous=performance.now();
+setInterval(()=>{
+ const now=performance.now();
+ if(page==='sing' && !$('sheet').open && !document.querySelector('.practice input:active'))advanceClock((now-previous)/1000);
+ previous=now;
+},150);
+function bounds(){
+ $('loop').textContent=loop?'End loop':'Loop last 10s';
+ $('bounds').hidden=!loop;
+ if(loop){
+  for(const id of ['start','end']){
+   $(id).value=loop[id];
+   $(id+'Time').textContent=clock(loop[id]);
+  }
+ }
+ timeline();
+}
+function seek(t){
+ if(loop && (t<loop.start || t>=loop.end))loop=null;
+ values.position=Math.max(0,Math.min(t,duration));
+ bounds();
+}
+function displayValue(id){
+ const value=values[id];
+ if(id==='tempo')return value+'%';
+ const sign=value>0?'+':'';
+ return sign+(id==='key'?value:(value/1000).toFixed(2)+' s');
+}
+function steps(id,amount,unit='',direction='both'){
+ const label=amount===1000?'1 s':amount+unit;
+ const pair=unit?['−'+label,'+'+label]:['−','+'];
+ return pair.map((text,i)=>direction!=="both" && direction!==i ? "" : `<button aria-label="${id} ${i?'plus':'minus'} ${label}" data-action="step:${id}:${i?amount:-amount}">${text}</button>`).join('');
+}
+function timing(id){
+ return `<div class="between"><strong>${id==='lyrics'?'Lyric timing':'Video timing'}</strong><b id="${id}">${displayValue(id)}</b></div>
+ <div class="between hint"><span>Earlier</span><span>Later</span></div>
+ <div class="increments">${id==='lyrics'?steps(id,1000,' s',0):''}${steps(id,50,' ms')}${id==='lyrics'?steps(id,1000,' s',1):''}</div>
+ ${button('reset:'+id,'Reset timing','reset')}`;
+}
 function sing(){
  if(!current){$('view').innerHTML='<h1>Ready to sing?</h1>'+button('find','Pick a song','primary');return}
- $('view').innerHTML=`<h1>${current.own?'Your turn':'On the mic'}</h1><h2>${safe(current.title)}</h2><p class="hint">${singer(current)} · Changes affect everyone on TV</p>
- <div class="between" style="margin:22px 0 5px"><h2>What feels off?</h2>${button('pause',paused?'Resume':'Pause','dark')}</div>
- ${Object.entries(problems).map(([id,[icon,label,detail]])=>button(id,`<span class="badge">${icon}</span><span>${id==='vocals'&&backing?'Bring back the singer':label}<small>${id==='vocals'?(backing?'Instrumental on':'Instrumental ready'):detail}</small></span>`,'problem')).join('')}
- ${button('skip','Skip this song','wide soft')}`;
+ $('view').innerHTML=`<section class="studio">
+ <span class="label">${current.own?'Your turn':singer(current)+' on the mic'} · Shared on TV</span>
+ <h2>${safe(current.title)}</h2>
+ <section class="practice">
+ <div class="between"><b id="time"></b><span>Drag to seek</span><span>${clock(duration)}</span></div>
+ <div id="sound">
+ <div id="region"></div><div class="bars">${waveform()}</div>
+ <input type="range" min="0" max="${duration}" id="wave" aria-label="Seek song">
+ </div>
+ <div class="transport">${button('back','−5s')}${button('pause',paused?'Resume':'Pause','pop')}${button('forward','+5s')}${button('loop','Loop last 10s')}</div>
+ <div id="bounds">${['start','end'].map(id=>`<label>${id==='start'?'From':'To'} <b id="${id}Time"></b><input type="range" id="${id}" min="0" max="${duration}"></label>`).join('')}</div>
+ </section>
+ <div class="knobs">${['key','tempo'].map(id=>`<div><div class="between"><strong>${id==='key'?'Key':'Tempo'}</strong><b id="${id}">${displayValue(id)}</b></div><div class="increments">${steps(id,id==='key'?1:5)}</div></div>`).join('')}</div>
+ <div class="pair">${button('original','Original')}${button('instrumental','Instrumental')}</div>
+ <div class="row"><strong>Room volume</strong><input class="grow" type="range" aria-label="Room volume" id="vol" value="${values.volume}"><b id="pct">${values.volume}%</b></div>
+ <div class="between"><h2>Lyrics</h2>${button('lookup','Find lyrics')}</div>
+ <select id="track" aria-label="Lyric track">${['Synced lyrics','Embedded captions','Off','Online lyrics'].filter(t=>t!=='Online lyrics'||track===t).map(t=>`<option ${t===track?'selected':''}>${t}</option>`).join('')}</select>
+ ${timing('lyrics')}${timing('video')}
+ ${host?`<div class="block"><span class="label">Host audio</span><label><input type="checkbox" id="level" ${leveling?'checked':''}> Automatic loudness leveling</label></div>`:''}
+ <div class="pair">${button('restart','Restart song')}${button('skip','Skip song')}</div>
+ </section>`;
+ for(const id of ['pause','loop'])document.querySelector('[data-action="'+id+'"]').id=id;
+ $('wave').oninput=e=>seek(+e.target.value);
+ $('vol').oninput=e=>{
+  values.volume=+e.target.value;
+  $('pct').textContent=values.volume+'%';
+ };
+ $('track').onchange=e=>track=e.target.value;
+ if(host)$('level').onchange=e=>leveling=e.target.checked;
+ for(const id of ['start','end']){
+  $(id).oninput=e=>{
+   const t=+e.target.value;
+   if(id==='start')loop.start=Math.min(t,loop.end-1);
+   else loop.end=Math.max(t,loop.start+1);
+   values.position=loop.start;
+   bounds();
+  };
+ }
+ showAudio();
+ bounds();
 }
-const ranges={
- key:[-6,6,1,'Lower','Higher',' semitones'],tempo:[75,125,5,'Slower','Faster','%'],
- lyrics:[-15000,15000,50,'Earlier','Later',' ms'],video:[-2000,2000,50,'Earlier','Later',' ms'],
- volume:[0,100,5,'Quieter','Louder','%'],position:[0,244,10,'Back','Forward',' s']
-};
-function adjust(id){
- const [min,max,step,left,right,unit]=ranges[id];
- const timing=id==='lyrics'||id==='video';
- const pair=amount=>`<div class="pair">${button('step:'+id+':-'+amount,left+' −'+amount+(timing?' ms':''))}${button('step:'+id+':'+amount,right+' +'+amount+(timing?' ms':''))}</div>`;
- modal(problems[id][2],`<p>${safe(current.title)} · Shared on TV</p>
- ${timing?'<p class="hint">If the '+id+' appear too late, tap Earlier.</p>':''}
- <output aria-live="polite" id="value"></output>
- ${['position','volume'].includes(id)?`<input aria-label="${id}" type="range" min="${min}" max="${max}" value="${values[id]}">`:''}
- ${pair(step)}${id==='lyrics'?pair(1000)+button('lookup','Find missing lyrics','wide soft'):''}
- ${id==='position'?button('restart','Restart song','wide soft'):id==='volume'?'':button('reset:'+id,'Reset to default','wide')}
- ${button('close','Done','primary')}`);
- const update=()=>{$('value').textContent=values[id]+unit};
- const slider=$('sheet').querySelector('input');
- if(slider) slider.oninput=()=>{values[id]=Number(slider.value);update()};
- update();
+function showAudio(){
+ for(const id of ['original','instrumental']){
+  document.querySelector('[data-action="'+id+'"]').setAttribute('aria-pressed',String(backing===(id==='instrumental')));
+ }
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.action===page));
@@ -189,9 +303,11 @@ function go(target){
  $('sheet').close();page=target;render();scrollTo(0,0);
 }
 function advance(){
+ $('notice').hidden=true;
  const next=queue.findIndex(playable);
  current=next<0?null:queue.splice(next,1)[0];
- paused=false;backing=false;values=initial();values.position=0;
+ paused=false;backing=false;loop=null;track='Synced lyrics';
+ values={...initial(),volume:values.volume,position:0};
  go(current?'sing':'find');
 }
 function add(song){
@@ -201,7 +317,7 @@ function add(song){
  message(song.loading?'Downloading · In queue':'Added · '+song.title);
 }
 function session(){
- modal('Your session',`<p>Mei · ${host?'Host':'Guest'}</p>${button('qr',qr?'Hide TV join code':'Show join code on TV','wide soft')}${button('host',host?'Return to Guest':'Open Host queue','wide soft')}
+ modal('Your session',`<p>Mei · ${host?'Host':'Guest'}</p>${button('qr',qr?'Hide TV join code':'Show join code on TV','wide soft')}${button('host',host?'Return to Guest':'Show Host controls','wide soft')}
  <div class="block"><h2>Try a scenario</h2><p class="hint">Interactive preview with sample songs</p>
  ${button('turn','It’s my turn','primary')}${button('offline',online?'Try offline search':'Restore online search','wide')}${button('idle','Start with an empty room','wide')}${button('reload','Reset preview','wide')}</div>`);
 }
@@ -211,7 +327,7 @@ document.addEventListener('click',e=>{
  const action=target.dataset.action;
  $('notice').hidden=true;
  if(['find','line','sing'].includes(action))return go(action);
- if(Object.hasOwn(ranges,action))return adjust(action);
+
  if(action.startsWith('add-')){
   const [title,artist]=library[Number(action.slice(4))];
   return add({title:title+' · '+artist,own:true});
@@ -228,11 +344,9 @@ document.addEventListener('click',e=>{
  }
  if(action.includes(':')){
   const [operation,id,delta]=action.split(':');
-  const [min,max,,,,unit]=ranges[id];
+  const [min,max]=limits[id];
   values[id]=operation==='reset'?initial()[id]:Math.min(max,Math.max(min,values[id]+Number(delta)));
-  $('value').textContent=values[id]+unit;
-  const slider=$('sheet').querySelector('input');
-  if(slider)slider.value=values[id];
+  $(id).textContent=displayValue(id);
   return;
  }
  switch(action){
@@ -253,16 +367,33 @@ document.addEventListener('click',e=>{
   },4500);
   break;
  }
- case 'vocals':modal('Original vocals',`<p>Shared on TV · ${safe(current.title)}</p>${button('backing',backing?'Restore original vocals':'Switch to instrumental','primary')}`);break;
- case 'backing':backing=!backing;$('sheet').close();sing();break;
- case 'pause':paused=!paused;sing();break;
+ case 'original':
+ case 'instrumental':backing=action==='instrumental';showAudio();break;
+ case 'pause':
+  if(values.position===duration)seek(0);
+  paused=!paused;
+  $('pause').textContent=paused?'Resume':'Pause';
+  break;
+ case 'back':seek(values.position-5);break;
+ case 'forward':seek(values.position+5);break;
+ case 'loop':{
+  if(loop)loop=null;
+  else{
+   const end=Math.max(10,Math.floor(values.position));
+   loop={start:end-10,end};
+   values.position=loop.start;
+  }
+  bounds();
+  break;
+ }
  case 'skip':modal('Skip this song?',button('next','Skip for everyone','primary'));break;
  case 'next':advance();break;
- case 'restart':values.position=0;$('sheet').close();break;
+ case 'restart':loop=null;seek(0);break;
  case 'lookup':modal('Find lyrics',`<input aria-label="Song or artist" type="text" value="${safe(current.title)}">${button('recording','Search','primary')}`);break;
  case 'recording':modal('Choose recording',button('lyrics',safe(current.title)+' · 4:05 · Use lyrics','wide soft'));break;
+ case 'lyrics':track='Online lyrics';$('sheet').close();sing();break;
  case 'qr':qr=!qr;session();break;
- case 'host':host=!host;go('line');break;
+ case 'host':host=!host;$('sheet').close();render();break;
  case 'clear':modal('Clear all waiting songs?',button('confirm','Clear queue','primary'));break;
  case 'confirm':queue=[];go('line');break;
  case 'turn':{
@@ -270,7 +401,7 @@ document.addEventListener('click',e=>{
   if(index<0)queue.unshift({title:'Someone Like You',own:true});
   else queue=queue.filter((song,i)=>i>=index||song.loading);
   advance();
-  message('Instrumental ready','vocals','Vocals');
+  message('Instrumental ready','instrumental','Switch');
   break;
  }
  case 'offline':online=!online;query='Halo';go('find');break;
