@@ -175,14 +175,15 @@ fn decode_drawing(drawing: &str) -> String {
 }
 
 #[test]
-fn idle_tv_drawing_contains_join_url_and_large_centered_qr() {
+fn idle_tv_drawing_contains_scan_instructions_and_large_centered_qr() {
     let origin = "http://192.0.2.2:8787";
     let drawing = Display::new(&join_url(origin))
         .unwrap()
         .idle_overlay()
         .unwrap();
     assert!(drawing.contains("Add a song to get started"));
-    assert!(drawing.contains(&join_url(origin)));
+    assert!(!drawing.contains(&join_url(origin)));
+    assert!(drawing.contains("Scan the QR code to join"));
     assert!(drawing.contains("\\pos(640,100)"));
     assert!(drawing.contains("\\pos(640,610)"));
     assert!(drawing.contains("\\p1"));
