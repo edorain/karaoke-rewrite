@@ -5,8 +5,8 @@ Implemented in `install.sh`. Target the existing x86-64 Linux Wayland deployment
 ## User experience
 
 ```bash
-git clone https://github.com/edorain/karaoke-rewrite.git
-cd karaoke-rewrite
+git clone https://github.com/edorain/karustoke.git
+cd karustoke
 ./install.sh
 ```
 
@@ -51,4 +51,4 @@ Include both slices in the public installer experience.
 
 ## Slice 3 — release packaging (approved 2026-12-21)
 
-Publish x86-64 Linux images to the public GitHub Container Registry package `ghcr.io/edorain/karaoke-rewrite`. Each `vX.Y.Z` source release has four preset-specific image tags. A detached release checkout pulls its matching image, and a branch checkout or `--local-build` builds locally. Keep operator-supplied Roformer weights outside published images. Save the selected image and preset in `.env` for repeat offline starts. Updates are explicit checkouts of a new release tag followed by rerunning the installer. The first package publication and anonymous pull require hosted verification.
+Publish x86-64 Linux images to the public GitHub Container Registry package `ghcr.io/edorain/karustoke` for future releases. The original `v0.1.0` images remain at `ghcr.io/edorain/karaoke-rewrite`. Each `vX.Y.Z` source release has four preset-specific image tags. A detached release checkout pulls its matching image, and a branch checkout or `--local-build` builds locally. Keep operator-supplied Roformer weights outside published images. Save the selected image and preset in `.env` for repeat offline starts. Updates are explicit checkouts of a new release tag followed by rerunning the installer. The new package's first publication and anonymous pull require hosted verification.

@@ -55,7 +55,7 @@ async fn lookup(query: &str) -> (Result<Vec<RetrievedLyrics>, LyricStatus>, Dura
             "--max-filesize",
             "4194304",
             "--user-agent",
-            "karaoke-rewrite/0.0.0 (https://github.com/edorain/karaoke-rewrite)",
+            "karustoke/0.0.0 (https://github.com/edorain/karustoke)",
             "--get",
             "--data-urlencode",
             &format!("q={query}"),

@@ -8,11 +8,11 @@ From a desktop terminal with Git installed, clone the repo and run `./install.sh
 
 ## Install a published release
 
-Choose a version whose four images have finished publishing to [GitHub Container Registry](https://github.com/edorain/karaoke-rewrite/pkgs/container/karaoke-rewrite). In the commands below, replace `vX.Y.Z` with that version.
+Choose a version whose four images have finished publishing to GitHub Container Registry. The published `v0.1.0` images remain at `ghcr.io/edorain/karaoke-rewrite`. Future releases use `ghcr.io/edorain/karustoke`. In the commands below, replace `vX.Y.Z` with the published version.
 
 ```sh
-git clone --branch vX.Y.Z https://github.com/edorain/karaoke-rewrite.git
-cd karaoke-rewrite
+git clone --branch vX.Y.Z https://github.com/edorain/karustoke.git
+cd karustoke
 ./install.sh
 ```
 
@@ -63,8 +63,8 @@ The Docker build context excludes operator-supplied Roformer checkpoints and con
 On first installation, clone the repository and create the library and configuration. If you already have the repository, work from its root.
 
 ```bash
-git clone https://github.com/edorain/karaoke-rewrite.git
-cd karaoke-rewrite
+git clone https://github.com/edorain/karustoke.git
+cd karustoke
 mkdir -p "$HOME/Music/Karaoke"
 cp deploy/docker/example.env .env
 ip -br -4 addr

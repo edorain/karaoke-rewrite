@@ -262,7 +262,11 @@ while true; do
     esac
     if [[ -n $release_tag ]]; then
         selected[COMPOSE_FILE]+=":compose.release.yaml"
-        selected[KARAOKE_RELEASE_IMAGE]="ghcr.io/edorain/karaoke-rewrite:$release_tag-$variant"
+        release_registry=ghcr.io/edorain/karustoke
+        if [[ $release_tag == v0.1.0 ]]; then
+            release_registry=ghcr.io/edorain/karaoke-rewrite
+        fi
+        selected[KARAOKE_RELEASE_IMAGE]="$release_registry:$release_tag-$variant"
         printf 'Release image: %s\n' "${selected[KARAOKE_RELEASE_IMAGE]}"
     elif [[ ${current[KARAOKE_RELEASE_IMAGE]+set} ]]; then
         selected[KARAOKE_RELEASE_IMAGE]=''

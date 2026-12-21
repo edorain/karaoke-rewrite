@@ -11,8 +11,8 @@ Requires an x86-64 Linux host with Wayland and PulseAudio-compatible audio.
 From your desktop terminal, with Git installed:
 
 ```sh
-git clone https://github.com/edorain/karaoke-rewrite.git
-cd karaoke-rewrite
+git clone https://github.com/edorain/karustoke.git
+cd karustoke
 ./install.sh
 ```
 

@@ -144,6 +144,13 @@ class Installer(unittest.TestCase):
                 self.assertIn(["docker", "compose", "pull", "--policy", "missing", "karaoke"], commands)
                 self.assertFalse(any("build" in cmd for cmd in commands))
 
+    def test_future_release_uses_karustoke_registry(self):
+        self.tag_release("v0.1.1")
+        result = self.run_installer("\n\n\n4\n\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for service in self.resolved().values():
+            self.assertEqual(service["image"], "ghcr.io/edorain/karustoke:v0.1.1-basic")
+
     def test_failed_release_pull_can_retry_or_fall_back_to_local_build(self):
         self.tag_release()
         result = self.run_installer("\n\n\n4\n\n", FAIL_PULL="yes")
