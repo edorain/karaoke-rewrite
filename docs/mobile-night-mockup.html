@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Karustoke · Karaoke night preview</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#222039;--paper:#fffaf1;--coral:#ff694e;--muted:#686274;--rule:#ded8cf;font:16px/1.4 system-ui,sans-serif;color:var(--ink);background:#e8e2d8}
+body{margin:auto;max-width:520px;background:var(--paper);min-height:100dvh;padding:16px 20px 130px}
+button,input,select{font:inherit;color:inherit;min-height:46px;border:0;border-radius:14px;background:transparent}
+button{font-weight:700;cursor:pointer;padding:9px 13px}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #8562ea;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+h1,h2,p{margin:0}
+h1{font-size:clamp(33px,9vw,43px);letter-spacing:-.065em;line-height:1.06;margin:26px 0 20px;font-weight:850}
+h2{font-size:20px;letter-spacing:-.04em}
+small,.hint{display:block;color:var(--muted);font-size:14px;font-weight:450;margin-top:3px}
+strong,small,p{overflow-wrap:anywhere}
+header,.row,.between,.pair,nav,.brand,.search,.stamp{display:flex;align-items:center;gap:12px}
+header,.between{justify-content:space-between}
+.brand{font-size:21px;letter-spacing:-.055em;font-weight:900;gap:7px}
+.mark{display:flex;align-items:center;gap:3px;transform:rotate(-12deg)}
+.mark i{width:5px;background:var(--coral);border-radius:8px;height:15px}
+.mark i:nth-child(2){height:30px}.mark i:nth-child(3){height:22px}
+#profile{padding:4px 10px;background:#eee8fc;display:flex;align-items:center;gap:7px;font-size:14px;border-radius:28px}
+#profile:before{content:'';width:9px;height:9px;border-radius:50%;background:#21725a}
+.search{background:white;border:2px solid;padding:0 14px;box-shadow:0 4px var(--ink);border-radius:18px;margin-bottom:22px;gap:9px}
+.search:focus-within{border-color:#693dd2;box-shadow:0 4px #693dd2}
+.search input{height:55px;width:100%;min-width:0;outline:0}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.row{padding:14px 0;border-bottom:1px solid var(--rule)}
+.grow{flex:1;min-width:0}
+.row strong{display:block;line-height:1.23;letter-spacing:-.025em;font-size:17px}
+.add,.soft{background:#eee8fc;font-size:14px}
+.add{border-radius:25px;min-width:70px}
+.ticket{position:relative;background:#ffdf83;display:flex;align-items:center;gap:14px;padding:16px 19px;border-radius:16px;width:100%;text-align:left;margin:18px 0 24px;overflow:hidden}
+.ticket:before,.ticket:after{content:'';position:absolute;top:calc(50% - 8px);left:-8px;background:var(--paper);width:16px;height:16px;border-radius:50%}
+.ticket:after{left:auto;right:-8px}
+.ticket small{color:#463742}
+.ticket strong{font-size:19px;letter-spacing:-.04em}
+.stamp{flex-direction:column;gap:0;border-left:2px dashed #22203955;padding-left:15px;font-size:12px}
+.stamp b{font-size:28px;letter-spacing:-.05em;line-height:1.15}
+.label{display:block;text-transform:uppercase;font-size:11px;letter-spacing:.12em;font-weight:850;margin-bottom:4px}
+.primary,.dark{background:var(--ink);color:white}
+.primary,.wide{width:100%;margin-top:14px}
+.pop{background:var(--coral);color:#21182b}
+.block{padding:18px;background:#f0ebff;border-radius:18px;margin:18px 0}
+.block p{margin-top:7px}
+select,input[type=text]{background:#fff;border:1px solid var(--rule);padding:8px;max-width:100%}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,520px);background:var(--ink);color:white;gap:4px;padding:9px 10px calc(10px + env(safe-area-inset-bottom));border-radius:23px 23px 0 0}
+nav button{flex:1;display:grid;justify-items:center;gap:3px;color:#e4e0ef;font-size:13px;padding:8px 2px}
+nav [aria-current]{background:#ffdf83;color:var(--ink)}
+.num{width:31px;text-align:center;font-weight:800;color:var(--muted)}
+.mine{color:#663ab8}
+.problem{display:flex;align-items:center;width:100%;text-align:left;padding:16px 0;border-radius:0;border-bottom:1px solid var(--rule);gap:12px}
+.problem:after{content:'›';font-size:24px;margin-left:auto}
+.badge{width:42px;height:42px;flex:none;background:#ffe0d5;display:grid;place-items:center;border-radius:15px;font-size:19px}
+.problem:nth-of-type(even) .badge{background:#e6dfff}
+.pair{margin-top:12px;gap:8px}
+.pair button{flex:1;background:#eee8fc;min-height:56px;font-size:15px}
+.pair button[aria-pressed=true]{background:var(--ink);color:white}
+dialog{background:var(--paper);color:inherit;border:0;border-radius:26px 26px 0 0;padding:22px 20px calc(26px + env(safe-area-inset-bottom));margin:auto auto 0;width:min(100%,520px);max-height:90dvh}
+dialog::backdrop{background:#15112cb0}
+dialog .between{margin-bottom:15px}
+dialog p{margin:10px 0}
+output{display:block;text-align:center;font-size:31px;font-weight:800;margin:14px 0}
+input[type=range]{width:100%;accent-color:#6538b9}
+#notice{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));width:min(92%,480px);left:50%;transform:translateX(-50%);background:#c7f2d8;padding:14px;border-radius:16px;box-shadow:0 6px 25px #22203922}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){dialog[open],#notice:not([hidden]){animation:rise .18s ease-out}@keyframes rise{from{opacity:0;translate:0 12px}}}
+</style>
+<header><div class="brand"><span class="mark"><i></i><i></i><i></i></span>Karustoke</div><button id="profile" data-action="session">Mei ⌄</button></header>
+<main id="view"></main>
+<nav aria-label="Karaoke night">
+<button data-action="find"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Find songs</button>
+<button data-action="line"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg>Queue</button>
+<button data-action="sing"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>Sing &amp; adjust</button>
+</nav>
+<div id="notice" role="status" hidden></div>
+<dialog id="sheet" aria-labelledby="heading"></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const safe = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const button = (action,label,style='soft') => `<button data-action="${action}" class="${style}">${label}</button>`;
+const library = [
+ ['Dancing Queen','ABBA'],['Perfect','Ed Sheeran'],['Perfect','Ed Sheeran · Acoustic'],
+ ['Someone Like You','Adele'],['Yellow','Coldplay'],['小幸运','田馥甄'],['晴天','周杰伦']
+];
+const initial = () => ({key:0,tempo:100,lyrics:0,video:0,volume:70,position:82});
+let values = initial();
+let queue = [{title:'Yellow',name:'Jay'},{title:'小幸运',own:true},{title:'Perfect',name:'Ana'}];
+let current = {title:'Dancing Queen',name:'Alex'};
+let page='find', query='', online=true, host=false, paused=false, backing=false, qr=false;
+let timer;
+const singer = song => song.own ? 'You' : song.name;
+const playable = song => !song.loading;
+function message(text,action='line',label='Queue'){
+ clearTimeout(timer);
+ $('notice').innerHTML=`<div class="between"><strong>${safe(text)}</strong>${button(action,label,'dark')}</div>`;
+ $('notice').hidden=false;
+ timer=setTimeout(()=>$('notice').hidden=true,4500);
+}
+function modal(title,html){
+ $('sheet').innerHTML=`<div class="between"><h2 id="heading">${title}</h2><button data-action="close" aria-label="Close">✕</button></div>${html}`;
+ if(!$('sheet').open) $('sheet').showModal();
+ $('sheet').scrollTop=0;
+}
+function ticket(){
+ const ready=queue.filter(playable);
+ const index=ready.findIndex(song=>song.own);
+ if(!current && queue.some(song=>song.loading))return button('line','Downloading your song · View queue ›','ticket');
+ if(current?.own) return button('sing','<span class="grow"><span class="label">Your turn</span><strong>'+safe(current.title)+'</strong><small>Adjust this song ›</small></span>','ticket');
+ if(index<0) return button('line',`<span class="grow"><span class="label">On the mic</span><strong>${safe(current?.name || 'Room is quiet')}</strong><small>${safe(current?.title || 'Pick the first song')}</small></span>View queue ›`,'ticket');
+ return button('line',`<span class="grow"><span class="label">Your next song</span><strong>${safe(ready[index].title)}</strong><small>${index ? 'After '+safe(singer(ready[index-1])) : 'Get ready to sing'}</small></span><span class="stamp"><b>${index || 'Next'}</b>${index ? 'ahead' : 'up'}</span>`,'ticket');
+}
+function find(){
+ $('view').innerHTML=`<h1>What will<br>you sing<span style="color:#dd452f">?</span></h1>
+ <form class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+ <input type="search" aria-label="Find songs" placeholder="Song, artist or YouTube link" maxlength="128" value="${safe(query)}"></form><div id="results"></div>`;
+ const input=document.querySelector('input');
+ input.oninput=()=>{query=input.value;results()};
+ input.form.onsubmit=e=>{e.preventDefault();input.blur()};
+ results();
+}
+function results(){
+ const term=query.trim().toLowerCase();
+ const matches=library.filter(song=>song.join(' ').toLowerCase().includes(term));
+ const local=matches.map(song=>`<div class="row"><div class="grow"><strong>${safe(song[0])}</strong><small>${safe(song[1])}</small></div>${button('add-'+library.indexOf(song),'+ Add','add')}</div>`).join('');
+ const offer=online ? button('youtube',/youtu\.be|youtube\.com/i.test(term)?'Preview YouTube link':'Search YouTube','primary') : '<p>Offline · YouTube is unavailable. Library songs still work.</p>';
+ $('results').innerHTML=(term?'':ticket())+(matches.length?`<div class="between"><h2>In the library</h2><small>${matches.length} songs</small></div>${local}`:'')+
+ (term?`<section class="block"><h2>${matches.length?'Looking for another version?':'No library match'}</h2><p>“${safe(query)}”</p>${offer}<div id="remote"></div></section>`:'');
+}
+function youtube(){
+ document.querySelector('[data-action="youtube"]').hidden=true;
+ $('remote').innerHTML=`<div class="row"><div class="grow"><strong>${safe(query)} · Karaoke</strong><small>YouTube sample · 4:12</small></div></div>
+ <details><summary>Quality &amp; captions</summary><select aria-label="Quality"><option>Best available</option><option>720p</option><option>360p</option></select><p><label><input type="checkbox"> Include captions</label></p></details>${button('download','Download & queue','primary pop')}`;
+}
+function lineup(){
+ const first=queue.findIndex(playable);
+ $('view').innerHTML=`<h1>Who’s next?</h1>${current?button('sing',`<span class="grow"><span class="label">${paused?'Paused':'On the mic'} · ${singer(current)}</span><strong>${safe(current.title)}</strong></span>Adjust ›`,'ticket'):''}
+ <div class="between"><h2>Up next</h2>${button('find','+ Find songs')}</div>
+ ${queue.map((song,i)=>`<div class="row"><span class="num">${i+1}</span><div class="grow">${i===first?'<span class="label">Next to sing</span>':''}<strong>${safe(song.title)}</strong><small class="${song.own?'mine':''}">${singer(song)}${song.loading?' · Downloading':''}</small></div>${host||song.own?button('edit-'+i,'Edit'):''}</div>`).join('')||'<p>The queue is empty.</p>'}
+ ${host?'<section class="block"><h2>Vocal separator</h2><p>Preparing Yellow · 2 waiting</p><small>Sample worker status</small></section>'+button('clear','Clear pending songs'):''}`;
+}
+const problems={
+ vocals:['♫','I hear the original singer','Switch vocals on or off'],
+ key:['♯','Too high or low','Change the key'],
+ lyrics:['Aa','Lyrics are off','Fix timing or find lyrics'],
+ tempo:['↝','Too fast or slow','Change the tempo'],
+ volume:['◖','Too loud or quiet','Adjust room volume'],
+ video:['▣','Video is out of sync','Align picture and sound'],
+ position:['↺','Missed a part','Seek or start over']
+};
+function sing(){
+ if(!current){$('view').innerHTML='<h1>Ready to sing?</h1>'+button('find','Pick a song','primary');return}
+ $('view').innerHTML=`<h1>${current.own?'Your turn':'On the mic'}</h1><h2>${safe(current.title)}</h2><p class="hint">${singer(current)} · Changes affect everyone on TV</p>
+ <div class="between" style="margin:22px 0 5px"><h2>What feels off?</h2>${button('pause',paused?'Resume':'Pause','dark')}</div>
+ ${Object.entries(problems).map(([id,[icon,label,detail]])=>button(id,`<span class="badge">${icon}</span><span>${id==='vocals'&&backing?'Bring back the singer':label}<small>${id==='vocals'?(backing?'Instrumental on':'Instrumental ready'):detail}</small></span>`,'problem')).join('')}
+ ${button('skip','Skip this song','wide soft')}`;
+}
+const ranges={
+ key:[-6,6,1,'Lower','Higher',' semitones'],tempo:[75,125,5,'Slower','Faster','%'],
+ lyrics:[-15000,15000,50,'Earlier','Later',' ms'],video:[-2000,2000,50,'Earlier','Later',' ms'],
+ volume:[0,100,5,'Quieter','Louder','%'],position:[0,244,10,'Back','Forward',' s']
+};
+function adjust(id){
+ const [min,max,step,left,right,unit]=ranges[id];
+ const timing=id==='lyrics'||id==='video';
+ const pair=amount=>`<div class="pair">${button('step:'+id+':-'+amount,left+' −'+amount+(timing?' ms':''))}${button('step:'+id+':'+amount,right+' +'+amount+(timing?' ms':''))}</div>`;
+ modal(problems[id][2],`<p>${safe(current.title)} · Shared on TV</p>
+ ${timing?'<p class="hint">If the '+id+' appear too late, tap Earlier.</p>':''}
+ <output aria-live="polite" id="value"></output>
+ ${['position','volume'].includes(id)?`<input aria-label="${id}" type="range" min="${min}" max="${max}" value="${values[id]}">`:''}
+ ${pair(step)}${id==='lyrics'?pair(1000)+button('lookup','Find missing lyrics','wide soft'):''}
+ ${id==='position'?button('restart','Restart song','wide soft'):id==='volume'?'':button('reset:'+id,'Reset to default','wide')}
+ ${button('close','Done','primary')}`);
+ const update=()=>{$('value').textContent=values[id]+unit};
+ const slider=$('sheet').querySelector('input');
+ if(slider) slider.oninput=()=>{values[id]=Number(slider.value);update()};
+ update();
+}
+function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.action===page));
+ $('profile').textContent=host?'Host ⌄':'Mei ⌄';
+ ({find,line:lineup,sing})[page]();
+}
+function go(target){
+ $('sheet').close();page=target;render();scrollTo(0,0);
+}
+function advance(){
+ const next=queue.findIndex(playable);
+ current=next<0?null:queue.splice(next,1)[0];
+ paused=false;backing=false;values=initial();values.position=0;
+ go(current?'sing':'find');
+}
+function add(song){
+ queue.push(song);
+ if(!current&&!song.loading){advance();return}
+ results();
+ message(song.loading?'Downloading · In queue':'Added · '+song.title);
+}
+function session(){
+ modal('Your session',`<p>Mei · ${host?'Host':'Guest'}</p>${button('qr',qr?'Hide TV join code':'Show join code on TV','wide soft')}${button('host',host?'Return to Guest':'Open Host queue','wide soft')}
+ <div class="block"><h2>Try a scenario</h2><p class="hint">Interactive preview with sample songs</p>
+ ${button('turn','It’s my turn','primary')}${button('offline',online?'Try offline search':'Restore online search','wide')}${button('idle','Start with an empty room','wide')}${button('reload','Reset preview','wide')}</div>`);
+}
+document.addEventListener('click',e=>{
+ const target=e.target.closest('button');
+ if(!target)return;
+ const action=target.dataset.action;
+ $('notice').hidden=true;
+ if(['find','line','sing'].includes(action))return go(action);
+ if(Object.hasOwn(ranges,action))return adjust(action);
+ if(action.startsWith('add-')){
+  const [title,artist]=library[Number(action.slice(4))];
+  return add({title:title+' · '+artist,own:true});
+ }
+ if(action.startsWith('edit-')){
+  const i=Number(action.slice(5));
+  return modal('Queue request',`<p>${safe(queue[i].title)}</p>${host&&i?button('up-'+i,'Move up','wide soft'):''}${button('remove-'+i,'Remove request','primary')}`);
+ }
+ if(action.startsWith('remove-')||action.startsWith('up-')){
+  const i=Number(action.split('-')[1]);
+  const song=queue.splice(i,1)[0];
+  if(action.startsWith('up-'))queue.splice(i-1,0,song);
+  return go('line');
+ }
+ if(action.includes(':')){
+  const [operation,id,delta]=action.split(':');
+  const [min,max,,,,unit]=ranges[id];
+  values[id]=operation==='reset'?initial()[id]:Math.min(max,Math.max(min,values[id]+Number(delta)));
+  $('value').textContent=values[id]+unit;
+  const slider=$('sheet').querySelector('input');
+  if(slider)slider.value=values[id];
+  return;
+ }
+ switch(action){
+ case 'session':session();break;
+ case 'close':$('sheet').close();if(page==='line')lineup();break;
+ case 'youtube':youtube();break;
+ case 'download':{
+  const song={title:query.trim(),own:true,loading:true};
+  add(song);
+  setTimeout(()=>{
+   if(!queue.includes(song))return;
+   song.loading=false;
+   library.push([song.title,'YouTube']);
+   if(!current)advance();
+   else if(page==='line'&&!$('sheet').open)lineup();
+   else if(page==='find')results();
+   message('Ready · '+song.title);
+  },4500);
+  break;
+ }
+ case 'vocals':modal('Original vocals',`<p>Shared on TV · ${safe(current.title)}</p>${button('backing',backing?'Restore original vocals':'Switch to instrumental','primary')}`);break;
+ case 'backing':backing=!backing;$('sheet').close();sing();break;
+ case 'pause':paused=!paused;sing();break;
+ case 'skip':modal('Skip this song?',button('next','Skip for everyone','primary'));break;
+ case 'next':advance();break;
+ case 'restart':values.position=0;$('sheet').close();break;
+ case 'lookup':modal('Find lyrics',`<input aria-label="Song or artist" type="text" value="${safe(current.title)}">${button('recording','Search','primary')}`);break;
+ case 'recording':modal('Choose recording',button('lyrics',safe(current.title)+' · 4:05 · Use lyrics','wide soft'));break;
+ case 'qr':qr=!qr;session();break;
+ case 'host':host=!host;go('line');break;
+ case 'clear':modal('Clear all waiting songs?',button('confirm','Clear queue','primary'));break;
+ case 'confirm':queue=[];go('line');break;
+ case 'turn':{
+  const index=queue.findIndex(song=>song.own&&playable(song));
+  if(index<0)queue.unshift({title:'Someone Like You',own:true});
+  else queue=queue.filter((song,i)=>i>=index||song.loading);
+  advance();
+  message('Instrumental ready','vocals','Vocals');
+  break;
+ }
+ case 'offline':online=!online;query='Halo';go('find');break;
+ case 'idle':queue=[];query='';advance();break;
+ case 'reload':location.reload();break;
+ }
+});
+render();
+</script>
+</html>
