@@ -25,6 +25,7 @@ mod events;
 mod loudness;
 mod subtitles;
 mod tuning;
+mod window;
 use audio::AudioTracks;
 use events::IpcEvents;
 pub use subtitles::SubtitleTrack;
@@ -165,6 +166,28 @@ impl MpvPlayer {
         self.runtime.block_on(engine.poll_event(interval))
     }
 
+    /// Returns whether the idle TV window is currently supervised.
+    #[must_use]
+    pub const fn has_idle_display(&self) -> bool {
+        self.idle.is_some()
+    }
+
+    /// Services local exit controls, including the idle window's IPC.
+    /// # Errors
+    /// Returns an I/O error if the current window cannot communicate with mpv.
+    pub fn exit_requested(&mut self, interval: Duration) -> io::Result<bool> {
+        if let Some(engine) = self.idle.as_mut() {
+            self.runtime.block_on(async {
+                engine.poll_event(interval).await?;
+                engine.service_exit().await
+            })
+        } else if let Some(engine) = self.active.as_mut() {
+            self.runtime.block_on(engine.service_exit())
+        } else {
+            Ok(false)
+        }
+    }
+
     /// Selects an audio-only cache file, or restores the original audio.
     ///
     /// # Errors
@@ -254,6 +277,7 @@ struct Engine {
     pitch: karaoke_core::Semitones,
     loudness: Option<String>,
     queued: VecDeque<PlayerEvent>,
+    window: window::Controls,
 }
 
 impl Engine {
@@ -281,7 +305,18 @@ impl Engine {
             pitch: karaoke_core::Semitones::NEUTRAL,
             loudness: None,
             queued: VecDeque::new(),
+            window: if song {
+                window::Controls::Playing
+            } else {
+                window::Controls::Idle
+            },
         };
+        if options.output == MpvOutput::Fullscreen
+            && let Err(error) = engine.bind_exit().await
+        {
+            engine.stop().await?;
+            return Err(error);
+        }
         let load = if song {
             engine.begin_load(options.output).await
         } else {
@@ -315,7 +350,7 @@ impl Engine {
             }
         }
         self.exchange(qr_command(Some(drawing))).await?;
-        Ok(())
+        self.draw_exit_button().await
     }
 
     async fn begin_load(&mut self, output: MpvOutput) -> io::Result<()> {

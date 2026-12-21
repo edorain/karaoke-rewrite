@@ -84,7 +84,7 @@ With the default ports and the example LAN address, check the running deployment
 sh deploy/docker/check.sh http://192.168.1.20:8787 http://127.0.0.1:8788
 ```
 
-Use the actual LAN address and ports from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) from the fullscreen idle step. Verify with UFW enabled and without adding a guest-port allow rule. Stop with `docker compose down`.
+Use the actual LAN address and ports from `.env`. Complete the [offline TV and two-phone checklist](manual-checks.md#offline-tv-and-two-phones) from the fullscreen idle step. Verify with UFW enabled and without adding a guest-port allow rule. To end a session from the focused fullscreen TV, click **Exit** or press **Esc** on the idle QR screen. During a song, press **Esc**, then **Y** to confirm or **Esc** or **N** to cancel. The local browser TV page supports the same idle and confirmed-playback exit behavior. The server shuts down and both LAN relays stop when their upstream closes. The desktop returns and all three Compose services remain stopped. Use `docker compose up -d` to start a fresh session or `docker compose down` to remove the stopped containers and network.
 
 ## Enable offline instrumental preparation
 

@@ -10,7 +10,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
-    routing::get,
+    routing::{get, post},
 };
 use karaoke_core::SongId;
 use karaoke_protocol::{
@@ -92,22 +92,34 @@ pub(crate) fn router(listener: Listener) -> Router {
                 "/assets/library-hero.webp",
                 get(|| async { phone::library_hero() }),
             ),
-        WireRole::Host => {
-            let router = router
-                .route("/", get(|| async { phone::host_page() }))
-                .route(
-                    "/assets/host.css",
-                    get(|| async { phone::host_stylesheet() }),
-                )
-                .route("/admin-preview", get(|| async { Redirect::permanent("/") }));
-            if listener.debug_state {
-                router.route("/debug/state", get(debug_state))
-            } else {
-                router
-            }
-        }
+        WireRole::Host => local_host_routes(router, listener.debug_state),
     };
     router.with_state(listener)
+}
+
+fn local_host_routes(router: Router<Listener>, debug: bool) -> Router<Listener> {
+    let router = router
+        .route("/", get(|| async { phone::host_page() }))
+        .route(
+            "/assets/host.css",
+            get(|| async { phone::host_stylesheet() }),
+        )
+        .route("/admin-preview", get(|| async { Redirect::permanent("/") }))
+        .route(
+            "/tv/exit",
+            post(
+                |State(listener): State<Listener>,
+                 ConnectInfo(peer): ConnectInfo<SocketAddr>,
+                 headers: HeaderMap| async move {
+                    exit_session(&listener, peer, &headers)
+                },
+            ),
+        );
+    if debug {
+        router.route("/debug/state", get(debug_state))
+    } else {
+        router
+    }
 }
 
 pub(crate) fn router_with_youtube(
@@ -281,6 +293,15 @@ async fn upgrade(
             let _tracked = tracked;
             serve_connection(socket, listener, requested_role).await;
         })
+}
+
+fn exit_session(listener: &Listener, peer: SocketAddr, headers: &HeaderMap) -> StatusCode {
+    if listener.role != WireRole::Host || !authorized(listener, peer, headers) {
+        return StatusCode::FORBIDDEN;
+    }
+    tracing::info!("host requested session shutdown from the local TV page");
+    listener.shutdown.cancel();
+    StatusCode::NO_CONTENT
 }
 
 fn authorized(listener: &Listener, peer: SocketAddr, headers: &HeaderMap) -> bool {

@@ -150,6 +150,7 @@ async fn finish(
 ) -> Result<(), RunError> {
     let outcome = tokio::select! {
         signal = shutdown_signal() => signal.map_err(RunError::Io),
+        () = shutdown.cancelled() => Ok(()),
         worker = workers.join_next() => worker.map_or(Ok(()), worker_result),
     };
     shutdown.cancel();

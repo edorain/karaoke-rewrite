@@ -60,7 +60,7 @@ impl Display {
             .min_dimensions(256, 256)
             .build();
         let join = format!(
-            r#"<img src="/tv/join.svg" alt="Scan to join karaoke"><p><a id="join-link" href="{text}">{text}</a></p>"#
+            r#"<a id="join-link" href="{text}" title="Open or copy the join link"><img src="/tv/join.svg" alt="Scan to join karaoke"></a><p>Scan the QR code to join</p>"#
         );
         Ok(Self {
             page: PAGE.replace("{{join}}", &join),
@@ -95,8 +95,7 @@ impl Display {
         let top = 720_usize.saturating_sub(size) / 2;
         let qr = draw_qr(&join.code, size, left, top)?;
         Some(format!(
-            "{{\\an5\\pos(640,100)\\fs52\\bord0\\shad0}}Add a song to get started\n{qr}\n{{\\an5\\pos(640,610)\\fs36\\bord0\\shad0}}{}",
-            join.url
+            "{{\\an5\\pos(640,100)\\fs52\\bord0\\shad0}}Add a song to get started\n{qr}\n{{\\an5\\pos(640,610)\\fs36\\bord0\\shad0}}Scan the QR code to join"
         ))
     }
 

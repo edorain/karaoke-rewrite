@@ -4,17 +4,19 @@ Verification notes identify exercised behavior. KEEP identifies a feature descri
 
 ## Session and library
 
-- **S01 KEEP** Cold-start on Linux with a directly attached TV and a local MP4 library. The host serves all phone assets and generates the QR locally. Idle shows the private session join URL and QR. Between songs show the incoming title and singer while loading. An empty queue shows an invitation to add a song.
+- **S01 KEEP** Cold-start on Linux with a directly attached TV and a local MP4 library. The host serves all phone assets and generates the QR locally. Idle shows the private session QR and scan instructions. The full invitation link is available in the startup terminal and as the clickable QR on the local TV page. Between songs show the incoming title and singer while loading. An empty queue shows an invitation to add a song.
 - **S02 CHANGE** Issue an opaque 128-bit random identity token and an editable default name. For a new guest identity, the server randomly selects a name from a bundled list of animals, available offline. Names may coincide. Use a different connection ID per tab. Reconnecting with the same token restores identity and the current name for this server session. Display the singer's current name on their entries. A host restart starts a fresh session. New LAN participants need the invitation from the current session. Existing participant tokens remain valid until the server stops.
 - **S05 NEW** The guest Session page offers a default icon and four bundled animal pictures. A singer can change only their own picture. The server validates preset IDs, publishes the selection with the singer profile, and restores it on same-token reconnect for the session. A repeated selection changes no revision. Pictures are available offline.
 - **S03 KEEP** Scan the configured root at startup and on host rescan. Publish one catalog replacement on successful completion. Preserve the previous catalog on root failure. Skip unreadable files, symlinks and non-UTF-8 paths with scan warnings. Accept .mp4 case-insensitively. Preserve title spelling. Match substrings using case folding and NFC on both operands. Order ties by exact relative path. Revalidate root containment when opening a song. Retain queued metadata across rescans and advance with a visible error if the file later fails to open.
 - **S04 NEW** Apply the permissions below on the server before any mutation. Grant Host on the dedicated loopback endpoint or on the LAN Host WebSocket after validating an existing participant token. Authenticate the connection and check Origin and Host on upgrade. Internal scan and player messages are unavailable on the client wire.
 
-The host controls link to the local TV display at `/tv`. Its idle view advertises the private invitation URL with a locally generated QR. A loopback guest origin displays setup guidance and a link for joining on the same computer. The TV routes validate the loopback peer and Host header. The display uses local WebSocket state for the incoming title and singer. VERIFIED in route and response tests for host navigation, local assets and join URL selection. The attached-TV check is recorded separately.
+The host controls link to the local TV display at `/tv`. Its idle view displays the locally generated QR with scan instructions. The QR also links to the private invitation URL. A loopback guest origin displays setup guidance and a link for joining on the same computer. The TV routes validate the loopback peer and Host header. The display uses local WebSocket state for the incoming title and singer. VERIFIED in route and response tests for host navigation, local assets and join URL selection. The attached-TV check is recorded separately.
 
-With a configured library and non-loopback guest origin, fullscreen mpv automatically presents the centered join QR, guest URL and invitation at startup and whenever playback returns to Idle. The idle presentation is stopped before loading a song, and both use the configured display output. Headless playback omits the automatic screen.
+With a configured library and non-loopback guest origin, fullscreen mpv automatically presents the centered join QR and scan instructions at startup and whenever playback returns to Idle. The idle presentation is stopped before loading a song, and both use the configured display output. Headless playback omits the automatic screen.
 
 On Compose startup, the host terminal shows the same join QR, the private guest URL and the local TV link. The terminal banner can be disabled with `KARAOKE_STARTUP_QR=false`. A loopback or unspecified guest origin suppresses the startup QR.
+
+- **S06 NEW** On the focused fullscreen idle TV, the Exit button or Esc ends the running session immediately. During loading, playback or pause, Esc displays a confirmation in the player. Y confirms; Esc or N cancels. Opening or cancelling the prompt leaves playback running in its existing state. The local browser TV page also offers Exit and Esc, with confirmation during playback or when the playback state is unknown. Only the physical TV window and the dedicated loopback Host listener may initiate shutdown. A browser request must use POST and match the Host and Origin headers. The server cancels its workers and closes listeners gracefully. In Compose, both guest relays exit when their upstream listeners close, leaving the three services stopped and available for the next Compose start.
 
 ## Shared TV join QR
 
@@ -35,6 +37,7 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Delete a library song (Phase 2) | Allow | Deny |
 | Download and queue (Phase 2) | Allow | Allow |
 | Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
+| End session (S06) | Physical TV or loopback Host listener only | Deny |
 
 ## Queue and playback
 

@@ -21,7 +21,7 @@ Each phase ends with its release check passing as automated scenario tests.
 
 ### Phase 1 (MVP 1): run a karaoke night from a local library
 - One host platform, one playback engine, one directly connected TV.
-- Fullscreen idle and between-song display with join URL, QR code, next song and singer.
+- Fullscreen idle and between-song display with join QR code, scan instructions, next song and singer. The full join link remains available on the local TV page and in the startup terminal.
 - Scan a configurable song folder, manual rescan, browse and search, Unicode titles preserved. First format: MP4 only. Other formats come later.
 - Guests join by phone on the local network, get an editable default display name, and queued songs are attributed to them.
 - Shared queue: Now Playing, Up Next, full queue with singer names. Advance automatically. Host can reorder (up/down) and remove.
@@ -42,7 +42,7 @@ Each phase ends with its release check passing as automated scenario tests.
 - Improve lyric readability by supporting existing embedded and local timed lyric tracks, then retrieving synchronized lyrics online for songs that need them.
 
 ### Later workstreams (decide by deployment need)
-Browser TV playback, other host platforms (Linux, Windows, macOS, Raspberry Pi), host ops (stats, restart, shutdown).
+Browser TV playback, other host platforms (Linux, Windows, macOS, Raspberry Pi), host ops (stats, restart). The local TV session exit is supported.
 
 ## Non-goals (until the human says otherwise)
 Voice input (dictation and voice queueing), scoring, saved playlists, favorites, performance recording, accounts and cloud sync, session persistence across host restarts (design so state is serializable, but do not build restore yet).

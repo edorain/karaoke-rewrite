@@ -14,6 +14,8 @@
         img { width: min(18rem, 48vh, 70vw); height: auto; margin: .75rem 0; border-radius: .35rem; }
         #connection { color: #d4b7ff; }
         #join-link { color: inherit; }
+        button { margin-top: 1rem; padding: .65em 1.15em; color: inherit; background: #392d50; border: 0; border-radius: .5rem; font: inherit; font-size: 1.25rem; cursor: pointer; }
+        button:focus-visible { outline: 3px solid #d4b7ff; }
     </style>
 </head>
 <body>
@@ -28,6 +30,8 @@
             <h1 id="title"></h1>
             <p id="singer"></p>
         </section>
+        <button id="exit" type="button">Exit · Esc</button>
+        <p id="exit-status" role="status"></p>
     </main>
 </body>
 </html>

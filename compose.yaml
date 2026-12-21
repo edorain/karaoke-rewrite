@@ -14,6 +14,11 @@ services:
     network_mode: host
     stop_signal: SIGINT
     tmpfs: [/tmp]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "2", "http://127.0.0.1:18787/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
     environment:
       KARAOKE_GUEST_BIND: 127.0.0.1:18787
       KARAOKE_GUEST_ORIGIN: "http://${KARAOKE_LAN_IP:?Set KARAOKE_LAN_IP}:${KARAOKE_GUEST_PORT:-8787}"
@@ -48,23 +53,29 @@ services:
   guest-socket:
     <<: *runtime
     network_mode: host
-    entrypoint: [socat]
+    entrypoint: [/usr/local/bin/karaoke-relay]
     command:
+      - "127.0.0.1:18787"
+      - socat
       - UNIX-LISTEN:/relay/guest.sock,fork,mode=0600,unlink-early,max-children=256
       - TCP4:127.0.0.1:18787
     volumes:
       - guest-relay:/relay
     healthcheck:
-      test: [CMD, /usr/bin/test, -S, /relay/guest.sock]
+      test: [CMD, curl, --fail, --silent, --max-time, "2", --unix-socket, /relay/guest.sock, "http://localhost/health"]
       interval: 1s
-      timeout: 1s
+      timeout: 3s
       retries: 10
-    depends_on: [karaoke]
+    depends_on:
+      karaoke:
+        condition: service_healthy
 
   guest-publish:
     <<: *runtime
-    entrypoint: [socat]
+    entrypoint: [/usr/local/bin/karaoke-relay]
     command:
+      - /relay/guest.sock
+      - socat
       - TCP4-LISTEN:8787,reuseaddr,fork,max-children=256
       - UNIX-CONNECT:/relay/guest.sock
     ports:

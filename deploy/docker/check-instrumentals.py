@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import socket
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -65,6 +67,36 @@ class InstrumentalConfiguration(unittest.TestCase):
                 device(no_gpu)
         with patch.dict(os.environ, KARAOKE_DEMUCS_VARIANT="cpu"):
             self.assertEqual(device(visible_gpu), "cpu")
+
+
+class RelayLifetime(unittest.TestCase):
+    def test_relays_depend_on_healthy_upstreams(self):
+        configured = services()
+        self.assertEqual(configured["guest-socket"]["depends_on"]["karaoke"]["condition"], "service_healthy")
+        self.assertEqual(configured["guest-publish"]["depends_on"]["guest-socket"]["condition"], "service_healthy")
+        for name in ("guest-socket", "guest-publish"):
+            self.assertEqual(configured[name]["entrypoint"], ["/usr/local/bin/karaoke-relay"])
+
+    def test_relay_stops_when_upstream_closes(self):
+        with socket.socket() as upstream:
+            upstream.bind(("127.0.0.1", 0))
+            upstream.listen()
+            upstream.settimeout(5)
+            port = upstream.getsockname()[1]
+            command = [
+                sys.executable, str(ROOT / "deploy/docker/karaoke-relay.py"),
+                f"127.0.0.1:{port}", sys.executable, "-c", "import threading; threading.Event().wait()",
+            ]
+            with subprocess.Popen(command) as relay:
+                try:
+                    connection, _ = upstream.accept()
+                    connection.close()
+                    self.assertIsNone(relay.poll())
+                    upstream.close()
+                    self.assertEqual(relay.wait(timeout=8), 0)
+                finally:
+                    if relay.poll() is None:
+                        relay.kill()
 
 
 if __name__ == "__main__":

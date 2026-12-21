@@ -1,4 +1,4 @@
-use std::{io, time::Duration};
+use std::{collections::VecDeque, io, time::Duration};
 
 use karaoke_core::PlayToken;
 use serde_json::Value;
@@ -13,6 +13,7 @@ pub(super) struct IpcEvents {
     entry_id: Option<u64>,
     ready: bool,
     terminal: bool,
+    pub(super) window_input: VecDeque<super::window::Message>,
 }
 
 impl IpcEvents {
@@ -22,6 +23,7 @@ impl IpcEvents {
             entry_id: None,
             ready: false,
             terminal: false,
+            window_input: VecDeque::new(),
         }
     }
 
@@ -47,6 +49,12 @@ impl IpcEvents {
             Some("client-message") if self.ready && is_skip(&value) => {
                 self.terminal = true;
                 Some(PlayerEvent::SkipRequested(self.token))
+            }
+            Some("client-message") => {
+                if let Some(input) = super::window::Message::decode(&value) {
+                    self.window_input.push_back(input);
+                }
+                None
             }
             Some("end-file") if self.entry_id.is_some() && self.entry_id == entry_id(&value) => {
                 self.terminal = true;

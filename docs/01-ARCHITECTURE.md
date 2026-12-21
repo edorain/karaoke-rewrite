@@ -34,7 +34,7 @@ Applied { state: State, events: Vec<Event> }
 - No `Arc<Mutex<State>>`. No locks held across `.await`.
 - Each client connection has its own bounded outbound channel. If a client is too slow, drop it and let it resync with a snapshot. A slow client must never block the actor.
 - Background work (library scan, downloads, player I/O) runs in separate tasks and reports back to the actor as commands (`LibraryUpdated`, `JobProgress`, `PlayerEvent`).
-- Graceful shutdown via `CancellationToken`. Tasks spawned into a `JoinSet`. No detached `tokio::spawn`.
+- Graceful shutdown via `CancellationToken`. Tasks spawned into a `JoinSet`. No detached `tokio::spawn`. The supervised local TV and authorized loopback Host HTTP exit route can request this lifecycle cancellation. The request is outside the session command stream and unavailable on the LAN listener.
 
 ## 4. Identity and roles
 - A client is identified by an opaque, server-issued, random 128-bit token stored in the browser (not an IP, not a username).
@@ -75,6 +75,7 @@ Every command is checked in `core` against the sender's role. The table below is
 | RequestDownload / RequestDownloadAndQueue (Phase 2) | yes | yes |
 | CancelDownload (Phase 2) | yes | no |
 | System/admin | yes | no |
+| End session | local TV or loopback Host only | no |
 
 Every row has a test for each role. Adding a command without adding its row and tests fails review.
 

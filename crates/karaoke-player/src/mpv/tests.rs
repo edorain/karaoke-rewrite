@@ -190,3 +190,82 @@ fn idle_display_is_supervised_without_a_song_generation() {
         .unwrap();
     });
 }
+
+#[test]
+fn exit_controls_require_confirmation_only_during_playback() {
+    use super::window::{Action, Controls, Input};
+    let mut idle = Controls::Idle;
+    assert_eq!(idle.apply(Input::Escape), Action::Exit);
+    let mut playing = Controls::Playing;
+    assert_eq!(playing.apply(Input::Confirm), Action::None);
+    assert_eq!(playing.apply(Input::Escape), Action::ShowPrompt);
+    assert_eq!(playing.apply(Input::Escape), Action::HidePrompt);
+    assert_eq!(playing.apply(Input::Confirm), Action::None);
+    assert_eq!(playing.apply(Input::Escape), Action::ShowPrompt);
+    assert_eq!(playing.apply(Input::Cancel), Action::HidePrompt);
+    assert_eq!(playing.apply(Input::Escape), Action::ShowPrompt);
+    assert_eq!(playing.apply(Input::Confirm), Action::Exit);
+}
+
+#[test]
+fn idle_exit_button_only_accepts_clicks_inside_its_bounds() {
+    use super::window::{Action, Controls, Input};
+    let mut idle = Controls::Idle;
+    assert_eq!(idle.apply(Input::Click(100.0, 100.0)), Action::None);
+    assert_eq!(idle.apply(Input::Click(640.0, 660.0)), Action::Exit);
+    let mut playing = Controls::Playing;
+    assert_eq!(playing.apply(Input::Click(640.0, 660.0)), Action::None);
+}
+
+#[test]
+#[ignore = "requires mpv and local IPC support"]
+fn actual_mpv_exit_bindings_confirm_or_cancel_and_exit_from_idle() {
+    use super::{Engine, MpvOptions, MpvOutput, window::Controls};
+    use serde_json::json;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let options = MpvOptions {
+            output: MpvOutput::Headless,
+            ..MpvOptions::default()
+        };
+        let mut engine = Engine::start(&options, None, PlayToken::new(0), None)
+            .await
+            .unwrap();
+        engine.present_idle("Scan to join").await.unwrap();
+        engine.window = Controls::Playing;
+        engine.bind_exit().await.unwrap();
+        for (key, exit) in [
+            ("y", false),
+            ("ESC", false),
+            ("n", false),
+            ("ESC", false),
+            ("y", true),
+        ] {
+            engine.exchange(json!(["keypress", key])).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while engine.events.window_input.is_empty() {
+                    engine.poll_event(Duration::from_millis(40)).await.unwrap();
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(engine.service_exit().await.unwrap(), exit);
+        }
+        engine.window = Controls::Idle;
+        engine.bind_exit().await.unwrap();
+        engine.exchange(json!(["keypress", "ESC"])).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while engine.events.window_input.is_empty() {
+                engine.poll_event(Duration::from_millis(40)).await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        assert!(engine.service_exit().await.unwrap());
+        engine.stop().await.unwrap();
+    });
+}

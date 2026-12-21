@@ -14,6 +14,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg mpv fonts-noto-cjk python3 socat \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/docker/karaoke-tv-player /usr/local/bin/karaoke-tv-player
+COPY --chmod=0555 deploy/docker/karaoke-relay.py /usr/local/bin/karaoke-relay
 RUN chmod 0555 /usr/local/bin/karaoke-tv-player
 ENTRYPOINT ["/usr/local/bin/karaoke-server"]
 

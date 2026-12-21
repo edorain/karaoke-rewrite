@@ -230,7 +230,7 @@ fn follow(
         mut tuning,
     } = controls;
     let mut previous = Desired::default();
-    while !shutdown.is_cancelled() {
+    while !shutdown.is_cancelled() && !service_exit(player, shutdown) {
         let next = desired.borrow_and_update().clone();
         let result = reconcile(player, &mut sources, &previous, &next, &mut startup);
         previous = next;
@@ -276,11 +276,29 @@ fn follow(
             if !poll(player, actor, track, &sources, &mut startup) {
                 break;
             }
-        } else {
+        } else if !player.has_idle_display() {
             let changed = wait_for_desired(&mut desired, shutdown);
             if !changed {
                 break;
             }
+        }
+    }
+}
+
+fn service_exit(player: &mut MpvPlayer, shutdown: &CancellationToken) -> bool {
+    match player.exit_requested(POLL_INTERVAL) {
+        Ok(true) => {
+            tracing::info!("host requested session shutdown from the TV window");
+            shutdown.cancel();
+            true
+        }
+        Ok(false) => false,
+        Err(error) => {
+            warn!(%error, "TV exit controls failed");
+            if player.has_idle_display() {
+                stop_after_terminal(player);
+            }
+            false
         }
     }
 }

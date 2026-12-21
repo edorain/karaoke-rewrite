@@ -196,3 +196,14 @@ The opt-in rendering test `rendered_overlay_decodes_to_the_configured_join_url` 
 - Adjust lyric timing, stop the server gracefully, disconnect internet access, restart and replay the same song. Verify the retrieved track and timing are restored.
 - Try an unavailable provider, a search with no synchronized match and a song skipped during lookup. Verify the feedback and continued playback. Try a different candidate if the text drifts.
 - Rename an unused song with retrieved lyrics and replay it offline. Delete a disposable song and check that the associated cached lyrics are removed.
+
+
+## Local TV session exit
+
+Use an idle Compose installation on the reference display.
+
+1. Start the stack using the selected Compose preset. Check that the fullscreen idle screen has a centered scannable join QR, scan instructions and an Exit button. The full invitation remains available via the startup terminal and the QR link on the local browser TV page.
+2. Click Exit. Check that the desktop returns and `docker compose ps --all` reports all three services exited. Start again with `docker compose up -d`, scan the new invitation and verify that the previous invitation has expired.
+3. Press Esc on the idle QR screen and verify the same exit behavior.
+4. Start again, join from a phone, queue a song and press Esc while it is playing. Check the confirmation appears, press N, and verify playback continues. Repeat with Esc to cancel. Press Esc again and then Y to end the session. Repeat during paused playback.
+5. On the host, use the local browser TV page at `http://127.0.0.1:8788/tv`. Exercise its Exit button and Esc shortcut while idle and during playback. Verify a request from the LAN listener cannot trigger shutdown.

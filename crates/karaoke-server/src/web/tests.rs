@@ -236,3 +236,45 @@ pub(super) async fn admitted_header(actor: &mpsc::Sender<crate::actor::Message>)
     };
     format!("Bearer {}", String::from(token)).parse().unwrap()
 }
+
+#[test]
+fn exit_requires_local_host_with_matching_origin() {
+    use axum::http::StatusCode;
+
+    let (actor, _mailbox) = mpsc::channel(1);
+    let shutdown = CancellationToken::new();
+    let mut listener = guest_listener(actor, shutdown.clone());
+    let mut headers = HeaderMap::new();
+    headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:8787"));
+    headers.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("http://127.0.0.1:8787"),
+    );
+    let local = "127.0.0.1:40000".parse().unwrap();
+    let remote = "192.0.2.1:40000".parse().unwrap();
+
+    assert_eq!(
+        super::exit_session(&listener, local, &headers),
+        StatusCode::FORBIDDEN
+    );
+    listener.role = WireRole::Host;
+    assert_eq!(
+        super::exit_session(&listener, remote, &headers),
+        StatusCode::FORBIDDEN
+    );
+    let mut wrong = headers.clone();
+    wrong.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("http://other.invalid"),
+    );
+    assert_eq!(
+        super::exit_session(&listener, local, &wrong),
+        StatusCode::FORBIDDEN
+    );
+    assert!(!shutdown.is_cancelled());
+    assert_eq!(
+        super::exit_session(&listener, local, &headers),
+        StatusCode::NO_CONTENT
+    );
+    assert!(shutdown.is_cancelled());
+}
