@@ -17,6 +17,15 @@ jobs:
           persist-credentials: false
       - name: Install the workspace toolchain
         run: rustup toolchain install --profile minimal
+      - name: Set up Docker Compose
+        uses: docker/setup-compose-action@4eb059ff7f16592f9c84d5ca339c53cb7c5064e2 # v2.3.0
+        with:
+          version: v5.8.1
+      - name: Verify Docker Compose version
+        run: |
+          docker compose version
+          version=$(docker compose version --short)
+          test "${version#v}" = 5.8.1
       - name: Install verification tools
         run: |
           cargo install --locked --version 1.59.0 just
