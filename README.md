@@ -18,6 +18,8 @@ cd karaoke-rewrite
 
 The installer guides Docker setup, detects host settings and recommends Roformer when an NVIDIA GPU is available. It also offers HTDemucs and basic playback. Rerun `./install.sh` to change the configuration.
 
+For a published version, check out its `vX.Y.Z` release tag before running the installer. It pulls the corresponding prebuilt image from GitHub Container Registry. The development branch builds locally. See the [release installation guide](docs/DOCKER.md#install-a-published-release).
+
 Prefer manual Docker setup? See the [quickstart](docs/DOCKER.md#quickstart), [fresh-host prerequisites](docs/DOCKER.md#fresh-host-installation) and [Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation).
 
 Once running, scan the TV QR code or open the private invitation URL. Use **Session → Open Host Controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.

@@ -15,6 +15,23 @@ confirm() {
     [[ $answer == [yY] || $answer == [yY][eE][sS] ]]
 }
 
+release_tag=
+case ${1:-} in
+    --local-build) [[ $# == 1 ]] || fail 'Usage: ./install.sh [--local-build]' ;;
+    '')
+        [[ $# == 0 ]] || fail 'Usage: ./install.sh [--local-build]'
+        if command -v git >/dev/null && ! git symbolic-ref -q HEAD >/dev/null 2>&1 &&
+            tags=$(git tag --points-at HEAD 2>/dev/null); then
+            while IFS= read -r tag; do
+                if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    [[ -z $release_tag ]] || fail 'Multiple release tags identify this checkout. Use --local-build or check out a unique release.'
+                    release_tag=$tag
+                fi
+            done <<< "$tags"
+        fi ;;
+    *) fail 'Usage: ./install.sh [--local-build]' ;;
+esac
+
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires x86-64 Linux.'
 uid=$(id -u)
 gid=$(id -g)
@@ -28,7 +45,8 @@ exec 9>.env.install.lock
 flock -n 9 || fail 'Another installer is already running.'
 
 # Use the host's package manager only after the operator agrees.
-if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1 || ! docker buildx version >/dev/null 2>&1; then
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1 ||
+    { [[ -z $release_tag ]] && ! docker buildx version >/dev/null 2>&1; }; then
     printf 'Docker Engine, Compose and Buildx are required. See docs/DOCKER.md.\n'
     if command -v pacman >/dev/null && confirm 'Install the prerequisites with pacman?' n; then
         sudo pacman -Syu --needed git curl docker docker-buildx docker-compose
@@ -52,12 +70,12 @@ fi
 endpoint=${DOCKER_HOST:-$("${docker_cmd[@]}" context inspect --format '{{.Endpoints.docker.Host}}')}
 [[ $endpoint == unix://* ]] || fail 'Select a local Docker Engine before installing.'
 "${docker_cmd[@]}" compose version >/dev/null
-"${docker_cmd[@]}" buildx version >/dev/null
+if [[ -z $release_tag ]]; then "${docker_cmd[@]}" buildx version >/dev/null; fi
 
 # Let Compose parse dotenv syntax; never source an operator's .env as shell code.
 managed=(COMPOSE_FILE COMPOSE_PATH_SEPARATOR KARAOKE_LIBRARY_ROOT KARAOKE_LAN_IP KARAOKE_UID KARAOKE_GID
     KARAOKE_RUNTIME_DIR KARAOKE_WAYLAND_DISPLAY KARAOKE_MPV_SCREEN KARAOKE_SEPARATOR_CACHE_DIR
-    KARAOKE_ROFORMER_MODEL_DIR KARAOKE_GUEST_PORT KARAOKE_HOST_PORT)
+    KARAOKE_ROFORMER_MODEL_DIR KARAOKE_GUEST_PORT KARAOKE_HOST_PORT KARAOKE_RELEASE_IMAGE)
 unset "${managed[@]}" COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 # CLI flags and the generated file define the deployment regardless of caller overrides.
 declare -A current=() selected=()
@@ -175,7 +193,8 @@ preset=4
 if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
     preset=1
 fi
-case ${current[COMPOSE_FILE]:-} in
+current_preset=${current[COMPOSE_FILE]:-}
+case ${current_preset%:compose.release.yaml} in
     "$roformer") preset=1 ;;
     "$cuda") preset=2 ;;
     "$cpu") preset=3 ;;
@@ -236,11 +255,18 @@ while true; do
         selected[KARAOKE_SEPARATOR_CACHE_DIR]=$cache
     fi
     case $preset in
-        1) selected[COMPOSE_FILE]=$roformer ;;
-        2) selected[COMPOSE_FILE]=$cuda ;;
-        3) selected[COMPOSE_FILE]=$cpu ;;
-        4) selected[COMPOSE_FILE]=$base ;;
+        1) selected[COMPOSE_FILE]=$roformer; variant=roformer ;;
+        2) selected[COMPOSE_FILE]=$cuda; variant=demucs-cuda ;;
+        3) selected[COMPOSE_FILE]=$cpu; variant=demucs-cpu ;;
+        4) selected[COMPOSE_FILE]=$base; variant=basic ;;
     esac
+    if [[ -n $release_tag ]]; then
+        selected[COMPOSE_FILE]+=":compose.release.yaml"
+        selected[KARAOKE_RELEASE_IMAGE]="ghcr.io/edorain/karaoke-rewrite:$release_tag-$variant"
+        printf 'Release image: %s\n' "${selected[KARAOKE_RELEASE_IMAGE]}"
+    elif [[ ${current[KARAOKE_RELEASE_IMAGE]+set} ]]; then
+        selected[KARAOKE_RELEASE_IMAGE]=''
+    fi
     selected[COMPOSE_PATH_SEPARATOR]=:
     break
 done
@@ -286,7 +312,12 @@ if [[ $preset != 4 ]]; then
 fi
 if [[ $changed == true || ! -f .env ]]; then mv -- "$candidate" .env; fi
 
-"${docker_cmd[@]}" compose build karaoke || fail 'Build failed. Settings saved; rerun ./install.sh to retry.'
+if [[ -n $release_tag ]]; then
+    "${docker_cmd[@]}" compose pull --policy missing karaoke ||
+        fail 'Image pull failed. Settings saved; rerun ./install.sh to retry, or use ./install.sh --local-build.'
+else
+    "${docker_cmd[@]}" compose build karaoke || fail 'Build failed. Settings saved; rerun ./install.sh to retry.'
+fi
 if [[ $preset != 4 ]]; then
     separator=karaoke-demucs
     if [[ $preset == 1 ]]; then separator=karaoke-roformer; fi

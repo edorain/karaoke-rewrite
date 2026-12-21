@@ -1,0 +1,92 @@
+name: Publish release images
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate release tag
+        run: '[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: basic
+            target: default
+            torch: cpu
+          - variant: demucs-cpu
+            target: instrumentals
+            torch: cpu
+          - variant: demucs-cuda
+            target: instrumentals
+            torch: cu126
+          - variant: roformer
+            target: instrumentals-roformer
+            torch: cu126
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Free disk space for the runtime image
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+      - name: Build and test the image
+        env:
+          VARIANT: ${{ matrix.variant }}
+          TARGET: ${{ matrix.target }}
+          TORCH: ${{ matrix.torch }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}-${VARIANT}"
+          docker build --platform linux/amd64 --target "$TARGET" \
+            --build-arg "KARAOKE_TORCH_VARIANT=$TORCH" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --tag "$image" .
+          docker run --rm --network none --entrypoint sh "$image" -ec '
+            test -x /usr/local/bin/karaoke-server
+            test -x /usr/local/bin/karaoke-relay
+            test -x /usr/local/bin/karaoke-tv-player
+            test "$(yt-dlp --version)" = 2026.12.06
+            mpv --version
+          '
+          if [[ "$VARIANT" == roformer ]]; then
+            docker run --rm --network none --entrypoint sh "$image" -ec '
+              test -x /usr/local/bin/karaoke-roformer
+              test ! -e /models
+            '
+          elif [[ "$VARIANT" == demucs-* ]]; then
+            docker run --rm --network none --entrypoint sh "$image" -ec '
+              test -x /usr/local/bin/karaoke-demucs
+              test -f /opt/karaoke-demucs/model/955717e8-8726e21a.th
+            '
+          fi
+      - name: Publish versioned image
+        env:
+          VARIANT: ${{ matrix.variant }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}-${VARIANT}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"

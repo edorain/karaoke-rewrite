@@ -1,9 +1,22 @@
 # Status
 
+## Release packaging (2026-12-21)
+
+- Approved: public GHCR, versioned `vX.Y.Z` tags, explicit updates, and first publication as `v0.1.0`. Tagged release checkouts pull one of four preset images; development branches and `--local-build` use the existing local build. The release override removes the build configuration and keeps a fixed image reference for all services and offline restarts. Roformer assets remain operator-supplied.
+- VERIFIED. Four new installer tests cover all release presets, failed pull and retry, local build fallback, branch checkout behavior, and inclusion of the relay runtime helper in the Docker build context. The original installer tests continue to pass. `just check` passed with 202 Rust tests passed and thirteen skipped, eleven JavaScript tests and twenty-six Python tests passed; dependency policy and unused-dependency checks passed.
+- UNVERIFIED. Hosted release builds, public anonymous pulls and actual release installation on physical hardware. The [release installation guide](DOCKER.md#install-a-published-release) documents version selection and publication. The GitHub source repository is currently private; package visibility is configured separately.
+
 ## Next session handoff (2026-12-21)
 
 - Installer implementation is on `main` at `ad44f10`. Start with the [installer acceptance checks](INSTALLER-PLAN.md#acceptance-checks). Verify a clean x86-64 Wayland host with NVIDIA CUDA, including upstream model downloads, Roformer preparation, two phones, TV playback and offline restart. Use an isolated setup or an idle host approved for deployment. The live rootful Docker stack previously required interactive sudo.
-- Once physical acceptance passes, plan versioned prebuilt Docker images to remove the initial build delay, followed by a simple release update workflow. Registry, release tagging and update policy still need review. Roformer remains the recommended experience, and its operator-supplied weights must stay outside published images.
+- Release image packaging is approved and implemented above. Finish hosted publication and verify anonymous access. The earlier physical acceptance checks remain open.
+
+### Installer acceptance preflight (2026-12-21)
+
+- VERIFIED on the reference host. NVIDIA reports an RTX 3050 Ti Laptop GPU with driver 620.85.02. The Wayland and PulseAudio sockets exist, LAN IPv4 addresses are available, and Docker Compose 5.8.1 and Buildx 0.39.1 are installed. Both local Roformer model files match the installer's pinned SHA-256 hashes. `bash -n install.sh` passed.
+- VERIFIED. A fresh `just check` passed with 198 Rust tests passed and twelve skipped, eleven JavaScript tests and twenty Python tests passed, including all thirteen installer scenarios. Dependency policy and unused-dependency checks passed.
+- BLOCKED. Direct access to the Docker socket is denied and `sudo -n docker compose ps` requires a password. A clean-host installer run, upstream model downloads through the installer, container GPU access and preparation, physical two-phone and TV playback, alternative presets, and offline restart remain UNVERIFIED. Complete the [installer acceptance checks](INSTALLER-PLAN.md#acceptance-checks) on an idle reference host with interactive Docker access before starting release packaging. No running deployment or library data was modified.
+- VERIFIED by the user. The installer ran successfully on the existing reference laptop using interactive access. Fresh-machine installation and the individual physical acceptance checks remain UNVERIFIED.
 
 ## Installation guide (2026-12-21)
 

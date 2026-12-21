@@ -38,6 +38,8 @@ if name == 'docker':
             print('karaoke')
     elif args[0] == 'compose' and 'build' in args and os.environ.get('FAIL_BUILD'):
         sys.exit(1)
+    elif args[0] == 'compose' and 'pull' in args and os.environ.get('FAIL_PULL'):
+        sys.exit(1)
     elif args[0] == 'compose' and 'run' in args and os.environ.get('FAIL_SEPARATOR'):
         sys.exit(1)
     elif args[0] == 'compose' and 'logs' in args:
@@ -105,8 +107,8 @@ class Installer(unittest.TestCase):
                         XDG_RUNTIME_DIR=str(self.runtime), WAYLAND_DISPLAY="wayland-1",
                         REAL_DOCKER=DOCKER, COMMAND_LOG=str(self.log))
 
-    def run_installer(self, answers, **environment):
-        return subprocess.run(["bash", str(self.project / "install.sh")], cwd=self.root,
+    def run_installer(self, answers, *arguments, **environment):
+        return subprocess.run(["bash", str(self.project / "install.sh"), *arguments], cwd=self.root,
                               env=dict(self.env, **environment), input=answers, text=True,
                               capture_output=True, timeout=15)
 
@@ -116,6 +118,61 @@ class Installer(unittest.TestCase):
 
     def commands(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def tag_release(self, version="v0.1.0"):
+        for args in (("init", "-q"), ("-c", "user.name=Test", "-c", "user.email=test@example.com",
+                                      "commit", "--allow-empty", "-qm", "Release"), ("tag", version),
+                     ("checkout", "-q", "--detach", version)):
+            subprocess.run(["git", *args], cwd=self.project, check=True, capture_output=True)
+
+    def test_tagged_release_pulls_each_preset_without_building(self):
+        for preset, variant in ((4, "basic"), (3, "demucs-cpu"), (2, "demucs-cuda"), (1, "roformer")):
+            with self.subTest(preset=preset):
+                if not (self.project / ".git").exists():
+                    self.tag_release()
+                (self.project / ".env").unlink(missing_ok=True)
+                self.log.unlink(missing_ok=True)
+                answers = f"\n\n\n{preset}\n" + ("\n\n\n" if preset == 1 else "") + ("\n" if preset != 4 else "") + "\n"
+                result = self.run_installer(answers, GPU="yes", VALID_MODELS="yes")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                image = f"ghcr.io/edorain/karaoke-rewrite:v0.1.0-{variant}"
+                for service in self.resolved().values():
+                    self.assertEqual(service["image"], image)
+                    self.assertNotIn("build", service)
+                    self.assertEqual(service["pull_policy"], "missing")
+                commands = self.commands()
+                self.assertIn(["docker", "compose", "pull", "--policy", "missing", "karaoke"], commands)
+                self.assertFalse(any("build" in cmd for cmd in commands))
+
+    def test_failed_release_pull_can_retry_or_fall_back_to_local_build(self):
+        self.tag_release()
+        result = self.run_installer("\n\n\n4\n\n", FAIL_PULL="yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Image pull failed", result.stderr)
+        self.assertFalse(any("up" in cmd for cmd in self.commands()))
+        original = (self.project / ".env").read_bytes()
+        result = self.run_installer("\n\n\n\n\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.project / ".env").read_bytes(), original)
+        result = self.run_installer("\n\n\n\n\n", "--local-build")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.resolved()["karaoke"]["image"], "karaoke:local")
+        self.assertIn(["docker", "compose", "build", "karaoke"], self.commands())
+
+    def test_branch_checkout_builds_even_when_head_has_a_release_tag(self):
+        self.tag_release()
+        subprocess.run(["git", "switch", "-c", "development"], cwd=self.project, check=True, capture_output=True)
+        result = self.run_installer("\n\n\n4\n\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.resolved()["karaoke"]["image"], "karaoke:local")
+
+    def test_runtime_helpers_are_in_the_image_build_context(self):
+        included = (ROOT / ".dockerignore").read_text().splitlines()
+        for line in (ROOT / "Dockerfile").read_text().splitlines():
+            if line.startswith("COPY ") and "deploy/docker/" in line:
+                source = next(word for word in line.split() if word.startswith("deploy/docker/"))
+                self.assertIn(f"!{source}", included)
+                self.assertTrue((ROOT / source).is_file())
 
     def test_fresh_base_install_with_literal_path_and_second_interface(self):
         library = self.home / "songs $mix #1 'live' \"quoted\" \\"

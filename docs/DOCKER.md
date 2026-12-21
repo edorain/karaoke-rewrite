@@ -6,9 +6,38 @@ Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and Pul
 
 From a desktop terminal with Git installed, clone the repo and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to configure an existing installation. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual installation follows below.
 
+## Install a published release
+
+Choose a version whose four images have finished publishing to [GitHub Container Registry](https://github.com/edorain/karaoke-rewrite/pkgs/container/karaoke-rewrite). In the commands below, replace `vX.Y.Z` with that version.
+
+```sh
+git clone --branch vX.Y.Z https://github.com/edorain/karaoke-rewrite.git
+cd karaoke-rewrite
+./install.sh
+```
+
+The installer selects one of `vX.Y.Z-basic`, `vX.Y.Z-demucs-cpu`, `vX.Y.Z-demucs-cuda` or `vX.Y.Z-roformer`. It saves the image reference and release Compose override in `.env`. All three services use the selected image. Once downloaded, ordinary `docker compose up -d` can start the same version offline. Roformer still needs the separately verified upstream model files.
+
+To change versions, stop karaoke while idle, fetch tags, check out the chosen release and rerun the installer:
+
+```sh
+docker compose down
+git fetch --tags
+git switch --detach vX.Y.Z
+./install.sh
+```
+
+The installer preserves the existing library, settings and selected preset. To build from the tagged source instead, use `./install.sh --local-build`. Branch checkouts use local builds by default. If a release pull fails, rerun the installer to retry or use the local build option.
+
+### Publish release images
+
+Maintainers publish an unused `vX.Y.Z` Git tag from a reviewed commit. The [release workflow](../.github/workflows/release-images.yml) runs the workspace checks and builds, smoke-tests and publishes the four x86-64 images. Wait for every matrix job to succeed before announcing a release. The repository's GHCR package must be public for anonymous installer pulls. Set its visibility to Public in the package settings on first publication and verify an unauthenticated pull. Keep published version tags fixed and use a new version for subsequent releases.
+
+The Docker build context excludes operator-supplied Roformer checkpoints and configuration. They are downloaded separately by the installer and mounted read-only at runtime.
+
 ## Fresh-host installation
 
-1. Log in to the Wayland desktop, connect the TV and confirm that sound works. Connect the host and phones to the same LAN. Keep internet access for the initial build.
+1. Log in to the Wayland desktop, connect the TV and confirm that sound works. Connect the host and phones to the same LAN. Keep internet access for the initial image pull or build.
 2. Install Git, curl, Docker Engine, Buildx and the Compose plugin. On Arch-based Linux, run:
 
    ```bash

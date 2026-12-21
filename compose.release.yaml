@@ -1,0 +1,11 @@
+services:
+  karaoke:
+    image: &release-image "${KARAOKE_RELEASE_IMAGE:?Run the installer from a release checkout}"
+    build: !reset null
+    pull_policy: missing
+  guest-socket:
+    image: *release-image
+    pull_policy: missing
+  guest-publish:
+    image: *release-image
+    pull_policy: missing

@@ -49,6 +49,6 @@ Include both slices in the public installer experience.
 - Compatible NVIDIA hardware defaults to Roformer. Missing GPU support or model assets produces clear recovery options.
 - On a clean reference host, launch karaoke, join from two phones, play a local song, stop and restart offline. Check each available separation preset separately.
 
-## Later release packaging
+## Slice 3 — release packaging (approved 2026-12-21)
 
-Publish versioned prebuilt images to remove the first build delay. Keep the current local build path available and do not redistribute operator-supplied model weights. Decide registry, release tags and update workflow when this slice is approved.
+Publish x86-64 Linux images to the public GitHub Container Registry package `ghcr.io/edorain/karaoke-rewrite`. Each `vX.Y.Z` source release has four preset-specific image tags. A detached release checkout pulls its matching image, and a branch checkout or `--local-build` builds locally. Keep operator-supplied Roformer weights outside published images. Save the selected image and preset in `.env` for repeat offline starts. Updates are explicit checkouts of a new release tag followed by rerunning the installer. The first package publication and anonymous pull require hosted verification.
