@@ -4,14 +4,14 @@ Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and Pul
 
 **Recommended setup:** Mel-Band Roformer on a CUDA-capable NVIDIA GPU for high-quality instrumental preparation. CPU separation and basic playback are available on other hardware.
 
-From a desktop terminal with Git installed, clone the repo and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to configure an existing installation. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual installation follows below.
+From a desktop terminal with Git installed, follow the published release installation steps below to download a prebuilt image and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to configure an existing installation. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual build from source follows below.
 
 ## Install a published release
 
-Choose a version whose four images have finished publishing to GitHub Container Registry. The published `v0.1.0` images remain at `ghcr.io/edorain/karaoke-rewrite`. Future releases use `ghcr.io/edorain/karustoke`. In the commands below, replace `vX.Y.Z` with the published version.
+Choose a version whose four images have finished publishing to GitHub Container Registry. The published `v0.1.0` images remain at `ghcr.io/edorain/karaoke-rewrite`. Future releases use `ghcr.io/edorain/karustoke`. The example installs `v0.1.0`. For subsequent releases, substitute the published version.
 
 ```sh
-git clone --branch vX.Y.Z https://github.com/edorain/karustoke.git
+git clone --branch v0.1.0 https://github.com/edorain/karustoke.git
 cd karustoke
 ./install.sh
 ```

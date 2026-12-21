@@ -11,14 +11,14 @@ Requires an x86-64 Linux host with Wayland and PulseAudio-compatible audio.
 From your desktop terminal, with Git installed:
 
 ```sh
-git clone https://github.com/edorain/karustoke.git
+git clone --branch v0.1.0 https://github.com/edorain/karustoke.git
 cd karustoke
 ./install.sh
 ```
 
 The installer guides Docker setup, detects host settings and recommends Roformer when an NVIDIA GPU is available. It also offers HTDemucs and basic playback. Rerun `./install.sh` to change the configuration.
 
-For a published version, check out its `vX.Y.Z` release tag before running the installer. It pulls the corresponding prebuilt image from GitHub Container Registry. The development branch builds locally. See the [release installation guide](docs/DOCKER.md#install-a-published-release).
+The command above installs the published `v0.1.0` release and pulls the corresponding prebuilt image from GitHub Container Registry. For subsequent releases, choose a published `vX.Y.Z` tag. See the [release installation guide](docs/DOCKER.md#install-a-published-release) for updates. For development, clone the default branch to build from source.
 
 Prefer manual Docker setup? See the [quickstart](docs/DOCKER.md#quickstart), [fresh-host prerequisites](docs/DOCKER.md#fresh-host-installation) and [Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation).
 

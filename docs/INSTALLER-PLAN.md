@@ -5,7 +5,7 @@ Implemented in `install.sh`. Target the existing x86-64 Linux Wayland deployment
 ## User experience
 
 ```bash
-git clone https://github.com/edorain/karustoke.git
+git clone --branch v0.1.0 https://github.com/edorain/karustoke.git
 cd karustoke
 ./install.sh
 ```
@@ -22,7 +22,7 @@ Instrumental cache directory [~/.cache/karaoke/instrumentals]:
 Save settings and start karaoke? [y]:
 ```
 
-The installer builds the selected image, starts the stack and displays the join QR. Later sessions use `docker compose up -d`, `docker compose down` and `docker compose logs karaoke` from the repository. The existing manual quickstart remains available.
+The installer downloads the selected published image, starts the stack and displays the join QR. Development branch checkouts build the selected image locally. Later sessions use `docker compose up -d`, `docker compose down` and `docker compose logs karaoke` from the repository. The existing manual quickstart remains available.
 
 ## Slice 1 — base installer
 
