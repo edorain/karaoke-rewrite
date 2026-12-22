@@ -1,0 +1,15 @@
+# Layered mobile UI design
+
+[Open the reviewed v2 mockup](mobile-night-layered-mockup.html) in a browser. It is a standalone prototype with simulated session data and playback.
+
+## Design decisions
+
+- The Songs/Queue card is layered over a Now Playing surface. Dragging the card or grip, tapping the grip, or tapping the mini player reveals the controls.
+- The rounded top corners of the card are the intended visual affordance.
+- Pause and Skip remain in the top bar. Any guest can skip a long outro, and the top placement guards against accidental taps. Skip asks “Skip for everyone” for confirmation.
+- The control pages are Playback, Sound and Lyrics. Video timing sits in a collapsed Advanced section within Lyrics.
+- In landscape, navigation becomes a right-hand rail and the control pages use two columns.
+
+## Implementation tracking
+
+Development is deferred. See [the UI revamp tracking issue](https://github.com/edorain/karustoke/issues/2) and [the Now Playing controls issue](https://github.com/edorain/karustoke/issues/6) for outstanding decisions on shared seek, practice loops and lyric timing.
