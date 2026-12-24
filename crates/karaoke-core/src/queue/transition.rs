@@ -135,7 +135,6 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Reorder { .. }
         | Command::ClearQueue
         | Command::RescanLibrary
-        | Command::Seek(_)
         | Command::SetNormalization => true,
         Command::AddToQueue(_)
         | Command::QueueDownload(_)
@@ -147,6 +146,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::Pause
         | Command::Resume
         | Command::SelectAudio(_)
+        | Command::Seek(_)
         | Command::Tune(_, _)
         | Command::RetrieveLyrics(_)
         | Command::SetJoinQr(_)

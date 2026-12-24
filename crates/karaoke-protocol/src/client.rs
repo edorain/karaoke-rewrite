@@ -1,6 +1,6 @@
 use karaoke_core::{
-    Command, DisplayName, EntryId, LyricOffset, Picture, PitchTempoChange, PlayToken, Semitones,
-    SongId, SubtitleChoice, Tempo, VideoOffset, Volume,
+    Command, DisplayName, EntryId, LyricOffset, Picture, PitchTempoChange, PlayToken, PracticeLoop,
+    Semitones, SongId, SubtitleChoice, Tempo, VideoOffset, Volume,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -188,6 +188,20 @@ pub enum Intent {
         /// Signed lyric delay in milliseconds.
         offset_ms: i16,
     },
+    /// Set the shared practice loop of the current load.
+    SetPracticeLoop {
+        /// Current play generation.
+        play_token: u64,
+        /// Loop start in milliseconds.
+        start_ms: u32,
+        /// Loop end in milliseconds.
+        end_ms: u32,
+    },
+    /// End the shared practice loop of the current load.
+    ClearPracticeLoop {
+        /// Current play generation.
+        play_token: u64,
+    },
     /// Select an available subtitle track or Off (zero).
     SelectSubtitle {
         /// Current play generation.
@@ -248,7 +262,6 @@ impl Intent {
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
             | Self::CancelDownload { .. }
-            | Self::Seek { .. }
             | Self::SetNormalizationParameter { .. }
             | Self::ResetNormalization
             | Self::SetNormalization { .. } => true,
@@ -264,10 +277,13 @@ impl Intent {
             | Self::Pause
             | Self::Resume
             | Self::SelectAudio { .. }
+            | Self::Seek { .. }
             | Self::SetPitch { .. }
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
             | Self::SetLyricOffset { .. }
+            | Self::SetPracticeLoop { .. }
+            | Self::ClearPracticeLoop { .. }
             | Self::SelectSubtitle { .. }
             | Self::FindLyrics { .. }
             | Self::ChooseLyrics { .. }
@@ -303,6 +319,8 @@ impl Intent {
             | Self::SetTempo { .. }
             | Self::SetVideoOffset { .. }
             | Self::SetLyricOffset { .. }
+            | Self::SetPracticeLoop { .. }
+            | Self::ClearPracticeLoop { .. }
             | Self::SelectSubtitle { .. }
             | Self::FindLyrics { .. }
             | Self::ChooseLyrics { .. }
@@ -361,6 +379,17 @@ impl TryFrom<Intent> for Command {
             | Intent::SetLyricOffset { .. }
             | Intent::SetVideoOffset { .. }
             | Intent::SelectSubtitle { .. } => return tuning_command(&intent),
+            Intent::SetPracticeLoop {
+                play_token,
+                start_ms,
+                end_ms,
+            } => Self::Tune(
+                PlayToken::new(play_token),
+                PitchTempoChange::Loop(Some(PracticeLoop::new(start_ms, end_ms).ok_or(invalid)?)),
+            ),
+            Intent::ClearPracticeLoop { play_token } => {
+                Self::Tune(PlayToken::new(play_token), PitchTempoChange::Loop(None))
+            }
             Intent::SetVolume { percent } => Self::SetVolume(Volume::new(percent).ok_or(invalid)?),
         })
     }

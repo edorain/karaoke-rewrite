@@ -355,9 +355,7 @@ impl Session {
                 outbound.try_send(self.downloads.host_queue()).ok()?;
             }
         }
-        if role == WireRole::Host
-            && let Some(frame) = self.seek_snapshot()
-        {
+        if let Some(frame) = self.seek_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         if role == WireRole::Host {
@@ -381,6 +379,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.tuning_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.practice_loop_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.subtitle_snapshot() {

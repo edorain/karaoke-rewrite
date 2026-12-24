@@ -44,3 +44,14 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn practice_loops_last_at_least_one_second_and_end_after_they_start() {
+    use crate::PracticeLoop;
+
+    assert_eq!(PracticeLoop::new(0, 999), None);
+    assert_eq!(PracticeLoop::new(6_000, 5_000), None);
+    assert_eq!(PracticeLoop::new(5_000, 5_000), None);
+    let range = PracticeLoop::new(2_000, 3_000).unwrap();
+    assert_eq!((range.start_ms(), range.end_ms()), (2_000, 3_000));
+}

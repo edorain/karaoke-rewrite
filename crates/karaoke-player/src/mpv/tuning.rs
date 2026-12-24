@@ -1,6 +1,6 @@
 use std::io;
 
-use karaoke_core::PitchTempoChange;
+use karaoke_core::{PitchTempoChange, PracticeLoop};
 use serde_json::json;
 
 use super::MpvPlayer;
@@ -62,12 +62,45 @@ impl MpvPlayer {
                     ));
                 }
             }
+            PitchTempoChange::Loop(range) => self.set_loop(range)?,
             PitchTempoChange::Tempo(tempo) => {
                 self.runtime.block_on(engine.exchange(json!([
                     "set_property",
                     "speed",
                     f64::from(tempo.get()) / 100.0_f64
                 ])))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets mpv's A-B loop to the practice loop, or turns it off.
+    fn set_loop(&mut self, range: Option<PracticeLoop>) -> io::Result<()> {
+        let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let bounds = range.map_or_else(
+            || [json!("no"), json!("no")],
+            |range| {
+                [
+                    json!(f64::from(range.start_ms()) / 1000.0_f64),
+                    json!(f64::from(range.end_ms()) / 1000.0_f64),
+                ]
+            },
+        );
+        for (property, value) in ["ab-loop-a", "ab-loop-b"].into_iter().zip(bounds) {
+            self.runtime
+                .block_on(engine.exchange(json!(["set_property", property, &value])))?;
+            let confirmed = self
+                .runtime
+                .block_on(engine.exchange(json!(["get_property", property])))?;
+            let applied = match (value.as_f64(), confirmed.as_f64()) {
+                (Some(wanted), Some(actual)) => (actual - wanted).abs() <= 0.000_5_f64,
+                (None, None) => confirmed.as_str() == Some("no"),
+                _ => false,
+            };
+            if !applied {
+                return Err(io::Error::other(
+                    "mpv did not apply the requested practice loop",
+                ));
             }
         }
         Ok(())

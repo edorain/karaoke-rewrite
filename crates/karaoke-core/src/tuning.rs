@@ -69,6 +69,41 @@ pub enum PitchTempoChange {
     Subtitle(SubtitleChoice),
     /// Adjust lyric timing for the selected track.
     LyricOffset(SubtitleChoice, LyricOffset),
+    /// Set or clear the shared practice loop of the current load.
+    Loop(Option<PracticeLoop>),
+}
+
+/// A shared practice loop within one load, at least one second long.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PracticeLoop {
+    start_ms: u32,
+    end_ms: u32,
+}
+
+impl PracticeLoop {
+    /// Shortest accepted loop in milliseconds.
+    pub const MINIMUM_MS: u32 = 1000;
+
+    /// Validates that the loop ends at least one second after it starts.
+    #[must_use]
+    pub const fn new(start_ms: u32, end_ms: u32) -> Option<Self> {
+        match end_ms.checked_sub(start_ms) {
+            Some(length) if length >= Self::MINIMUM_MS => Some(Self { start_ms, end_ms }),
+            _ => None,
+        }
+    }
+
+    /// Loop start in milliseconds from the beginning of the load.
+    #[must_use]
+    pub const fn start_ms(self) -> u32 {
+        self.start_ms
+    }
+
+    /// Loop end in milliseconds from the beginning of the load.
+    #[must_use]
+    pub const fn end_ms(self) -> u32 {
+        self.end_ms
+    }
 }
 
 /// Signed video timing relative to audio, in 50 ms increments.
@@ -122,10 +157,10 @@ impl LyricOffset {
     /// Original subtitle timing.
     pub const NEUTRAL: Self = Self(0);
 
-    /// Validates a signed offset between -2000 and +2000 ms.
+    /// Validates a signed offset between -15000 and +15000 ms.
     #[must_use]
     pub const fn new(milliseconds: i16) -> Option<Self> {
-        if VideoOffset::new(milliseconds).is_some() {
+        if milliseconds >= -15000 && milliseconds <= 15000 && milliseconds % 50 == 0 {
             Some(Self(milliseconds))
         } else {
             None

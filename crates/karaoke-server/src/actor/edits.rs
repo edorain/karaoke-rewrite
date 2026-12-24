@@ -158,6 +158,8 @@ impl Session {
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
             | Intent::SetLyricOffset { .. }
+            | Intent::SetPracticeLoop { .. }
+            | Intent::ClearPracticeLoop { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::FindLyrics { .. }
             | Intent::ChooseLyrics { .. }

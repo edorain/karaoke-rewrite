@@ -347,6 +347,17 @@ pub enum ServerMessage {
         /// A change is awaiting player confirmation.
         changing: bool,
     },
+    /// Confirmed shared practice loop of one load, or none.
+    PracticeLoop {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The generation owning the loop.
+        play_token: u64,
+        /// Confirmed loop, or null when no loop is active.
+        range: Option<WireLoop>,
+        /// A change is awaiting player confirmation.
+        changing: bool,
+    },
     /// Confirmed offset of the selected subtitle track.
     LyricTiming {
         /// Protocol version.
@@ -503,6 +514,16 @@ mod normalization_tests {
         };
         insta::assert_snapshot!(encode_server(&snapshot).unwrap(), @r#"{"type":"loudness_catalog","protocol_version":1,"original":{"song.mp4":{"status":"analyzing"}},"instrumental":{}}"#);
     }
+}
+
+/// A confirmed practice loop in milliseconds from the start of the load.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireLoop {
+    /// Loop start.
+    pub start_ms: u32,
+    /// Loop end.
+    pub end_ms: u32,
 }
 
 /// A subtitle track available on the current player load.

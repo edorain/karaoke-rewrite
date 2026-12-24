@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
-use karaoke_core::{PitchTempoChange, PlayToken, Playback, Semitones, SongId, Tempo, VideoOffset};
-use karaoke_protocol::{ServerMessage, VERSION, WireRejection};
+use karaoke_core::{
+    PitchTempoChange, PlayToken, Playback, PracticeLoop, Semitones, SongId, Tempo, VideoOffset,
+};
+use karaoke_protocol::{ServerMessage, VERSION, WireLoop, WireRejection};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
@@ -20,6 +22,7 @@ pub(super) struct Tuning {
     pitch: Semitones,
     tempo: Tempo,
     video_offset: VideoOffset,
+    practice_loop: Option<PracticeLoop>,
     pub(super) pending: Option<TuningRequest>,
     pub(super) source: Option<SourceVersion>,
     remembered: BTreeMap<SongId, (SourceVersion, Settings)>,
@@ -76,10 +79,28 @@ impl Session {
         })
     }
 
+    pub(super) fn practice_loop_snapshot(&self) -> Option<ServerMessage> {
+        self.tuning.worker.as_ref()?;
+        let changing = self
+            .tuning
+            .pending
+            .is_some_and(|request| matches!(request.change, PitchTempoChange::Loop(_)));
+        Some(ServerMessage::PracticeLoop {
+            protocol_version: VERSION,
+            play_token: self.state.current()?.play_token.get(),
+            range: self.tuning.practice_loop.map(|range| WireLoop {
+                start_ms: range.start_ms(),
+                end_ms: range.end_ms(),
+            }),
+            changing,
+        })
+    }
+
     pub(super) fn reset_tuning(&mut self) {
         self.tuning.pitch = Semitones::NEUTRAL;
         self.tuning.tempo = Tempo::NORMAL;
         self.tuning.video_offset = VideoOffset::NEUTRAL;
+        self.tuning.practice_loop = None;
         self.tuning.pending = None;
         self.tuning.source = None;
         self.subtitles.reset();
@@ -212,6 +233,17 @@ impl Session {
             PitchTempoChange::VideoOffset(_) => {
                 PitchTempoChange::VideoOffset(self.tuning.video_offset)
             }
+            PitchTempoChange::Loop(range) => {
+                if let Some(range) = range {
+                    let duration_ms = self
+                        .seek_duration_ms(token)
+                        .ok_or(WireRejection::InvalidPlaybackState)?;
+                    if u64::from(range.end_ms()) > duration_ms {
+                        return Err(WireRejection::InvalidCommand);
+                    }
+                }
+                PitchTempoChange::Loop(self.tuning.practice_loop)
+            }
         };
         if previous == change {
             if let PitchTempoChange::Subtitle(choice) = change {
@@ -268,6 +300,7 @@ impl Session {
                 PitchTempoChange::Pitch(pitch) => self.tuning.pitch = pitch,
                 PitchTempoChange::Tempo(tempo) => self.tuning.tempo = tempo,
                 PitchTempoChange::VideoOffset(offset) => self.tuning.video_offset = offset,
+                PitchTempoChange::Loop(range) => self.tuning.practice_loop = range,
             }
             self.remember_tuning();
         }
@@ -297,6 +330,9 @@ impl Session {
 
     pub(super) fn publish_tuning(&mut self) {
         if let Some(frame) = self.tuning_snapshot() {
+            self.broadcast_feature(&frame);
+        }
+        if let Some(frame) = self.practice_loop_snapshot() {
             self.broadcast_feature(&frame);
         }
         self.publish_subtitles();
