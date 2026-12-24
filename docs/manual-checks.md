@@ -39,7 +39,7 @@ Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output. Confirm the 
 1. Confirm the idle screen shows the private session URL and a scannable QR. Open the LAN origin directly in a fresh browser and confirm it requests an invitation. Scan the QR on both phones, check that the invitation fragment disappears, give them distinct singer names, and search for local songs.
 2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.
 3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
-4. With at least two pending songs, open **Session → Open Host Controls** on one phone and reorder them. Verify the other phone sees the order and the singer identity stays the same. Open Host mode on the second phone too, then return both to Guest mode and confirm their original names and queue ownership. Use the local host controls to skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes. Restart and check that the old invitation link and saved identity require a new scan.
+4. With at least two pending songs, open **your name ⌄ → Show Host controls** on one phone and reorder them. Verify the other phone sees the order and the singer identity stays the same. Open Host mode on the second phone too, then return both to Guest mode and confirm their original names and queue ownership. Use the local host controls to skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes. Restart and check that the old invitation link and saved identity require a new scan.
 
 ## Phase 2 native download check
 
@@ -82,7 +82,7 @@ node crates/karaoke-server/tests/phone-preview.mjs
 
 ## Phase 2 host controls
 
-On an admitted LAN device, use **Session → Open Host Controls** or open `/host` at the LAN origin. On the TV computer, open `http://127.0.0.1:8788/` to exercise the local Host and TV bookmarks. Local bookmarks to `/admin-preview` redirect here.
+On an admitted LAN device, use **your name ⌄ → Show Host controls** or open `/host` at the LAN origin. On the TV computer, open `http://127.0.0.1:8788/` to exercise the local Host and TV bookmarks. Local bookmarks to `/admin-preview` redirect here.
 
 1. From the local Host page, select **Open TV display** and join from the TV QR on a phone. Queue several songs from the phone. Check that the host controls show the same current song, upcoming song and pending queue.
 2. Reorder two pending entries, remove one, and try Pause, Resume, Restart, Skip and Volume. Confirm the phone reflects each change. Find a song through the Library controls and rescan after adding one local file.

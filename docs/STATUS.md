@@ -1,5 +1,14 @@
 # Status
 
+## Layered phone interface and guest-host parity (2026-12-24)
+
+- Approved by the human on 2026-12-24: build the [layered design](design/README.md) as the new interface, give guests its seek, jump and practice loop controls, keep only granular controls such as normalization for Host, and reuse one interface where Host mode reveals components. Recorded as [D22](adr/0016-guest-host-parity.md) with the [shared seek and practice loop](SPEC.md#phase-3-shared-seek-and-practice-loop) and [layered phone interface](SPEC.md#layered-phone-interface) rules.
+- Implemented. Both roles may seek, and the seek range reaches every connection. A practice loop is a tuning change bound to the current load, checked against the confirmed duration, applied through mpv's A-B loop and published in a new `practice_loop` frame. Lyric timing accepts ±15000 ms. One document now serves `/`, `/preview`, `/host` and the loopback listener; the previous host and preview assets are removed.
+- VERIFIED. New Rust tests cover guest seek and the guest seek range, loop admission against the duration, short and inverted loops, confirmation, failure, reconnect, clearing on a new load and the wire frames. Existing seek, lyric range and loopback page tests changed in reviewed `test-change:` commits. `cargo nextest` passed with 208 tests passed and thirteen skipped. Formatting, clippy, documentation, dependency policy, unused-dependency, JavaScript session and both instrumental Python checks passed.
+- VERIFIED in a simulated browser (jsdom, outside the repository) against the native server with headless mpv: guest admission, host-only components hidden for guests, the loopback TV link, add and queue, the ticket, guest +5 s, guest loop seen by the host and ended by the host, lyric track selection and a one-second lyric step, shared key change, entry removal, skip confirmation and the YouTube offer for a query. No page errors.
+- UNVERIFIED. Layout, gestures, scrolling and focus in a real browser and on physical phones. The Chromium regressions in `crates/karaoke-server/tests/` still target the previous layout and must be rewritten for the layered page before they can pass. No Chromium was available in the implementing environment. The installer checks and two opt-in mpv tests fail in that environment (root user, no Compose 5.8.1, mpv 0.37), on the base commit too.
+- Open: whether reorder, removing another singer's entry and clear also move to both roles.
+
 ## Release packaging (2026-12-21)
 
 - Approved: public GHCR, versioned `vX.Y.Z` tags, explicit updates, and first publication as `v0.1.0`. Tagged release checkouts pull one of four preset images; development branches and `--local-build` use the existing local build. The release override removes the build configuration and keeps a fixed image reference for all services and offline restarts. Roformer assets remain operator-supplied.

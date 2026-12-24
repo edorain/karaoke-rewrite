@@ -22,7 +22,7 @@ The command above installs the published `v0.1.0` release and pulls the correspo
 
 Prefer manual Docker setup? See the [quickstart](docs/DOCKER.md#quickstart), [fresh-host prerequisites](docs/DOCKER.md#fresh-host-installation) and [Roformer setup](docs/DOCKER.md#enable-offline-instrumental-preparation).
 
-Once running, scan the TV QR code or open the private invitation URL. Use **Session → Open Host Controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.
+Once running, scan the TV QR code or open the private invitation URL. Use **your name ⌄ → Show Host controls** to manage karaoke. The TV computer also has local controls at `http://127.0.0.1:8788/`.
 
 ## Develop locally
 
