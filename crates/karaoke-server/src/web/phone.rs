@@ -3,42 +3,47 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
-const HOST_PAGE: &str = include_str!("../../assets/host.html");
-const HOST_STYLESHEET: &str = concat!(
-    include_str!("../../assets/phone-preview.css"),
-    include_str!("../../assets/host.css"),
-);
+// D22: the guest page, the LAN Host page and the loopback Host page are one document.
+// Host mode reveals the components marked `data-host` once the connection is granted Host.
+const PAGE: &str = include_str!("../../assets/karaoke.html");
+const STYLESHEET: &str = include_str!("../../assets/karaoke.css");
 const PHONE: &str = include_str!("../../assets/phone.mjs");
 const SESSION: &str = include_str!("../../assets/session.mjs");
 const LOCALIZATION: &str = include_str!("../../assets/localization.mjs");
-const GUEST_PAGE: &str = include_str!("../../assets/phone-preview.html");
-const GUEST_STYLESHEET: &str = include_str!("../../assets/phone-preview.css");
-const PREVIEW_SCRIPT: &str = include_str!("../../assets/phone-preview.mjs");
-const LIBRARY_HERO: &[u8] = include_bytes!("../../assets/library-hero.webp");
+const LAYERS_SCRIPT: &str = include_str!("../../assets/layers.mjs");
+const GUEST_STYLESHEET_PATH: &str = "/assets/karaoke.css";
+const LOCAL_TV_PLACEHOLDER: &str = "<!--local-tv-link-->";
+const LOCAL_TV_LINK: &str =
+    r#"<a id="local-tv-link" class="wide soft mode-link" href="/tv">Open TV display</a>"#;
 
 pub(super) fn page() -> Response {
-    asset("text/html; charset=utf-8", GUEST_PAGE.into())
+    asset("text/html; charset=utf-8", PAGE.into())
 }
 
 pub(super) fn host_page() -> Response {
-    asset("text/html; charset=utf-8", HOST_PAGE.into())
+    asset(
+        "text/html; charset=utf-8",
+        PAGE.replace(GUEST_STYLESHEET_PATH, "/assets/host.css")
+            .replace(r#"class="guest-phone""#, r#"class="local-host""#)
+            .replace(LOCAL_TV_PLACEHOLDER, LOCAL_TV_LINK)
+            .into(),
+    )
 }
 
 pub(super) fn lan_host_page() -> Response {
     asset(
         "text/html; charset=utf-8",
-        HOST_PAGE
-            .replace("/assets/host.css", "/host/assets/host.css")
+        PAGE.replace(GUEST_STYLESHEET_PATH, "/host/assets/host.css")
             .into(),
     )
 }
 
 pub(super) fn host_stylesheet() -> Response {
-    asset("text/css; charset=utf-8", HOST_STYLESHEET.into())
+    asset("text/css; charset=utf-8", STYLESHEET.into())
 }
 
 pub(super) fn guest_stylesheet() -> Response {
-    asset("text/css; charset=utf-8", GUEST_STYLESHEET.into())
+    asset("text/css; charset=utf-8", STYLESHEET.into())
 }
 
 pub(super) fn script() -> Response {
@@ -53,12 +58,8 @@ pub(super) fn localization_script() -> Response {
     asset("text/javascript; charset=utf-8", LOCALIZATION.into())
 }
 
-pub(super) fn preview_script() -> Response {
-    asset("text/javascript; charset=utf-8", PREVIEW_SCRIPT.into())
-}
-
-pub(super) fn library_hero() -> Response {
-    asset("image/webp", LIBRARY_HERO.into())
+pub(super) fn layers_script() -> Response {
+    asset("text/javascript; charset=utf-8", LAYERS_SCRIPT.into())
 }
 
 pub(super) fn asset(content_type: &'static str, body: Body) -> Response {

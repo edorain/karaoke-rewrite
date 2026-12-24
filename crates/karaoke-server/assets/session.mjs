@@ -275,6 +275,7 @@ export function createSessionClient({
                     break;
                 case "pitch_tempo":
                 case "pitch_tempo_failed":
+                case "practice_loop":
                     if (ready) onTuning(frame);
                     break;
                 case "loudness_catalog":

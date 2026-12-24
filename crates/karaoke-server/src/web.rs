@@ -67,6 +67,10 @@ pub(crate) fn router(listener: Listener) -> Router {
             "/assets/localization.mjs",
             get(|| async { phone::localization_script() }),
         )
+        .route(
+            "/assets/layers.mjs",
+            get(|| async { phone::layers_script() }),
+        )
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/library", get(browse_library))
         .route("/ws", get(upgrade));
@@ -83,15 +87,7 @@ pub(crate) fn router(listener: Listener) -> Router {
                 "/assets/karaoke.css",
                 get(|| async { phone::guest_stylesheet() }),
             )
-            .route("/preview", get(|| async { phone::page() }))
-            .route(
-                "/assets/phone-preview.mjs",
-                get(|| async { phone::preview_script() }),
-            )
-            .route(
-                "/assets/library-hero.webp",
-                get(|| async { phone::library_hero() }),
-            ),
+            .route("/preview", get(|| async { phone::page() })),
         WireRole::Host => local_host_routes(router, listener.debug_state),
     };
     router.with_state(listener)

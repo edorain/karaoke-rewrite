@@ -12,4 +12,4 @@
 
 ## Implementation tracking
 
-Development is deferred. See [the UI revamp tracking issue](https://github.com/edorain/karustoke/issues/2) and [the Now Playing controls issue](https://github.com/edorain/karustoke/issues/6) for outstanding decisions on shared seek, practice loops and lyric timing.
+Implemented on the `guest-layered-ui` branch under [D22](../adr/0016-guest-host-parity.md) and the [layered phone interface rules](../SPEC.md#layered-phone-interface). The seek track shows a plain progress bar: the mockup's waveform is illustrative and no waveform data exists yet. D22 records the human's decision on shared seek, practice loops and lyric timing, which [the UI revamp tracking issue](https://github.com/edorain/karustoke/issues/2) and [the Now Playing controls issue](https://github.com/edorain/karustoke/issues/6) tracked.

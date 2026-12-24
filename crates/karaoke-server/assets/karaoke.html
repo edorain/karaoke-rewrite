@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="dark">
+    <title>Karustoke</title>
+    <link rel="stylesheet" href="/assets/karaoke.css">
+    <script type="module" src="/assets/phone.mjs"></script>
+    <script type="module" src="/assets/layers.mjs"></script>
+</head>
+<body class="guest-phone" data-role="guest">
+    <dialog id="join-prompt" class="sheet" aria-labelledby="join-title" aria-describedby="join-description">
+        <h2 id="join-title">Join karaoke</h2>
+        <p id="join-description">Scan the QR on the TV or open a shared invitation link to join this session.</p>
+        <label class="language-choice">Language / 语言 <select data-language><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
+    </dialog>
+    <svg class="symbols" aria-hidden="true">
+        <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3h3m11 1a3 3 0 1 1-3-3h3"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor"/></symbol>
+        <symbol id="i-skip" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM19 5v14" fill="currentColor"/></symbol>
+        <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
+        <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h4m-7 4v-3m7 3v-1"/></symbol>
+        <symbol id="picture-1" viewBox="0 0 24 24"><path d="M4 11V3l6 5h4l6-5v8a8 8 0 0 1-16 0Z"/><path d="M8 12h1m6 0h1m-5 3 1 1 1-1"/></symbol>
+        <symbol id="picture-2" viewBox="0 0 24 24"><path d="M4 4l8 5 8-5-2 12-6 5-6-5Z"/><path d="m7 12 5 5 5-5M12 17v3"/></symbol>
+        <symbol id="picture-3" viewBox="0 0 24 24"><path d="M5 8a4 4 0 1 1 5-4h4a4 4 0 1 1 5 4v5a7 7 0 0 1-14 0Z"/><path d="M8 12h1m6 0h1"/><ellipse cx="12" cy="15" rx="2" ry="1"/></symbol>
+        <symbol id="picture-4" viewBox="0 0 24 24"><path d="m4 4 4 3h8l4-3v10a8 8 0 0 1-16 0Z"/><circle cx="8" cy="12" r="3"/><circle cx="16" cy="12" r="3"/><path d="m11 16 1 2 1-2"/></symbol>
+    </svg>
+
+    <section id="player" aria-label="Now Playing">
+        <div id="player-footer">
+            <div class="player-summary">
+                <button id="player-toggle" type="button" aria-expanded="false" aria-controls="foreground">
+                    <span class="player-icon"><svg aria-hidden="true"><use href="#i-note"/></svg></span>
+                    <span class="grow"><span class="label" id="now-playing-label">Room is quiet</span><strong id="current-title">Ready to sing?</strong><small id="current-singer">Pick a song</small></span>
+                </button>
+                <button id="pause" class="player-action" type="button" aria-label="Pause" disabled><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+                <button id="skip" class="player-action" type="button" aria-label="Skip song" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#i-skip"/></svg></button>
+            </div>
+        </div>
+        <div id="player-pages" role="tablist" aria-label="Song controls">
+            <button id="control-tab-0" type="button" role="tab" aria-controls="control-panel-0" aria-selected="true">Playback</button>
+            <button id="control-tab-1" type="button" role="tab" aria-controls="control-panel-1" aria-selected="false" tabindex="-1">Sound</button>
+            <button id="control-tab-2" type="button" role="tab" aria-controls="control-panel-2" aria-selected="false" tabindex="-1">Lyrics</button>
+        </div>
+        <div id="player-controls" aria-label="Swipe left or right for song controls">
+            <section class="control-page" id="control-panel-0" role="tabpanel" aria-labelledby="control-tab-0">
+                <div id="player-idle" class="control-group">
+                    <p class="hint">Room is quiet</p>
+                    <button type="button" class="primary" data-go="find">Pick a song</button>
+                </div>
+                <div id="playback-group" class="control-group" hidden>
+                    <section class="practice">
+                        <div class="between"><b id="time">0:00</b><span id="seek-hint">Drag to seek</span><span id="seek-duration"></span></div>
+                        <p id="current-instrumental" class="hint" hidden></p>
+                        <div id="sound">
+                            <div id="region" hidden></div>
+                            <div class="track" aria-hidden="true"><i id="played"></i></div>
+                            <input type="range" id="seek" min="0" max="0" value="0" aria-label="Seek song" disabled>
+                        </div>
+                        <div class="transport">
+                            <button id="seek-back" type="button" disabled>−5s</button>
+                            <button id="restart" type="button" disabled>Restart</button>
+                            <button id="seek-forward" type="button" disabled>+5s</button>
+                        </div>
+                    </section>
+                </div>
+                <div id="loop-group" class="control-group" hidden>
+                    <div class="loop-box">
+                        <h2>Practice loop</h2>
+                        <button id="loop" type="button" disabled>Loop last 10s</button>
+                        <div id="bounds" hidden>
+                            <label>From <b id="loop-start-time"></b><input type="range" id="loop-start" min="0" max="0" value="0" aria-label="Loop start"></label>
+                            <label>To <b id="loop-end-time"></b><input type="range" id="loop-end" min="0" max="0" value="0" aria-label="Loop end"></label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="control-page" id="control-panel-1" role="tabpanel" aria-labelledby="control-tab-1" inert>
+                <div class="control-group">
+                    <div id="pitch-tempo" class="knobs" role="group" aria-label="Shared playback settings" hidden>
+                        <div>
+                            <div class="between"><strong>Key</strong><b id="pitch">0</b></div>
+                            <div class="increments"><button id="pitch-down" type="button" aria-label="Key down one semitone" disabled>−</button><button id="pitch-up" type="button" aria-label="Key up one semitone" disabled>+</button></div>
+                        </div>
+                        <div>
+                            <div class="between"><strong>Tempo</strong><b id="tempo">100%</b></div>
+                            <div class="increments"><button id="tempo-down" type="button" aria-label="Tempo down 5%" disabled>−</button><button id="tempo-up" type="button" aria-label="Tempo up 5%" disabled>+</button></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <div id="audio-selection" class="pair" role="group" aria-label="Shared audio" hidden>
+                        <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
+                        <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental</button>
+                    </div>
+                    <div class="row"><label for="volume"><strong>Room volume</strong></label><input class="grow" id="volume" type="range" min="0" max="100" value="100" disabled><output id="volume-value" for="volume">100%</output></div>
+                    <div id="normalization-control" class="block" data-host hidden>
+                        <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>
+                        <p id="normalization-status" class="hint" role="status"></p>
+                        <details id="normalization-advanced" class="adv" hidden>
+                            <summary>Advanced normalization settings</summary>
+                            <p class="hint">These settings apply to both Original and Instrumental audio. Each variant is analyzed and normalized independently.</p>
+                            <div id="normalization-parameters"></div>
+                            <button id="normalization-reset" type="button" class="reset" disabled>Reset all</button>
+                        </details>
+                    </div>
+                </div>
+            </section>
+            <section class="control-page" id="control-panel-2" role="tabpanel" aria-labelledby="control-tab-2" inert>
+                <div class="control-group">
+                    <div class="between"><h2>Lyric track</h2><button id="open-find-lyrics" type="button" class="soft" aria-haspopup="dialog" disabled>Find lyrics</button></div>
+                    <select id="subtitles" aria-label="Lyric track" disabled></select>
+                    <p id="subtitle-empty" class="hint">This song has no lyric tracks yet.</p>
+                </div>
+                <div class="control-group">
+                    <div id="lyric-timing-control" class="timing" role="group" aria-label="Lyric timing" hidden>
+                        <div class="between"><strong>Lyric timing</strong><b id="lyric-offset">0 ms</b></div>
+                        <div class="between hint"><span>Earlier</span><span>Later</span></div>
+                        <div class="increments">
+                            <button id="lyric-earlier-second" type="button" aria-label="Move lyrics earlier by 1 s" disabled>−1 s</button>
+                            <button id="lyric-earlier" type="button" aria-label="Move lyrics earlier by 50 ms" disabled>−50 ms</button>
+                            <button id="lyric-later" type="button" aria-label="Move lyrics later by 50 ms" disabled>+50 ms</button>
+                            <button id="lyric-later-second" type="button" aria-label="Move lyrics later by 1 s" disabled>+1 s</button>
+                        </div>
+                        <button id="lyric-reset" type="button" class="reset" disabled>Reset timing</button>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <details id="video-timing-control" class="adv" hidden>
+                        <summary>Advanced · Video timing</summary>
+                        <div class="timing" role="group" aria-label="Video timing relative to audio">
+                            <div class="between"><strong>Video timing</strong><b id="video-offset">0 ms</b></div>
+                            <div class="between hint"><span>Earlier</span><span>Later</span></div>
+                            <div class="increments">
+                                <button id="video-earlier" type="button" aria-label="Move video earlier by 50 ms" disabled>−50 ms</button>
+                                <button id="video-later" type="button" aria-label="Move video later by 50 ms" disabled>+50 ms</button>
+                            </div>
+                            <button id="video-reset" type="button" class="reset" disabled>Reset timing</button>
+                        </div>
+                    </details>
+                </div>
+            </section>
+        </div>
+    </section>
+
+    <section id="foreground" aria-label="Songs and Queue">
+        <button id="foreground-handle" type="button" aria-label="Reveal Now Playing" aria-expanded="false" aria-controls="player"><span class="grip" aria-hidden="true"></span></button>
+        <div id="foreground-content">
+            <header>
+                <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Karustoke</div>
+                <button id="profile" type="button" aria-haspopup="dialog"><span id="profile-name">Waiting for the session</span> ⌄</button>
+            </header>
+            <p id="connection" class="connection" role="status">Connecting</p>
+            <div id="download-banner" class="download-banner" hidden>
+                <div class="grow">
+                    <p id="download-status"></p>
+                    <small id="download-video" hidden></small>
+                </div>
+                <button id="open-download-details" type="button" class="soft" aria-haspopup="dialog" hidden>Details</button>
+                <button id="dismiss-download" type="button" class="soft" aria-label="Dismiss download success message" hidden>Dismiss</button>
+            </div>
+            <p id="download-announcement" class="sr-only" role="status"></p>
+
+            <main>
+                <section id="find" aria-labelledby="library-heading">
+                    <h1 id="library-heading" tabindex="-1">What will<br>you sing<span class="accent">?</span></h1>
+                    <form id="search-form" class="search">
+                        <svg aria-hidden="true"><use href="#i-search"/></svg>
+                        <input id="search" type="search" aria-label="Find songs" placeholder="Song, artist or YouTube link" maxlength="256" disabled>
+                    </form>
+                    <details class="adv filters">
+                        <summary>Sort and folders</summary>
+                        <div class="pair">
+                            <label>Sort by
+                                <select id="library-sort" disabled>
+                                    <option value="title_asc">Title A–Z</option>
+                                    <option value="title_desc">Title Z–A</option>
+                                </select>
+                            </label>
+                            <label>Folder
+                                <select id="library-folder" disabled>
+                                    <option value="">All folders</option>
+                                </select>
+                            </label>
+                        </div>
+                    </details>
+                    <button id="find-ticket" type="button" class="ticket" hidden></button>
+                    <div class="between" id="library-summary"><h2>In the library</h2><small id="library-count"></small></div>
+                    <p id="library-status" class="hint" role="status">Waiting for the library</p>
+                    <p id="instrumental-availability" class="hint" hidden>Instrumental preparation is unavailable on this host.</p>
+                    <ul id="songs" class="rows" aria-label="Song library"></ul>
+                    <button id="load-more" type="button" class="wide soft" hidden disabled>Load more</button>
+                    <section id="youtube" class="block" aria-labelledby="youtube-heading" hidden>
+                        <h2 id="youtube-heading">Looking for another version?</h2>
+                        <p id="youtube-term"></p>
+                        <p id="youtube-availability" class="hint" role="status" hidden>Waiting for the session…</p>
+                        <button id="youtube-search" type="button" class="primary" hidden>Search YouTube</button>
+                        <p id="youtube-status" class="hint" role="status" hidden></p>
+                        <ul id="youtube-results" class="rows" aria-label="YouTube results"></ul>
+                        <div id="download-form" hidden>
+                            <details id="download-settings" class="adv">
+                                <summary>Quality &amp; captions</summary>
+                                <select id="download-quality" aria-label="Video quality">
+                                    <option value="best">Best available</option>
+                                    <option value="up_to_720p">Up to 720p</option>
+                                    <option value="up_to_360p">Up to 360p</option>
+                                </select>
+                                <p><label><input id="download-captions" type="checkbox"> Include creator captions when available</label></p>
+                            </details>
+                            <button id="download-submit" type="button" class="primary pop" disabled>Download &amp; queue</button>
+                        </div>
+                    </section>
+                    <button id="rescan" type="button" class="wide soft" data-host hidden disabled>Rescan library</button>
+                </section>
+
+                <section id="line" aria-labelledby="queue-heading" hidden>
+                    <h1 id="queue-heading" tabindex="-1">Who’s next?</h1>
+                    <button id="line-ticket" type="button" class="ticket" hidden></button>
+                    <div class="between"><h2>Up next <span id="queue-count" class="hint"></span></h2><button type="button" class="soft" data-go="find">+ Find songs</button></div>
+                    <p id="queue-empty" class="hint">Waiting for the queue</p>
+                    <ol id="queue-entries" class="rows" aria-label="Pending requests"></ol>
+                    <ul id="download-jobs" class="rows" aria-label="Active downloads" data-host hidden></ul>
+                    <button id="clear-queue" type="button" class="wide soft" aria-haspopup="dialog" data-host hidden disabled>Clear pending songs</button>
+                </section>
+                <noscript><p>Enable JavaScript to join the session.</p></noscript>
+            </main>
+        </div>
+    </section>
+
+    <nav aria-label="Karaoke night">
+        <button type="button" data-go="find" aria-current="page"><svg aria-hidden="true"><use href="#i-search"/></svg>Songs</button>
+        <button type="button" data-go="line"><svg aria-hidden="true"><use href="#i-queue"/></svg>Queue</button>
+    </nav>
+    <p id="notice" role="status" hidden></p>
+
+    <dialog id="session-sheet" class="sheet" aria-labelledby="session-heading">
+        <div class="between"><h2 id="session-heading">Your session</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <div class="profile-card">
+            <span id="profile-picture" class="avatar" aria-hidden="true"><svg><use href="#i-person"/></svg></span>
+            <strong id="profile-role">Guest</strong>
+        </div>
+        <form id="name-form">
+            <label for="singer-name">Singer name</label>
+            <div class="pair">
+                <input id="singer-name" name="singer-name" class="grow" autocomplete="nickname" maxlength="160" required disabled>
+                <button id="save-name" class="primary" type="submit" disabled>Save</button>
+            </div>
+            <small>Your name appears in the queue and on the TV.</small>
+        </form>
+        <fieldset class="picture-picker">
+            <legend>Profile picture</legend>
+            <div class="picture-options">
+                <button type="button" class="picture-choice" data-picture="0" aria-label="Default" aria-pressed="false" disabled><span class="avatar"><svg aria-hidden="true"><use href="#i-person"/></svg></span></button>
+                <button type="button" class="picture-choice" data-picture="1" aria-label="Cat" aria-pressed="false" disabled><span class="avatar"><svg aria-hidden="true"><use href="#picture-1"/></svg></span></button>
+                <button type="button" class="picture-choice" data-picture="2" aria-label="Fox" aria-pressed="false" disabled><span class="avatar"><svg aria-hidden="true"><use href="#picture-2"/></svg></span></button>
+                <button type="button" class="picture-choice" data-picture="3" aria-label="Bear" aria-pressed="false" disabled><span class="avatar"><svg aria-hidden="true"><use href="#picture-3"/></svg></span></button>
+                <button type="button" class="picture-choice" data-picture="4" aria-label="Owl" aria-pressed="false" disabled><span class="avatar"><svg aria-hidden="true"><use href="#picture-4"/></svg></span></button>
+            </div>
+        </fieldset>
+        <div id="join-qr-control" hidden>
+            <button id="join-qr" type="button" class="wide soft" aria-pressed="false" disabled><svg aria-hidden="true"><use href="#i-qr"/></svg>Show join code on TV</button>
+            <small id="join-qr-status">Let new guests scan the QR code during playback.</small>
+        </div>
+        <div id="host-access" hidden><a class="wide soft mode-link" href="/host">Show Host controls</a></div>
+        <a id="return-guest" class="wide soft mode-link" href="/" hidden>Return to Guest mode</a>
+        <!--local-tv-link-->
+        <label class="language-choice">Language / 语言 <select data-language><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
+    </dialog>
+
+    <dialog id="skip-dialog" class="sheet" aria-labelledby="skip-heading">
+        <div class="between"><h2 id="skip-heading">Skip this song?</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <button id="confirm-skip" type="button" class="primary">Skip for everyone</button>
+    </dialog>
+
+    <dialog id="entry-dialog" class="sheet" aria-labelledby="entry-heading">
+        <div class="between"><h2 id="entry-heading">Queue request</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <p id="entry-title"></p>
+        <button id="entry-up" type="button" class="wide soft" data-host hidden>Move up</button>
+        <button id="entry-down" type="button" class="wide soft" data-host hidden>Move down</button>
+        <button id="entry-remove" type="button" class="primary">Remove request</button>
+    </dialog>
+
+    <dialog id="lyrics-dialog" class="sheet" aria-labelledby="lyrics-heading">
+        <div class="between"><h2 id="lyrics-heading">Find lyrics</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <input id="lyric-query" type="search" aria-label="Song or artist" maxlength="128" placeholder="Song or artist">
+        <button id="find-lyrics" type="button" class="primary">Search</button>
+        <output id="lyric-search-status" aria-live="polite"></output>
+        <div id="lyric-candidate-control" hidden>
+            <select id="lyric-candidates" aria-label="Recording"></select>
+            <button id="choose-lyrics" type="button" class="wide soft">Use lyrics</button>
+        </div>
+    </dialog>
+
+    <dialog id="clear-queue-dialog" class="sheet" aria-labelledby="clear-queue-title" aria-describedby="clear-queue-description">
+        <div class="between"><h2 id="clear-queue-title">Clear all waiting songs?</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <p id="clear-queue-description">The current song stays in the player.</p>
+        <button id="confirm-clear-queue" type="button" class="primary">Clear queue</button>
+    </dialog>
+
+    <dialog id="rename-song-dialog" class="sheet" aria-labelledby="rename-song-heading">
+        <form id="rename-song-form" method="dialog">
+            <div class="between"><h2 id="rename-song-heading">Rename song</h2><button id="cancel-rename-song" type="button" class="close" aria-label="Close">✕</button></div>
+            <label for="rename-song-title">New title</label>
+            <input id="rename-song-title" name="title" type="text" maxlength="251" required autofocus>
+            <button id="save-song-title" class="primary" type="submit">Rename</button>
+        </form>
+    </dialog>
+
+    <dialog id="delete-song-dialog" class="sheet" aria-labelledby="delete-song-heading" aria-describedby="delete-song-description">
+        <div class="between"><h2 id="delete-song-heading">Delete song?</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <p id="delete-song-description">Permanently delete <strong id="delete-song-target"></strong> and its matching subtitle files.</p>
+        <button id="confirm-delete-song" type="button" class="primary">Delete song</button>
+    </dialog>
+
+    <dialog id="download-details" class="sheet" aria-labelledby="download-heading" aria-describedby="download-description">
+        <div class="between"><h2 id="download-heading">Download details</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
+        <p id="download-description"></p>
+        <button id="retry-download" class="primary" type="button" hidden>Retry download</button>
+    </dialog>
+</body>
+</html>
