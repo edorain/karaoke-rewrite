@@ -97,7 +97,7 @@ proptest! {
     })]
 
     #[test]
-    fn seek_admission_preserves_state_and_requires_host_current_generation(
+    fn seek_admission_preserves_state_and_requires_current_generation_for_both_roles(
         host in any::<bool>(),
         fresh in any::<bool>(),
         paused in any::<bool>(),
@@ -112,13 +112,13 @@ proptest! {
         let target = if fresh { generation } else { PlayToken::new(0) };
         match apply(&state, Command::Seek(target), &context(role, 2)) {
             Ok(applied) => {
-                prop_assert!(host && fresh);
+                prop_assert!(fresh);
                 prop_assert_eq!(applied.state, state);
                 prop_assert!(applied.events.is_empty());
             }
             Err(reason) => {
-                prop_assert!(!host || !fresh);
-                prop_assert_eq!(reason, if host { Rejection::StalePlayback } else { Rejection::Forbidden });
+                prop_assert!(!fresh);
+                prop_assert_eq!(reason, Rejection::StalePlayback);
             }
         }
     }

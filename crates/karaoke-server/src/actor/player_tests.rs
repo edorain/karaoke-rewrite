@@ -165,16 +165,20 @@ mod seek {
     }
 
     #[test]
-    fn seeking_requires_host_current_loaded_generation_and_valid_range() {
+    fn seeking_requires_current_loaded_generation_and_valid_range_for_both_roles() {
         let mut scenario = Scenario::loading();
         scenario.seek(scenario.host, 2, 5_000);
         scenario.loaded();
+        scenario.seek(scenario.guest, 1, 5_000);
         scenario.seek(scenario.host, 3, 5_000);
         scenario.duration();
         scenario.seek(scenario.host, 4, 20_000);
-        scenario.seek(scenario.guest, 1, 5_000);
         assert!(scenario.worker.try_recv().is_err());
-        rejected(&mut scenario.guest_frames, 1, WireRejection::Forbidden);
+        rejected(
+            &mut scenario.guest_frames,
+            1,
+            WireRejection::InvalidPlaybackState,
+        );
         rejected(
             &mut scenario.host_frames,
             2,
@@ -186,15 +190,33 @@ mod seek {
             WireRejection::InvalidPlaybackState,
         );
         rejected(&mut scenario.host_frames, 4, WireRejection::InvalidCommand);
+        scenario.seek(scenario.guest, 5, 7_000);
+        let work = scenario.worker.try_recv().unwrap();
+        assert_eq!(
+            (work.connection, work.position),
+            (scenario.guest, Duration::from_secs(7))
+        );
 
         scenario
             .session
-            .command(scenario.host, request(5, Intent::Restart));
+            .command(scenario.host, request(6, Intent::Restart));
         scenario.duration();
-        scenario.seek(scenario.host, 6, 5_000);
+        scenario.seek(scenario.guest, 7, 5_000);
         assert!(scenario.worker.try_recv().is_err());
-        rejected(&mut scenario.host_frames, 6, WireRejection::Stale);
+        rejected(&mut scenario.guest_frames, 7, WireRejection::Stale);
         assert!(scenario.session.seek_snapshot().is_none());
+    }
+
+    #[test]
+    fn seek_range_reaches_guests_live_and_on_join() {
+        let mut scenario = Scenario::loading();
+        scenario.loaded();
+        scenario.duration();
+        assert!(std::iter::from_fn(|| scenario.guest_frames.try_recv().ok()).any(|frame| matches!(frame,
+            ServerMessage::SeekRange { play_token, duration_ms: 20_000, .. } if play_token == scenario.token.get())));
+        let (_, mut frames) = join(&mut scenario.session, WireRole::Guest);
+        assert!(std::iter::from_fn(|| frames.try_recv().ok()).any(|frame| matches!(frame,
+            ServerMessage::SeekRange { play_token, duration_ms: 20_000, .. } if play_token == scenario.token.get())));
     }
 
     #[test]
