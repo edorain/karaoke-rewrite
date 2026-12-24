@@ -19,14 +19,14 @@ The human's direction, in their words: "Guest should have those controls as well
 Option 2.
 
 - Both roles may seek, jump five seconds back or forward, start, adjust and end a practice loop, and adjust lyric timing from −15000 to +15000 ms in 50 ms increments. These are shared playback settings, validated on the server with the existing current-load token rules.
-- Host keeps the granular controls: loudness normalization bypass and parameters (D15), and the existing administrative intents (reorder, remove any entry, clear, rescan, library rename and delete, download cancellation).
+- Both roles may reorder pending entries, remove any pending entry and clear the pending queue. Approved 2026-12-24.
+- Host keeps the granular controls: loudness normalization bypass and parameters (D15), and the library and download administration (rescan, library rename and delete, download cancellation).
 - The guest page and the LAN Host page are the same document. Host mode reveals the host components and changes nothing else in the layout.
-
-Open for review: whether reorder, removing another singer's entry and clear should also move to both roles. This slice keeps them host-only, as the human named normalization as the example of what the host keeps.
 
 ## Consequences
 
 - SEEK02 no longer requires Host. The seek range is published to every connection.
+- Q02 reorder, remove-any and Q03 clear no longer require Host. The D4 confirmation before a clear still applies to every role.
 - A practice loop is new shared playback state. It ends on skip, restart, a new load, an explicit end, or a seek outside the loop.
 - Existing tests that assert host-only seek change in a reviewed `test-change:` commit.
 - The Chromium regressions that measure the previous guest layout must be rewritten for the layered interface.

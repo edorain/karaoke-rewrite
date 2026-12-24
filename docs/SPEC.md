@@ -29,15 +29,16 @@ VERIFIED in filesystem and server tests for S03. The blocking worker publishes s
 | Intent | Host | Guest |
 |---|---|---|
 | Add own request, rename self, select own picture, remove own pending entry | Allow | Allow |
+| Reorder, remove any pending entry, clear pending entries (D22) | Allow | Allow |
 | Skip, pause, resume, restart, volume | Allow | Allow |
-| Reorder, remove any pending entry, rescan | Allow | Deny |
+| Rescan | Allow | Deny |
 | Loudness normalization bypass and parameters (D15) | Allow | Deny |
 | Seek, five-second jumps and practice loop (Phase 3, D22) | Allow | Allow |
 | Select subtitles and adjust lyric timing (Phase 3) | Allow | Allow |
 | Rename a library song (Phase 2) | Allow | Deny |
 | Delete a library song (Phase 2) | Allow | Deny |
 | Download and queue (Phase 2) | Allow | Allow |
-| Clear pending entries (Phase 2 UI), system administration (reserved) | Host only when implemented | Deny |
+| System administration (reserved) | Host only when implemented | Deny |
 | End session (S06) | Physical TV or loopback Host listener only | Deny |
 
 ## Queue and playback
@@ -143,7 +144,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 - **LAY02** A Songs and Queue card lies over a Now Playing surface. Its header shows the current state (Room is quiet, Loading, Now playing or Paused), title and singer, with Pause or Resume and Skip. Skip asks “Skip for everyone” before sending. Dragging the card or its grip, tapping the grip or tapping the summary reveals the controls; Escape, a drag back or the grip returns. Navigation between Songs and Queue is a floating bar and preserves the current screen on reload.
 - **LAY03** The control pages are Playback, Sound and Lyrics, selected by tab, swipe or arrow keys. Playback shows elapsed time, the seek track and loop region, −5 s, Restart and +5 s, and the practice loop. Sound shows Key and Tempo steps, Original and Instrumental, Room volume and, for Host, loudness normalization. Lyrics shows the lyric track, Find lyrics, lyric timing in 50 ms and one-second steps, and video timing in a collapsed Advanced section.
 - **LAY04** Songs offers one search for the library and YouTube. A ticket shows the participant's next song with its position, their turn, or who is on the mic. When the search has text and downloads are available, it offers YouTube search, or a preview of a pasted YouTube link, with quality and caption choices and Download and queue. Library sort and folder filters are in a collapsed section. Host adds Rename, Delete, loudness details and Rescan.
-- **LAY05** Queue shows the current singer's ticket, the numbered pending list with Next to sing on the first ready entry and the participant's own entries marked as theirs. Edit on an entry the participant may change opens Remove request, and for Host also Move up and Move down. Host also has drag handles, active download jobs with Cancel and Clear pending songs.
+- **LAY05** Queue shows the current singer's ticket, the numbered pending list with Next to sing on the first ready entry and the participant's own entries marked as theirs. Edit on any entry opens Move up, Move down and Remove request, and every pending entry has a drag handle when at least two are waiting. Clear pending songs is available to everyone. Host also has active download jobs with Cancel.
 - **Acceptance.** Check both roles, host-only components hidden for guests, the loopback TV link, the reveal and return gestures, control pages by tab and keyboard, seek, jumps, the practice loop, lyric steps, the ticket states, YouTube search and pasted links, entry editing, skip confirmation, localization of the new labels and reduced motion, at 320, 390 and landscape widths in Chromium.
 
 ## Phase 2 library browsing
@@ -169,7 +170,7 @@ D12 and D13 govern this slice. See [status](STATUS.md) for verification.
 
 ## Phase 2 confirmed queue clear
 
-- **Q03** The host controls offer Clear queue when the session is live and songs are pending. Ask for confirmation before sending the existing host-only clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.
+- **Q03** The queue offers Clear queue to every participant when the session is live and songs are pending. Ask for confirmation before sending the clear intent. Cancel leaves the queue intact. Close the confirmation if the connection drops or the pending queue changes. Submit against the latest displayed revision so an unseen session change cannot clear a different queue. A successful clear preserves the current track and playback state under Q02, and all clients see the empty pending queue.
 
 ## Phase 2 library rename
 
