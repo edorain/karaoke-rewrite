@@ -385,8 +385,7 @@ function syncControls() {
     for (const choice of pictureChoices) choice.disabled = !live;
     rescan.hidden = !isHost();
     rescan.disabled = !live;
-    clearQueue.hidden = !isHost();
-    clearQueue.disabled = clearQueue.hidden || !live || !view?.pending.length;
+    clearQueue.disabled = !live || !view?.pending.length;
     if (clearQueue.disabled && clearQueueDialog.open) clearQueueDialog.close();
     search.disabled = !live;
     librarySort.disabled = !live;
@@ -865,8 +864,8 @@ function openEntry(entry) {
     selectedEntry = entry.entry_id;
     write(entryTitle, entry.title);
     const index = view.pending.findIndex(pending => pending.entry_id === entry.entry_id);
-    entryUp.hidden = !isHost() || index < 1;
-    entryDown.hidden = !isHost() || index + 1 >= view.pending.length;
+    entryUp.hidden = index < 1;
+    entryDown.hidden = index + 1 >= view.pending.length;
     entryDialog.showModal();
 }
 
@@ -878,21 +877,17 @@ function renderQueue() {
     const focusedIndex = restoreFocus ? [...queueRows.children].indexOf(focusedRow) : -1;
     cancelQueueDrag();
     const pending = view.pending;
-    const host = isHost();
     const first = pending.findIndex(entry => !entry.downloading);
     const entries = pending.map((entry, index) => {
-        const actions = [];
-        if (host || entry.singer_id === member.clientId) {
-            const edit = document.createElement("button");
-            edit.type = "button";
-            edit.className = "soft";
-            edit.textContent = t("Edit");
-            edit.disabled = !live;
-            edit.setAttribute("aria-haspopup", "dialog");
-            edit.setAttribute("aria-label", t("Edit {title}", { title: entry.title }));
-            edit.addEventListener("click", () => openEntry(entry));
-            actions.push(edit);
-        }
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "soft";
+        edit.textContent = t("Edit");
+        edit.disabled = !live;
+        edit.setAttribute("aria-haspopup", "dialog");
+        edit.setAttribute("aria-label", t("Edit {title}", { title: entry.title }));
+        edit.addEventListener("click", () => openEntry(entry));
+        const actions = [edit];
         const own = entry.singer_id === member.clientId;
         const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id, own ? "mine" : "");
         const number = document.createElement("span");
@@ -906,7 +901,7 @@ function renderQueue() {
             item.querySelector(".row-text").prepend(label);
         }
         item.dataset.entryId = String(entry.entry_id);
-        if (host && pending.length > 1) enableQueueDrag(item, entry);
+        if (pending.length > 1) enableQueueDrag(item, entry);
         return item;
     });
     queueRows.replaceChildren(...entries);
@@ -1506,14 +1501,14 @@ pick("confirm-skip").addEventListener("click", () => {
 entryUp.addEventListener("click", () => {
     const pending = view.pending;
     const index = pending.findIndex(entry => entry.entry_id === selectedEntry);
-    if (index < 1 || !isHost()) return;
+    if (index < 1) return;
     entryDialog.close();
     dispatch({ type: "reorder", entry: selectedEntry, after: pending[index - 2]?.entry_id ?? null }, revision);
 });
 entryDown.addEventListener("click", () => {
     const pending = view.pending;
     const index = pending.findIndex(entry => entry.entry_id === selectedEntry);
-    if (index < 0 || index + 1 >= pending.length || !isHost()) return;
+    if (index < 0 || index + 1 >= pending.length) return;
     entryDialog.close();
     dispatch({ type: "reorder", entry: selectedEntry, after: pending[index + 1].entry_id }, revision);
 });
@@ -1522,7 +1517,7 @@ entryRemove.addEventListener("click", () => {
     if (!entry) return;
     entryDialog.close();
     const own = entry.singer_id === member.clientId;
-    dispatch({ type: own || !isHost() ? "remove_own_entry" : "remove_any_entry", entry: entry.entry_id });
+    dispatch({ type: own ? "remove_own_entry" : "remove_any_entry", entry: entry.entry_id });
 });
 
 pick("confirm-delete-song").addEventListener("click", () => {

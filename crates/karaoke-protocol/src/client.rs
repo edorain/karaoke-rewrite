@@ -255,10 +255,7 @@ impl Intent {
     #[must_use]
     pub const fn requires_host(&self) -> bool {
         match self {
-            Self::RemoveAnyEntry { .. }
-            | Self::Reorder { .. }
-            | Self::ClearQueue
-            | Self::RescanLibrary
+            Self::RescanLibrary
             | Self::RenameSong { .. }
             | Self::DeleteSong { .. }
             | Self::CancelDownload { .. }
@@ -270,6 +267,9 @@ impl Intent {
             | Self::RequestDownloadAndQueue { .. }
             | Self::AddToQueue { .. }
             | Self::RemoveOwnEntry { .. }
+            | Self::RemoveAnyEntry { .. }
+            | Self::Reorder { .. }
+            | Self::ClearQueue
             | Self::RenameSelf { .. }
             | Self::SelectPicture { .. }
             | Self::Skip

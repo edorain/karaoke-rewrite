@@ -224,7 +224,7 @@
                     <p id="queue-empty" class="hint">Waiting for the queue</p>
                     <ol id="queue-entries" class="rows" aria-label="Pending requests"></ol>
                     <ul id="download-jobs" class="rows" aria-label="Active downloads" data-host hidden></ul>
-                    <button id="clear-queue" type="button" class="wide soft" aria-haspopup="dialog" data-host hidden disabled>Clear pending songs</button>
+                    <button id="clear-queue" type="button" class="wide soft" aria-haspopup="dialog" disabled>Clear pending songs</button>
                 </section>
                 <noscript><p>Enable JavaScript to join the session.</p></noscript>
             </main>
@@ -279,8 +279,8 @@
     <dialog id="entry-dialog" class="sheet" aria-labelledby="entry-heading">
         <div class="between"><h2 id="entry-heading">Queue request</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
         <p id="entry-title"></p>
-        <button id="entry-up" type="button" class="wide soft" data-host hidden>Move up</button>
-        <button id="entry-down" type="button" class="wide soft" data-host hidden>Move down</button>
+        <button id="entry-up" type="button" class="wide soft" hidden>Move up</button>
+        <button id="entry-down" type="button" class="wide soft" hidden>Move down</button>
         <button id="entry-remove" type="button" class="primary">Remove request</button>
     </dialog>
 

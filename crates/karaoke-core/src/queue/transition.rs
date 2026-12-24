@@ -131,12 +131,11 @@ fn update_catalog(
 
 const fn requires_host(command: &Command) -> bool {
     match command {
+        Command::RescanLibrary | Command::SetNormalization => true,
         Command::RemoveAnyEntry(_)
         | Command::Reorder { .. }
         | Command::ClearQueue
-        | Command::RescanLibrary
-        | Command::SetNormalization => true,
-        Command::AddToQueue(_)
+        | Command::AddToQueue(_)
         | Command::QueueDownload(_)
         | Command::RemoveOwnEntry(_)
         | Command::RenameSelf(_)
