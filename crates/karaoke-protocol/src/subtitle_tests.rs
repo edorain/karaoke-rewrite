@@ -62,7 +62,18 @@ fn lyric_timing_intents_are_bounded_and_generation_bound() {
             PitchTempoChange::LyricOffset(SubtitleChoice::new(2), LyricOffset::new(-150).unwrap())
         )
     );
-    for offset_ms in [-2050, 1, 2050] {
+    for offset_ms in [-15000, -2050, 2050, 15000] {
+        assert!(
+            Command::try_from(Intent::SetLyricOffset {
+                play_token: 7,
+                track_id: 2,
+                offset_ms
+            })
+            .is_ok(),
+            "D22 allows lyric timing within ±15 s"
+        );
+    }
+    for offset_ms in [-15050, 1, 15050] {
         assert!(
             Command::try_from(Intent::SetLyricOffset {
                 play_token: 7,
