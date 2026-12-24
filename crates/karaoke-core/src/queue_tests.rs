@@ -127,7 +127,7 @@ fn both_roles_can_add_duplicates_and_the_first_request_becomes_current() {
 }
 
 #[test]
-fn each_role_can_remove_its_own_entry_and_only_host_can_remove_another() {
+fn each_role_can_remove_its_own_entry_and_any_other_entry() {
     let state = seeded_queue();
     let guest = ctx(GUEST, Role::Guest, 5);
     let host = ctx(HOST, Role::Host, 5);
@@ -151,9 +151,13 @@ fn each_role_can_remove_its_own_entry_and_only_host_can_remove_another() {
         "only the owner may use remove-own"
     );
     assert_eq!(
-        apply(&state, Command::RemoveAnyEntry(guest_entry), &guest),
-        Err(Rejection::Forbidden),
-        "guests cannot bypass ownership checks"
+        pending_ids(&updated(
+            &state,
+            Command::RemoveAnyEntry(host_entry),
+            &guest
+        )),
+        [guest_entry, EntryId::new(4)],
+        "a guest can remove another singer's request with remove-any"
     );
     assert_eq!(
         pending_ids(&updated(
@@ -167,7 +171,7 @@ fn each_role_can_remove_its_own_entry_and_only_host_can_remove_another() {
 }
 
 #[test]
-fn only_host_can_reorder_and_unaffected_entries_keep_their_order() {
+fn both_roles_can_reorder_and_unaffected_entries_keep_their_order() {
     let state = seeded_queue();
     let guest = ctx(GUEST, Role::Guest, 5);
     let host = ctx(HOST, Role::Host, 5);
@@ -180,9 +184,9 @@ fn only_host_can_reorder_and_unaffected_entries_keep_their_order() {
         after: None,
     };
     assert_eq!(
-        apply(&state, front.clone(), &guest),
-        Err(Rejection::Forbidden),
-        "guests cannot reorder"
+        pending_ids(&updated(&state, front.clone(), &guest)),
+        [last, first, middle],
+        "a guest can move an entry to the front"
     );
     let moved = updated(&state, front, &host);
     assert_eq!(
@@ -262,14 +266,15 @@ fn reordering_to_the_existing_position_succeeds_without_a_revision_change() {
 }
 
 #[test]
-fn clearing_is_host_only_and_preserves_the_current_load() {
+fn both_roles_can_clear_and_clearing_preserves_the_current_load() {
     let state = seeded_queue();
     let guest = ctx(GUEST, Role::Guest, 5);
     let host = ctx(HOST, Role::Host, 5);
-    assert_eq!(
-        apply(&state, Command::ClearQueue, &guest),
-        Err(Rejection::Forbidden),
-        "guest cannot clear"
+    assert!(
+        updated(&state, Command::ClearQueue, &guest)
+            .pending()
+            .is_empty(),
+        "a guest can clear the pending queue"
     );
     let cleared = updated(&state, Command::ClearQueue, &host);
     assert!(
@@ -387,8 +392,8 @@ proptest! {
             let result = apply(&state, command.clone(), &context);
             prop_assert_eq!(&result, &apply(&before, command.clone(), &context));
             prop_assert_eq!(&state, &before);
-            if !host_role && matches!(command, Command::RemoveAnyEntry(_) | Command::Reorder { .. } | Command::ClearQueue) {
-                prop_assert_eq!(&result, &Err(Rejection::Forbidden));
+            if matches!(command, Command::RemoveAnyEntry(_) | Command::Reorder { .. } | Command::ClearQueue) {
+                prop_assert!(result != Err(Rejection::Forbidden), "both roles may use shared queue commands");
             }
             if let Ok(applied) = result {
                 let changed = applied.state != before;

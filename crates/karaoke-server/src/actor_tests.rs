@@ -310,17 +310,21 @@ fn dedupe_precedes_staleness_and_never_leaks_a_host_receipt_to_lan() {
         "new IDs check the expected revision"
     );
 
-    let clear = request(3, None, Intent::ClearQueue);
-    session.command(host.id, clear.clone());
+    let rescan = request(3, None, Intent::RescanLibrary);
+    session.command(host.id, rescan.clone());
     assert!(
         matches!(
             host.rx.try_recv().expect("host receipt"),
-            ServerMessage::Accepted { command_id: 3, .. }
+            ServerMessage::Rejected {
+                command_id: 3,
+                reason: WireRejection::LibraryUnavailable,
+                ..
+            }
         ),
-        "a no-op clear is accepted for the host"
+        "the host passes the host-only check and gets a remembered receipt"
     );
     let mut lan = join(&mut session, WireRole::Guest, host.token, 64);
-    session.command(lan.id, clear);
+    session.command(lan.id, rescan);
     assert!(
         matches!(
             lan.rx.try_recv().expect("guest receipt"),
