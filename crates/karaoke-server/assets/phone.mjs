@@ -79,6 +79,7 @@ const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
 const noticeText = pick("notice-text");
 const noticeAction = pick("notice-action");
+const noticeClose = pick("notice-close");
 const songTitles = new Map();
 let noticeTimer;
 const queueRows = pick("queue-entries");
@@ -264,12 +265,21 @@ function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
 }
 
+// One toast for every notice. "Added" closes after 4.5 s and offers Queue;
+// warnings and errors use the error colour, stay 8 s and can be closed sooner.
+const NOTICE_ADDED_MS = 4500;
+const NOTICE_ERROR_MS = 8000;
+
 function showNotice(message, withQueueShortcut = false) {
     clearTimeout(noticeTimer);
     write(noticeText, message);
     noticeAction.hidden = !withQueueShortcut;
+    noticeClose.hidden = withQueueShortcut;
+    notice.classList.toggle("error", !withQueueShortcut);
     notice.hidden = !message;
-    if (withQueueShortcut) noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
+    if (message) {
+        noticeTimer = setTimeout(() => { notice.hidden = true; }, withQueueShortcut ? NOTICE_ADDED_MS : NOTICE_ERROR_MS);
+    }
 }
 
 function showAdded(intent) {
@@ -1583,6 +1593,7 @@ normalizationToggle.addEventListener("change", () => dispatch({ type: "set_norma
 joinQr.addEventListener("click", () => dispatch({ type: "set_join_qr", visible: view?.join_qr !== true }));
 rescan.addEventListener("click", () => dispatch({ type: "rescan_library" }));
 clearQueue.addEventListener("click", () => clearQueueDialog.showModal());
+noticeClose.addEventListener("click", () => showNotice(""));
 pick("confirm-clear-queue").addEventListener("click", () => {
     if (!clearQueueDialog.open || clearQueue.disabled) return;
     clearQueueDialog.close();
