@@ -269,3 +269,26 @@ fn actual_mpv_exit_bindings_confirm_or_cancel_and_exit_from_idle() {
         engine.stop().await.unwrap();
     });
 }
+
+#[test]
+fn room_notices_use_their_own_overlay_slot() {
+    use serde_json::json;
+    assert_eq!(
+        super::notice_command(Some("hello")),
+        json!([
+            "osd-overlay",
+            44_i32,
+            "ass-events",
+            "hello",
+            1280_i32,
+            720_i32,
+            1_i32
+        ]),
+        "notice drawn in slot 44 at the shared 1280x720 scale"
+    );
+    assert_eq!(
+        super::notice_command(None),
+        json!(["osd-overlay", 44_i32, "none", ""]),
+        "removing a notice leaves the QR and exit prompt alone"
+    );
+}
