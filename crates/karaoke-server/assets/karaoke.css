@@ -15,7 +15,7 @@ h1{font-size:clamp(33px,9vw,43px);letter-spacing:-.065em;line-height:1.06;margin
 h2{font-size:20px;letter-spacing:-.04em}
 small,.hint{display:block;color:var(--muted);font-size:14px;font-weight:450;margin-top:3px}
 strong,small,p{overflow-wrap:anywhere}
-header,.row,.between,.pair,nav,.brand,.search,.stamp,.profile-card{display:flex;align-items:center;gap:12px}
+header,.row,.between,.pair,nav,.brand,.search,.profile-card{display:flex;align-items:center;gap:12px}
 header,.between{justify-content:space-between}
 .brand{font-size:21px;letter-spacing:-.055em;font-weight:900;gap:7px}
 .mark{display:flex;align-items:center;gap:3px;transform:rotate(-12deg)}
@@ -51,8 +51,6 @@ svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .ticket:after{left:auto;right:-8px}
 .ticket small{color:#372a33}
 .ticket strong{display:block;font-size:19px;letter-spacing:-.04em}
-.stamp{flex-direction:column;gap:0;border-left:2px dashed #22203966;padding-left:15px;font-size:13px}
-.stamp b{font-size:28px;letter-spacing:-.05em;line-height:1.15}
 .label{display:block;text-transform:uppercase;font-size:12px;letter-spacing:.12em;font-weight:850;margin-bottom:4px}
 .primary,.dark{background:var(--gold);color:#222039}
 .primary,.wide{width:100%;margin-top:14px}
@@ -70,7 +68,7 @@ select,input[type=text],input[type=search]:not(#search){background:#211e2b;borde
 .adv.filters[open] summary::after{transform:translateY(2px) rotate(-135deg)}.filters .pair label{flex:1;display:grid;gap:4px;font-size:14px;color:var(--muted)}
 /* While someone types a search with the keyboard up, the room above it goes to results: the
    brand row, the heading and the tab bar step aside. */
-body[data-searching] #foreground-content header,body[data-searching] #connection,body[data-searching] #find-ticket,body[data-searching] nav{display:none}
+body[data-searching] #foreground-content header,body[data-searching] #connection,body[data-searching] nav{display:none}
 body[data-searching] #find{padding-top:4px}
 /* Songs and Queue need no visible heading; the headings stay for screen readers and focus. */
 #find,#line{padding-top:12px}
@@ -147,6 +145,14 @@ dialog input[type=search],dialog input[type=text],dialog select{width:100%}
 #name-form label{font-weight:700}
 #join-qr{display:flex;align-items:center;justify-content:center;gap:8px}
 #join-qr[aria-pressed=true]{background:var(--gold);color:#222039}
+/* In Your session a disabled button keeps readable text instead of fading as a whole. Save is gold
+   when it can save and quiet when it cannot; the join code shown by itself while the TV is idle is
+   a gold outline, on but not a button to press. */
+#session-sheet button:disabled{opacity:1}
+#session-sheet .pair #save-name{background:var(--gold);color:#222039}
+#session-sheet .pair #save-name:disabled,#join-qr:disabled{background:var(--soft);color:#b3abc2}
+#join-qr[aria-pressed=true]:disabled{background:transparent;color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+#session-sheet .picture-choice:disabled{opacity:.7}
 /* DWF01: the requester's download stays in view while the card's list scrolls. */
 #notice{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));width:min(92%,480px);left:50%;transform:translateX(-50%);background:#c7f2d8;color:#202d27;z-index:22;padding:14px;border-radius:16px;box-shadow:0 6px 25px #22203922}
 #notice.error{background:#ffd6cc;color:#3b1510}
