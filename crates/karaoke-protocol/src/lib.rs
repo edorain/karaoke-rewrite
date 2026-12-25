@@ -6,7 +6,7 @@ mod library;
 mod normalization;
 pub use normalization::{WireNormalizationParameter, WireNormalizationSettings};
 mod server;
-pub use server::WireSubtitleTrack;
+pub use server::{WireLoop, WireSubtitleTrack};
 mod token;
 mod view;
 mod youtube;

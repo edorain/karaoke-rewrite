@@ -130,14 +130,6 @@ async fn check_permissions_and_reorder(
         after: None,
     };
     for (id, intent) in [
-        (10, reorder.clone()),
-        (
-            11,
-            Intent::RemoveAnyEntry {
-                entry: beta.entry_id,
-            },
-        ),
-        (12, Intent::ClearQueue),
         (13, Intent::RescanLibrary),
         (
             14,

@@ -191,6 +191,19 @@ test("invalid tokens are cleared and uncertain commands are not replayed", () =>
     assert.equal(sockets[2].sent.length, 1);
 });
 
+test("an accepted receipt reports the intent it confirmed, once", () => {
+    const accepted = [];
+    const { client, sockets } = testClient("saved", { onAccepted: intent => accepted.push(intent) });
+    sockets[0].open();
+    sockets[0].receive(welcome());
+    sockets[0].receive(snapshot(1));
+    assert.equal(client.command({ type: "add_to_queue", song_id: "一.MP4" }), true);
+    const { command_id } = sockets[0].sent.at(-1);
+    sockets[0].receive({ type: "accepted", protocol_version: 1, command_id, revision: 1 });
+    sockets[0].receive({ type: "accepted", protocol_version: 1, command_id, revision: 1 });
+    assert.deepEqual(accepted, [{ type: "add_to_queue", song_id: "一.MP4" }]);
+});
+
 test("invitation is required to start a guest session and removed after admission", () => {
     const missing = testClient(null, { requiresInvitation: true });
     assert.equal(missing.sockets.length, 0);

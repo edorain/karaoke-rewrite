@@ -14,12 +14,13 @@ async fn redesigned_host_controls_are_the_loopback_default() {
     let host = get(fixture.host, "/").await;
     assert!(host.starts_with("HTTP/1.0 200"), "{host}");
     for control in [
-        r#"class="host-workspace""#,
+        r#"class="local-host""#,
+        r#"data-role="guest""#,
         r#"href="/tv""#,
         r#"href="/assets/host.css""#,
         r#"src="/assets/phone.mjs""#,
         r#"id="current-title""#,
-        r#"id="queue""#,
+        r#"id="queue-entries""#,
         r#"id="rescan""#,
         r#"id="download-jobs""#,
     ] {
@@ -31,7 +32,10 @@ async fn redesigned_host_controls_are_the_loopback_default() {
     assert!(bookmark.contains("\r\nlocation: /\r\n"), "{bookmark}");
     let css = get(fixture.host, "/assets/host.css").await;
     assert!(css.contains("content-type: text/css"));
-    assert!(css.contains(".host-workspace"));
+    assert!(
+        css.contains("body:not([data-role=host]) [data-host]"),
+        "host-only components stay hidden until the connection is granted Host"
+    );
     for path in ["/assets/admin-preview.css", "/assets/karaoke.css"] {
         let retired = get(fixture.host, path).await;
         assert!(retired.starts_with("HTTP/1.0 404"), "{retired}");

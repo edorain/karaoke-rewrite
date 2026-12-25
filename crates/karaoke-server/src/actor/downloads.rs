@@ -219,6 +219,7 @@ impl Session {
             | Intent::RenameSelf { .. }
             | Intent::SelectPicture { .. }
             | Intent::Skip
+            | Intent::UndoSkip
             | Intent::Restart
             | Intent::Pause
             | Intent::Resume
@@ -228,6 +229,8 @@ impl Session {
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
             | Intent::SetLyricOffset { .. }
+            | Intent::SetPracticeLoop { .. }
+            | Intent::ClearPracticeLoop { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::FindLyrics { .. }
             | Intent::ChooseLyrics { .. }
@@ -237,13 +240,17 @@ impl Session {
             | Intent::SetJoinQr { .. }
             | Intent::SetVolume { .. } => return None,
         };
+        Some(self.download_outcome(outcome))
+    }
+
+    fn download_outcome(&mut self, outcome: Result<JobId, WireRejection>) -> Outcome {
         match outcome {
             Ok(id) => self.notify_download(id),
-            Err(reason) => return Some(Outcome::Rejected(reason)),
+            Err(reason) => return Outcome::Rejected(reason),
         }
         self.dispatch_download();
         self.notify_download_host();
-        Some(Outcome::Accepted(self.state.revision().get()))
+        Outcome::Accepted(self.state.revision().get())
     }
 
     pub(super) fn download_finished(&mut self, id: JobId, status: JobStatus) {

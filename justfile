@@ -22,7 +22,13 @@ check:
     python3 -B deploy/docker/check-instrumentals.py
     python3 -B deploy/docker/check-roformer.py
     python3 -B deploy/docker/check-installer.py
+    just check-browser
     @echo "CHECK PASSED"
+
+# The phone pages in a real Chromium against the native server and headless mpv
+check-browser:
+    cargo build -p karaoke-server
+    node crates/karaoke-server/tests/phone-preview.mjs "${CARGO_TARGET_DIR:-target}/debug/karaoke-server"
 
 # Before closing a phase (slow)
 check-slow: check

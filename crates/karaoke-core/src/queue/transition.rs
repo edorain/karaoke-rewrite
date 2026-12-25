@@ -49,6 +49,7 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
             }
         }
         Command::Skip => playback::skip(&mut next)?,
+        Command::UndoSkip => playback::undo_skip(&mut next)?,
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
         Command::Resume => playback::resume(&mut next)?,
@@ -131,22 +132,22 @@ fn update_catalog(
 
 const fn requires_host(command: &Command) -> bool {
     match command {
+        Command::RescanLibrary | Command::SetNormalization => true,
         Command::RemoveAnyEntry(_)
         | Command::Reorder { .. }
         | Command::ClearQueue
-        | Command::RescanLibrary
-        | Command::Seek(_)
-        | Command::SetNormalization => true,
-        Command::AddToQueue(_)
+        | Command::AddToQueue(_)
         | Command::QueueDownload(_)
         | Command::RemoveOwnEntry(_)
         | Command::RenameSelf(_)
         | Command::SelectPicture(_)
         | Command::Skip
+        | Command::UndoSkip
         | Command::Restart
         | Command::Pause
         | Command::Resume
         | Command::SelectAudio(_)
+        | Command::Seek(_)
         | Command::Tune(_, _)
         | Command::RetrieveLyrics(_)
         | Command::SetJoinQr(_)

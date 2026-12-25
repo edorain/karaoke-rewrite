@@ -5,7 +5,9 @@ mod playback;
 mod queue;
 mod tuning;
 pub use normalization::{NormalizationParameter, NormalizationSettings};
-pub use tuning::{LyricOffset, PitchTempoChange, Semitones, SubtitleChoice, Tempo, VideoOffset};
+pub use tuning::{
+    LyricOffset, PitchTempoChange, PracticeLoop, Semitones, SubtitleChoice, Tempo, VideoOffset,
+};
 
 pub use playback::{Playback, PlaybackFailure, PlaybackObservation};
 pub use queue::{

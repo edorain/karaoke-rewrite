@@ -1,34 +1,49 @@
 import assert from "node:assert/strict";
+import { live, paused, resumed, showControls } from "./guest-page.mjs";
 
 export async function checkPitchTempo(alex, maya, host) {
-    for (const client of [alex, maya, host]) {
-        await client.wait("!document.querySelector('#pitch').disabled && document.querySelector('#pitch').value === '0' && document.querySelector('#tempo').value === '100'");
+    const clients = [alex, maya, host];
+    const settled = async (key, tempo, waitFor = clients) => {
+        for (const client of waitFor) {
+            await client.wait(`document.querySelector('#pitch').textContent === '${key}' &&
+                document.querySelector('#tempo').textContent === '${tempo}' &&
+                !document.querySelector('#pitch-up').disabled && !document.querySelector('#tempo-down').disabled`,
+            `shared key ${key} and tempo ${tempo}`);
+        }
+    };
+    await settled("0", "100%");
+    for (const client of clients) await showControls(client, 1);
+    for (const key of ["+1", "+2", "+3"]) {
+        await alex.tap("#pitch-up");
+        await settled(key, "100%");
     }
-    const tune = (client, selector, value) => client.js(`{
-        const select = document.querySelector('${selector}');
-        select.value = '${value}';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-    }`);
-    await tune(alex, "#pitch", 3);
-    for (const client of [alex, maya, host]) {
-        await client.wait("!document.querySelector('#pitch').disabled && document.querySelector('#pitch').value === '3' && document.querySelector('#tempo').value === '100'");
+    await host.tap("#pause");
+    await alex.wait(paused);
+    for (const tempo of ["95%", "90%", "85%"]) {
+        await maya.tap("#tempo-down");
+        await settled("+3", tempo);
     }
-    await host.click("#pause");
-    await alex.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Resume'");
-    await tune(maya, "#tempo", 85);
-    for (const client of [alex, maya, host]) {
-        await client.wait("!document.querySelector('#tempo').disabled && document.querySelector('#pitch').value === '3' && document.querySelector('#tempo').value === '85'");
+
+    const tab = await alex.openTab(await alex.js("location.origin + '/'"));
+    await tab.wait(live);
+    await settled("+3", "85%", [tab]);
+    await tab.call("Page.reload");
+    await tab.wait(live);
+    await settled("+3", "85%", [tab]);
+    assert(await alex.js(`document.documentElement.scrollWidth <= innerWidth &&
+        ['#pitch-down', '#pitch-up', '#tempo-down', '#tempo-up'].every(selector =>
+            document.querySelector(selector).getBoundingClientRect().height >= 44)`),
+    "key and tempo buttons are large enough to tap");
+
+    for (const key of ["+2", "+1", "0"]) {
+        await host.tap("#pitch-down");
+        await settled(key, "85%");
     }
-    const tuneTab = await alex.openTab(await alex.js("location.origin + '/#queue'"));
-    await tuneTab.wait("!document.querySelector('#tempo').disabled && document.querySelector('#pitch').value === '3' && document.querySelector('#tempo').value === '85'");
-    await tuneTab.call("Page.reload");
-    await tuneTab.wait("!document.querySelector('#tempo').disabled && document.querySelector('#pitch').value === '3' && document.querySelector('#tempo').value === '85'");
-    assert(await alex.js("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#pitch').getBoundingClientRect().height >= 44"));
-    await tune(host, "#pitch", 0);
-    await maya.wait("!document.querySelector('#pitch').disabled && document.querySelector('#pitch').value === '0'");
-    await tune(alex, "#tempo", 100);
-    await host.wait("!document.querySelector('#tempo').disabled && document.querySelector('#tempo').value === '100'");
-    await host.click("#pause");
-    await alex.wait("document.querySelector('#pause').getAttribute('aria-label') === 'Pause'");
-    console.log("PASS shared pitch and tempo, both roles, paused and playing, neutral and reconnect at 320 CSS pixels");
+    for (const tempo of ["90%", "95%", "100%"]) {
+        await alex.tap("#tempo-up");
+        await settled("0", tempo);
+    }
+    await host.tap("#pause");
+    await alex.wait(resumed);
+    console.log("PASS shared key and tempo steps, both roles, paused and playing, new tab and reload");
 }

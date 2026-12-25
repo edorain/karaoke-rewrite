@@ -104,7 +104,7 @@ Startup and local playback work offline. YouTube search and downloads need inter
 ### Join and verify
 
 1. Scan the fullscreen TV QR or open the complete **Guest join URL** printed at startup. If mpv cannot open the TV, use `http://127.0.0.1:8788/tv` on the host. The idle screen returns automatically after playback.
-2. Open **Session → Open Host Controls** on an admitted phone to manage the queue and library. **Return to Guest mode** keeps the same singer identity. Direct Host bookmarks use `/host` on the LAN or `http://127.0.0.1:8788/` locally.
+2. Open **your name ⌄ → Show Host controls** on an admitted phone to manage the queue and library. **Return to Guest mode** keeps the same singer identity. Direct Host bookmarks use `/host` on the LAN or `http://127.0.0.1:8788/` locally.
 3. Keep the invitation private. Every admitted participant can administer the session over the trusted LAN. Browsers reconnect using their stored token, and a restart requires a fresh invitation. For detached startup, retrieve the invitation with `docker compose logs --no-log-prefix karaoke`. Set `KARAOKE_STARTUP_QR=false` to disable the terminal banner.
 
 With the default ports and the example LAN address, check the running deployment from the host with:

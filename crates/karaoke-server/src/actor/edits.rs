@@ -149,6 +149,7 @@ impl Session {
             | Intent::RenameSelf { .. }
             | Intent::SelectPicture { .. }
             | Intent::Skip
+            | Intent::UndoSkip
             | Intent::Restart
             | Intent::Pause
             | Intent::Resume
@@ -158,6 +159,8 @@ impl Session {
             | Intent::SetTempo { .. }
             | Intent::SetVideoOffset { .. }
             | Intent::SetLyricOffset { .. }
+            | Intent::SetPracticeLoop { .. }
+            | Intent::ClearPracticeLoop { .. }
             | Intent::SelectSubtitle { .. }
             | Intent::FindLyrics { .. }
             | Intent::ChooseLyrics { .. }

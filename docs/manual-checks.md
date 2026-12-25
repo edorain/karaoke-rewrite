@@ -39,7 +39,7 @@ Set `KARAOKE_MPV_SCREEN` at launch if mpv needs an explicit output. Confirm the 
 1. Confirm the idle screen shows the private session URL and a scannable QR. Open the LAN origin directly in a fresh browser and confirm it requests an invitation. Scan the QR on both phones, check that the invitation fragment disappears, give them distinct singer names, and search for local songs.
 2. Queue at least three songs across the phones. Check that both see the same order and singer names, and that a rename updates existing requests. Check the incoming title and singer during loading, fullscreen video placement, and audio from the TV.
 3. On a phone, try pause, resume, restart, volume and skip. Open a second tab on one phone and check that both tabs update. Close one tab, then disconnect that phone from Wi-Fi during playback. Reconnect and check that the singer name, current song, and queue match the other phone.
-4. With at least two pending songs, open **Session → Open Host Controls** on one phone and reorder them. Verify the other phone sees the order and the singer identity stays the same. Open Host mode on the second phone too, then return both to Guest mode and confirm their original names and queue ownership. Use the local host controls to skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes. Restart and check that the old invitation link and saved identity require a new scan.
+4. With at least two pending songs, open **your name ⌄ → Show Host controls** on one phone and reorder them. Verify the other phone sees the order and the singer identity stays the same. Open Host mode on the second phone too, then return both to Guest mode and confirm their original names and queue ownership. Use the local host controls to skip. Check that the new head plays once. Let the queue finish and confirm that the TV returns to the QR screen automatically. Queue another song, skip it, and confirm the QR returns again. Stop the server and confirm that the idle window closes. Restart and check that the old invitation link and saved identity require a new scan.
 
 ## Phase 2 native download check
 
@@ -71,7 +71,7 @@ Use the offline TV and two-phone launch above. Scan the TV QR on both phones to 
 
 - Confirm the Karaoke brand and live indicator are visible while idle and give way to the compact player after queuing a song. Switch among Library, Queue, YouTube and Profile and scroll the library. Confirm the current song, Pause or Resume and Skip stay reachable in the sticky header. Queue long song titles and check that the current title stays still and the Up Next title scrolls only if it overflows. Enable reduced motion and check that both titles stay still. Tap the track summary to open Queue and find the full current title and elapsed time. Use Restart and Volume from Queue, and rename a singer from Profile while they have a pending request. Confirm the Karaoke header returns when the last song ends.
 - With the phone keyboard open, use Library search and the name form on Profile. Try portrait and landscape. Check that the last row or form action can scroll clear of the player and navigation. Reload on a secondary screen, then disconnect and reconnect one phone during playback. Confirm the screen, singer name, current song and queue match expectations.
-- Check that the guest sees their own pending remove buttons, and that host reorder and the TV link still work from the loopback page. With downloads disabled, the YouTube screen reports that they are unavailable. On a host configured for native downloads, also try search and a pasted link with quality and captions selected.
+- Check that a guest can move, remove and clear any pending song, and that the TV link still works from the loopback page. With downloads disabled, the YouTube screen reports that they are unavailable. On a host configured for native downloads, also try search and a pasted link with quality and captions selected.
 
 The browser regression runs on Linux with Chromium, Node.js, mpv and FFmpeg (including ffprobe). It launches the actual server on loopback with temporary media, headless playback and a local YouTube fixture.
 
@@ -82,7 +82,7 @@ node crates/karaoke-server/tests/phone-preview.mjs
 
 ## Phase 2 host controls
 
-On an admitted LAN device, use **Session → Open Host Controls** or open `/host` at the LAN origin. On the TV computer, open `http://127.0.0.1:8788/` to exercise the local Host and TV bookmarks. Local bookmarks to `/admin-preview` redirect here.
+On an admitted LAN device, use **your name ⌄ → Show Host controls** or open `/host` at the LAN origin. On the TV computer, open `http://127.0.0.1:8788/` to exercise the local Host and TV bookmarks. Local bookmarks to `/admin-preview` redirect here.
 
 1. From the local Host page, select **Open TV display** and join from the TV QR on a phone. Queue several songs from the phone. Check that the host controls show the same current song, upcoming song and pending queue.
 2. Reorder two pending entries, remove one, and try Pause, Resume, Restart, Skip and Volume. Confirm the phone reflects each change. Find a song through the Library controls and rescan after adding one local file.

@@ -355,9 +355,7 @@ impl Session {
                 outbound.try_send(self.downloads.host_queue()).ok()?;
             }
         }
-        if role == WireRole::Host
-            && let Some(frame) = self.seek_snapshot()
-        {
+        if let Some(frame) = self.seek_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         if role == WireRole::Host {
@@ -381,6 +379,9 @@ impl Session {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.tuning_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        if let Some(frame) = self.practice_loop_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         if let Some(frame) = self.subtitle_snapshot() {
@@ -594,6 +595,9 @@ impl Session {
         };
         let adding = matches!(command, Command::AddToQueue(_));
         let rescanning = matches!(command, Command::RescanLibrary);
+        let resume = matches!(command, Command::UndoSkip)
+            .then(|| self.state.undo_skip_position())
+            .flatten();
         let entry_id = self.last_entry.checked_add(1).map(EntryId::new);
         let applied = apply(
             &self.state,
@@ -624,10 +628,19 @@ impl Session {
                     self.last_entry = entry.get();
                 }
                 let revision = applied.state.revision().get();
-                self.publish(applied);
+                self.publish_resuming(applied, resume, id);
                 Outcome::Accepted(revision)
             }
             Err(reason) => Outcome::Rejected(reason.into()),
+        }
+    }
+
+    /// Publishes an accepted change; after an undone skip, the new load resumes where it was.
+    fn publish_resuming(&mut self, applied: Applied, resume: Option<Duration>, id: ConnectionId) {
+        let resumed = applied.state.current().map(|current| current.play_token);
+        self.publish(applied);
+        if let (Some(position), Some(token)) = (resume, resumed) {
+            self.resume_after_load(token, position, id);
         }
     }
 
@@ -649,7 +662,7 @@ impl Session {
             position_ms,
         } = *intent
         {
-            self.request_seek(id, PlayToken::new(play_token), position_ms)
+            self.seek_leaving_loop(id, PlayToken::new(play_token), position_ms)
         } else if let Intent::SetNormalization { enabled } = *intent {
             self.set_normalization(enabled)
         } else if let Intent::SetNormalizationParameter { parameter, value } = *intent {

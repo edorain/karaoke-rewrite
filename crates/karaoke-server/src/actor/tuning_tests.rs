@@ -402,3 +402,6 @@ fn remembered_tuning_falls_back_to_confirmed_neutral_settings() {
 
 #[path = "tuning_video_tests.rs"]
 mod video;
+
+#[path = "tuning_loop_tests.rs"]
+mod practice_loop;

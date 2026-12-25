@@ -83,3 +83,76 @@ fn every_wire_pitch_and_tempo_value_is_checked_against_the_approved_range() {
         }
     }
 }
+
+#[test]
+fn practice_loop_frames_are_generation_bound_and_reject_short_loops() {
+    use karaoke_core::{PitchTempoChange, PlayToken, PracticeLoop};
+
+    let set = command(Intent::SetPracticeLoop {
+        play_token: 7,
+        start_ms: 2_000,
+        end_ms: 12_000,
+    });
+    let clear = command(Intent::ClearPracticeLoop { play_token: 7 });
+    let set_json = encode_client(&set).unwrap();
+    let clear_json = encode_client(&clear).unwrap();
+    insta::assert_snapshot!(set_json, @r#"{"type":"command","protocol_version":1,"command_id":10,"expected_revision":null,"command":{"type":"set_practice_loop","play_token":7,"start_ms":2000,"end_ms":12000}}"#);
+    insta::assert_snapshot!(clear_json, @r#"{"type":"command","protocol_version":1,"command_id":10,"expected_revision":null,"command":{"type":"clear_practice_loop","play_token":7}}"#);
+    assert_eq!(decode_client(&set_json).unwrap(), set);
+    assert_eq!(decode_client(&clear_json).unwrap(), clear);
+    assert!(decode_client(&set_json.replace("12000", "12000.5")).is_err());
+
+    let ClientMessage::Command {
+        command: intent, ..
+    } = set
+    else {
+        panic!("expected a command");
+    };
+    assert!(!intent.requires_host(), "D22 lets both roles set a loop");
+    assert_eq!(
+        Command::try_from(intent).unwrap(),
+        Command::Tune(
+            PlayToken::new(7),
+            PitchTempoChange::Loop(PracticeLoop::new(2_000, 12_000))
+        )
+    );
+    assert_eq!(
+        Command::try_from(Intent::ClearPracticeLoop { play_token: 7 }).unwrap(),
+        Command::Tune(PlayToken::new(7), PitchTempoChange::Loop(None))
+    );
+    for (start_ms, end_ms) in [(5_000, 5_999), (6_000, 5_000), (0, 0)] {
+        assert_eq!(
+            Command::try_from(Intent::SetPracticeLoop {
+                play_token: 7,
+                start_ms,
+                end_ms
+            }),
+            Err(WireRejection::InvalidCommand)
+        );
+    }
+}
+
+#[test]
+fn confirmed_practice_loop_frames_carry_an_optional_range() {
+    use crate::WireLoop;
+
+    let frame = ServerMessage::PracticeLoop {
+        protocol_version: VERSION,
+        play_token: 7,
+        range: Some(WireLoop {
+            start_ms: 2_000,
+            end_ms: 12_000,
+        }),
+        changing: false,
+    };
+    let json = encode_server(&frame).unwrap();
+    insta::assert_snapshot!(json, @r#"{"type":"practice_loop","protocol_version":1,"play_token":7,"range":{"start_ms":2000,"end_ms":12000},"changing":false}"#);
+    assert_eq!(decode_server(&json).unwrap(), frame);
+    let cleared = ServerMessage::PracticeLoop {
+        protocol_version: VERSION,
+        play_token: 7,
+        range: None,
+        changing: true,
+    };
+    insta::assert_snapshot!(encode_server(&cleared).unwrap(), @r#"{"type":"practice_loop","protocol_version":1,"play_token":7,"range":null,"changing":true}"#);
+}

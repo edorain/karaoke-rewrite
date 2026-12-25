@@ -154,6 +154,7 @@ export function createSessionClient({
     onStatus = () => {},
     onNotice = () => {},
     onRejected = () => false,
+    onAccepted = () => {},
     onNewSession = () => {},
     onCatalog = () => {},
     onDownload = () => {},
@@ -275,6 +276,7 @@ export function createSessionClient({
                     break;
                 case "pitch_tempo":
                 case "pitch_tempo_failed":
+                case "practice_loop":
                     if (ready) onTuning(frame);
                     break;
                 case "loudness_catalog":
@@ -300,10 +302,13 @@ export function createSessionClient({
                     if (!ready) throw new Error("Download update before snapshot");
                     onDownload(frame);
                     break;
-                case "accepted":
+                case "accepted": {
+                    const intent = pending.get(frame.command_id);
                     pending.delete(frame.command_id);
                     if (model && frame.revision > model.revision) throw new Error("Receipt before revision");
+                    if (intent) onAccepted(intent);
                     break;
+                }
                 case "rejected": {
                     const intent = pending.get(frame.command_id);
                     pending.delete(frame.command_id);

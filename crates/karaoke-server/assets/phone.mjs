@@ -1,31 +1,51 @@
 import { createSessionClient } from "./session.mjs";
 import { initializeLocalization } from "./localization.mjs";
+import { createToast } from "./toast.mjs";
+import { createQueueDrag } from "./queue-drag.mjs";
+import { buildNormalizationRows } from "./normalization-controls.mjs";
+import { describeOffset, downloadVideoId, formatPosition } from "./format.mjs";
+import { createYoutube, youtubeLink } from "./youtube.mjs";
 
 const t = initializeLocalization();
 
 const pick = id => document.getElementById(id);
 const connection = pick("connection");
-const guestPlayback = pick("guest-playback");
-const guestBrand = document.querySelector(".guest-masthead .brand");
-const guestUpNext = pick("guest-up-next");
-const guestPlaybackLabel = pick("now-playing-label");
-const queueCurrent = pick("queue-current");
-const queueCurrentTitle = pick("queue-current-title");
+const playerLabel = pick("now-playing-label");
 const currentTitle = pick("current-title");
 const currentSinger = pick("current-singer");
-const nextTitle = pick("next-title");
-const nextSinger = pick("next-singer");
-const position = pick("position");
+const playerIdle = pick("player-idle");
+const playbackGroup = pick("playback-group");
+const loopGroup = pick("loop-group");
+const findTicket = pick("find-ticket");
+const lineTicket = pick("line-ticket");
+const time = pick("time");
 const seek = pick("seek");
+const seekDuration = pick("seek-duration");
+const seekBack = pick("seek-back");
+const seekForward = pick("seek-forward");
+const sound = pick("sound");
+const region = pick("region");
+const loopButton = pick("loop");
+const loopBounds = pick("bounds");
+const loopStart = pick("loop-start");
+const loopEnd = pick("loop-end");
+const loopStartTime = pick("loop-start-time");
+const loopEndTime = pick("loop-end-time");
 const tuningControls = pick("pitch-tempo");
-const playbackSettings = pick("playback-settings");
+const pitchValue = pick("pitch");
+const tempoValue = pick("tempo");
+const pitchDown = pick("pitch-down");
+const pitchUp = pick("pitch-up");
+const tempoDown = pick("tempo-down");
+const tempoUp = pick("tempo-up");
 const normalizationControl = pick("normalization-control");
 const normalizationToggle = pick("normalization");
 const normalizationStatus = pick("normalization-status");
-const subtitleControl = pick("subtitle-control");
 const subtitleSelect = pick("subtitles");
+const subtitleEmpty = pick("subtitle-empty");
+const openFindLyrics = pick("open-find-lyrics");
+const lyricsDialog = pick("lyrics-dialog");
 const lyricControl = pick("lyric-timing-control");
-const findLyricsControl = pick("find-lyrics-control");
 const lyricQuery = pick("lyric-query");
 const findLyrics = pick("find-lyrics");
 const lyricSearchStatus = pick("lyric-search-status");
@@ -33,17 +53,14 @@ const lyricCandidateControl = pick("lyric-candidate-control");
 const lyricCandidates = pick("lyric-candidates");
 const chooseLyrics = pick("choose-lyrics");
 const lyricOffset = pick("lyric-offset");
-const lyricEarlier = pick("lyric-earlier");
-const lyricLater = pick("lyric-later");
+const lyricSteps = [["lyric-earlier-second", -1000], ["lyric-earlier", -50], ["lyric-later", 50], ["lyric-later-second", 1000]]
+    .map(([id, step]) => [pick(id), step]);
 const lyricReset = pick("lyric-reset");
-const pitchControl = pick("pitch");
-const tempoControl = pick("tempo");
+const videoTiming = pick("video-timing-control");
 const videoOffset = pick("video-offset");
 const videoEarlier = pick("video-earlier");
 const videoLater = pick("video-later");
 const videoReset = pick("video-reset");
-const seekControl = pick("seek-control");
-const seekDuration = pick("seek-duration");
 const pause = pick("pause");
 const pauseIcon = pause.querySelector("use");
 const restart = pick("restart");
@@ -51,6 +68,9 @@ const skip = pick("skip");
 const volume = pick("volume");
 const volumeValue = pick("volume-value");
 const rescan = pick("rescan");
+const sessionSheet = pick("session-sheet");
+const profileButton = pick("profile");
+const profileRole = pick("profile-role");
 const nameForm = pick("name-form");
 const nameField = pick("singer-name");
 const saveName = pick("save-name");
@@ -61,15 +81,26 @@ const joinQrControl = pick("join-qr-control");
 const joinQrStatus = pick("join-qr-status");
 const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
-const queueRows = pick("queue-entries") ?? pick("queue");
-const queueMotion = matchMedia("(prefers-reduced-motion: no-preference)");
+const noticeText = pick("notice-text");
+const noticeAction = pick("notice-action");
+const noticeClose = pick("notice-close");
+const songTitles = new Map();
+let skippedTitle = "";
+const queueRows = pick("queue-entries");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
+const entryDialog = pick("entry-dialog");
+const entryTitle = pick("entry-title");
+const entryUp = pick("entry-up");
+const entryDown = pick("entry-down");
+const entryRemove = pick("entry-remove");
 const clearQueue = pick("clear-queue");
 const clearQueueDialog = pick("clear-queue-dialog");
 const search = pick("search");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
+const libraryCount = pick("library-count");
+const librarySummary = pick("library-summary");
 const songs = pick("songs");
 const deleteSongDialog = pick("delete-song-dialog");
 const deleteSongTarget = pick("delete-song-target");
@@ -77,6 +108,7 @@ const renameSongDialog = pick("rename-song-dialog");
 const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
 const instrumentalAvailability = pick("instrumental-availability");
+const queueSeparator = pick("queue-separator");
 const currentInstrumental = pick("current-instrumental");
 const audioControls = pick("audio-selection");
 const originalAudio = pick("audio-original");
@@ -88,20 +120,17 @@ const instrumentalLabels = {
     failed: t("Couldn’t prepare instrumental"),
 };
 const more = pick("load-more");
-const songIcon = pick("song-icon");
+const youtube = pick("youtube");
+const youtubeHeading = pick("youtube-heading");
+const youtubeTerm = pick("youtube-term");
 const youtubeAvailability = pick("youtube-availability");
-const youtubeOptions = pick("youtube-options");
-const youtubeAcquisition = pick("youtube-acquisition");
-const youtubeForm = pick("youtube-search-form");
-const youtubeQuery = pick("youtube-query");
+const youtubeSearch = pick("youtube-search");
 const youtubeStatus = pick("youtube-status");
 const youtubeResults = pick("youtube-results");
-const downloadSettings = pick("download-settings");
 const downloadQuality = pick("download-quality");
 const downloadCaptions = pick("download-captions");
 const downloadQualityNames = { best: t("Best available"), up_to_720p: t("Up to 720p"), up_to_360p: t("Up to 360p") };
 const downloadForm = pick("download-form");
-const downloadUrl = pick("download-url");
 const downloadSubmit = pick("download-submit");
 const downloadBanner = pick("download-banner");
 const downloadStatus = pick("download-status");
@@ -129,75 +158,35 @@ const downloadRejectionMessages = {
     download_unavailable: t("Downloads are unavailable on this host."),
     invalid_command: t("Enter a valid YouTube video link."),
 };
+pick("foreground-handle").dataset.closeLabel = t("Return to Songs and Queue");
 
 let live = false;
 let view = null;
 let member = null;
 let revision = null;
-let queueDrag = null;
 let nextOffset = null;
 let libraryRevision = null;
 let instrumentals = null;
 let audioSelection = null;
 let seekRange = null;
 let confirmedTuning = null;
+let confirmedLoop = null;
 let confirmedSubtitles = null;
 let confirmedLyrics = null;
 let lyricRetrieval = null;
 let lyricQueryToken = null;
+let downloadsAvailable = false;
+let selectedEntry = null;
+
 let normalization = null;
 let normalizationSettings = null;
 const normalizationAdvanced = pick("normalization-advanced");
 const normalizationReset = pick("normalization-reset");
 const normalizationParameters = pick("normalization-parameters");
-const normalizationFields = [
-    ["target", t("Target loudness"), -240, -120, 5, "LUFS"],
-    ["boost", t("Maximum boost"), 0, 120, 5, "dB"],
-    ["reduction", t("Maximum reduction"), 0, 240, 5, "dB"],
-    ["quiet", t("Quiet-section threshold"), -600, -300, 5, "LUFS"],
-    ["peak", t("True peak ceiling"), -60, -10, 5, "dBTP"],
-    ["smoothing", t("Smoothing"), 1, 21, 2, "s"],
-];
-const normalizationRows = new Map();
-
-for (const [parameter, label, min, max, step, unit] of normalizationFields) {
-    if (!normalizationParameters) break;
-    const row = document.createElement("div");
-    row.className = "normalization-parameter";
-    const title = document.createElement("label");
-    const slider = document.createElement("input");
-    const value = document.createElement("output");
-    slider.type = "range";
-    slider.id = "normalization-" + parameter;
-    slider.min = min;
-    slider.max = max;
-    slider.step = step;
-    title.htmlFor = slider.id;
-    title.textContent = label;
-    value.htmlFor = slider.id;
-    const minus = document.createElement("button");
-    const plus = document.createElement("button");
-    minus.type = plus.type = "button";
-    minus.textContent = "−";
-    plus.textContent = "+";
-    minus.setAttribute("aria-label", t("Decrease {label}", { label }));
-    plus.setAttribute("aria-label", t("Increase {label}", { label }));
-    const show = () => {
-        const number = Number(slider.value);
-        value.textContent = (unit === "s" ? number : (number / 10).toFixed(1)) + " " + unit;
-        slider.setAttribute("aria-valuetext", value.textContent);
-        minus.disabled = slider.disabled || number <= min;
-        plus.disabled = slider.disabled || number >= max;
-    };
-    const send = () => dispatch({type: "set_normalization_parameter", parameter, value: Number(slider.value)});
-    slider.addEventListener("input", show);
-    slider.addEventListener("change", send);
-    minus.addEventListener("click", () => { slider.stepDown(); show(); send(); });
-    plus.addEventListener("click", () => { slider.stepUp(); show(); send(); });
-    row.append(title, value, minus, slider, plus);
-    normalizationParameters.append(row);
-    normalizationRows.set(parameter, { slider, show });
-}
+const normalizationRows = buildNormalizationRows(normalizationParameters, {
+    t,
+    send: (parameter, value) => dispatch({ type: "set_normalization_parameter", parameter, value }),
+});
 
 function renderNormalizationSettings() {
     if (!normalizationAdvanced) return;
@@ -210,11 +199,11 @@ function renderNormalizationSettings() {
     }
 }
 normalizationReset?.addEventListener("click", () => dispatch({type: "reset_normalization"}));
+
 let loudness = null;
 let seekGesture = null;
 let searchTimer = null;
 let browseRequest = null;
-let youtubeRequest = null;
 let committedName = "";
 let downloadProgress = null;
 let downloadCopy = null;
@@ -228,14 +217,33 @@ try {
     // Keep dismissal in memory when browser storage is unavailable.
 }
 
+
 function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
 }
 
-function showNotice(message) {
-    write(notice, message);
-    notice.hidden = !message;
+const showNotice = createToast({
+    notice,
+    text: noticeText,
+    action: noticeAction,
+    close: noticeClose,
+    actions: {
+        queue: { label: t("Queue"), go: "line", ms: 4500 },
+        undoSkip: { label: t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: 8000 },
+    },
+});
+
+function showAccepted(intent) {
+    if (intent.type === "add_to_queue") {
+        const title = songTitles.get(intent.song_id) ?? intent.song_id;
+        showNotice(t("Added · {title}", { title }), "queue");
+    } else if (intent.type === "request_download_and_queue") {
+        showNotice(t("Downloading · In queue"), "queue");
+    } else if (intent.type === "skip") {
+        showNotice(skippedTitle ? t("Skipped · {title}", { title: skippedTitle }) : t("Skipped"), "undoSkip");
+    }
 }
+
 
 function dispatch(intent, expectedRevision = null) {
     const command = intent.type === "download_and_queue" ? {
@@ -257,18 +265,6 @@ function describeDownloadCopy(copy) {
     ].filter(Boolean).join(" · ");
 }
 
-function downloadVideoId(url) {
-    try {
-        const link = new URL(url.trim());
-        const id = link.hostname === "youtu.be" ? link.pathname.slice(1)
-            : ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(link.hostname)
-                ? link.searchParams.get("v")
-                : null;
-        return /^[\w-]{11}$/.test(id ?? "") ? id : "";
-    } catch {
-        return "";
-    }
-}
 
 function renderDownload() {
     const status = downloadProgress?.status;
@@ -311,35 +307,37 @@ function rememberDownloadDismissal(jobId) {
 
 function syncDownloadControls() {
     const active = ["pending", "running"].includes(downloadProgress?.status);
-    const disabled = !live || downloadForm.hidden || active;
-    downloadUrl.disabled = disabled;
+    const disabled = !live || !downloadsAvailable || active;
     downloadSubmit.disabled = disabled;
     retryDownload.disabled = disabled;
     for (const action of youtubeResults.querySelectorAll("button")) action.disabled = disabled;
 }
 
+
 function singerName(id) {
     return view?.singers.find(singer => singer.client_id === id)?.name ?? "";
 }
 
-function formatPosition(milliseconds) {
-    if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
-    const seconds = Math.floor(milliseconds / 1000);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+function isHost() {
+    return member?.role === "host";
+}
+
+
+function playable() {
+    return live && ["playing", "paused"].includes(view?.playback.type);
 }
 
 function syncControls() {
     const phase = view?.playback.type;
-    if (joinQr) {
-        joinQrControl.hidden = view?.join_qr === undefined;
-        joinQr.disabled = !live || joinQrControl.hidden || phase === "idle";
-        joinQr.setAttribute("aria-pressed", String(phase === "idle" || view?.join_qr === true));
-        write(joinQrStatus, phase === "idle" ? t("The join QR is shown while the TV is idle.") : t("Let new guests scan the QR code during playback."));
-    }
+    joinQrControl.hidden = view?.join_qr === undefined;
+    joinQr.disabled = !live || joinQrControl.hidden || phase === "idle";
+    joinQr.setAttribute("aria-pressed", String(phase === "idle" || view?.join_qr === true));
+    write(joinQrStatus, phase === "idle" ? t("The join QR is shown while the TV is idle.") : t("Let new guests scan the QR code during playback."));
     renderAudio();
     renderTuning();
     renderSubtitles();
     renderNormalization();
+    renderSeek();
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
     skip.disabled = restart.disabled;
@@ -347,43 +345,142 @@ function syncControls() {
     nameField.disabled = !live;
     saveName.disabled = !live;
     for (const choice of pictureChoices) choice.disabled = !live;
-    if (rescan) {
-        rescan.hidden = member?.role !== "host";
-        rescan.disabled = !live;
-    }
-    if (clearQueue) {
-        clearQueue.hidden = member?.role !== "host";
-        clearQueue.disabled = clearQueue.hidden || !live || !view?.pending.length;
-        if (clearQueue.disabled && clearQueueDialog.open) clearQueueDialog.close();
-    }
+    rescan.hidden = !isHost();
+    rescan.disabled = !live;
+    clearQueue.disabled = !live || !view?.pending.length;
+    if (clearQueue.disabled && clearQueueDialog.open) clearQueueDialog.close();
     search.disabled = !live;
     librarySort.disabled = !live;
     libraryFolder.disabled = !live;
     more.disabled = !live || browseRequest !== null;
     syncDownloadControls();
     if (!live) {
-        cancelQueueDrag();
+        queueDrag.cancel();
         for (const handle of queueRows.querySelectorAll(".queue-drag-handle")) handle.draggable = false;
-        if (renameSongDialog?.open) renameSongDialog.close();
-        if (deleteSongDialog?.open) deleteSongDialog.close();
+        for (const dialog of [renameSongDialog, deleteSongDialog, entryDialog, lyricsDialog]) {
+            if (dialog.open) dialog.close();
+        }
         for (const action of document.querySelectorAll(".row-actions button")) action.disabled = true;
     }
 }
 
-function renderSeek() {
-    if (!seek) return;
-    const active = live && seekRange && ["playing", "paused"].includes(view?.playback.type);
-    seek.disabled = !active;
-    seekControl.hidden = !active;
-    if (!active) return;
+function loopActive() {
+    return Boolean(confirmedLoop?.range) && confirmedLoop.play_token === seekRange?.play_token;
+}
 
-    const max = seekRange.duration_ms - 1;
+function renderSeek() {
+    const ranged = playable() && Boolean(seekRange);
+    seek.disabled = !ranged;
+    seekBack.disabled = !ranged;
+    seekForward.disabled = !ranged;
+    loopGroup.hidden = !ranged || !confirmedTuning;
+    write(seekDuration, ranged ? formatPosition(seekRange.duration_ms) : "");
+    const position = view?.playback.position_ms ?? 0;
+    const shown = seekGesture === null ? position : seek.valueAsNumber;
+    write(time, view?.playback.type === "loading" ? t("Loading") : formatPosition(shown) || "0:00");
+    if (!ranged) {
+        sound.style.setProperty("--head", "0%");
+        region.hidden = true;
+        loopBounds.hidden = true;
+        loopButton.disabled = true;
+        loopButton.setAttribute("aria-pressed", "false");
+        write(loopButton, t("Loop last 10s"));
+        return;
+    }
+    const duration = seekRange.duration_ms;
+    const max = duration - 1;
     seek.step = max >= 1000 ? "1000" : "1";
     seek.max = String(max);
-    write(seekDuration, formatPosition(seekRange.duration_ms));
     if (seekGesture === null) {
-        seek.value = String(view.playback.position_ms);
+        seek.value = String(position);
         seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
+    }
+    sound.style.setProperty("--head", `${Math.min(100, 100 * shown / duration)}%`);
+    const looping = loopActive();
+    const changing = Boolean(confirmedLoop?.changing) || Boolean(confirmedTuning?.changing);
+    loopButton.disabled = changing || (!looping && duration < 1000);
+    loopButton.setAttribute("aria-pressed", String(looping));
+    write(loopButton, looping ? t("End loop") : t("Loop last 10s"));
+    region.hidden = !looping;
+    loopBounds.hidden = !looping;
+    if (looping) {
+        const { start_ms: start, end_ms: end } = confirmedLoop.range;
+        region.style.left = `${100 * start / duration}%`;
+        region.style.width = `${100 * (end - start) / duration}%`;
+        for (const [slider, value, label] of [[loopStart, start, loopStartTime], [loopEnd, end, loopEndTime]]) {
+            slider.max = String(duration);
+            slider.step = "1000";
+            slider.disabled = changing;
+            if (document.activeElement !== slider) slider.value = String(value);
+            write(label, formatPosition(Number(slider.value)));
+        }
+    }
+}
+
+function seekTo(position) {
+    if (!playable() || !seekRange) return false;
+    const target = Math.max(0, Math.min(Math.round(position), seekRange.duration_ms - 1));
+    return dispatch({ type: "seek", play_token: seekRange.play_token, position_ms: target });
+}
+
+function setLoop(start, end) {
+    if (!playable() || !seekRange) return;
+    const duration = seekRange.duration_ms;
+    const last = Math.max(0, Math.min(Math.round(end), duration));
+    const first = Math.max(0, Math.min(Math.round(start), last - 1000));
+    if (last - first < 1000) {
+        showNotice(t("A practice loop needs at least one second."));
+        renderSeek();
+        return;
+    }
+    dispatch({ type: "set_practice_loop", play_token: seekRange.play_token, start_ms: first, end_ms: last });
+}
+
+function ticket(element, current) {
+    const ready = view.pending.filter(entry => !entry.downloading);
+    const mine = ready.findIndex(entry => entry.singer_id === member.clientId);
+    let label;
+    let title;
+    let detail;
+    let stamp = null;
+    element.dataset.go = "line";
+    if (!current && view.pending.some(entry => entry.downloading)) {
+        element.replaceChildren(t("Downloading your song · View queue ›"));
+        return;
+    }
+    if (current && current.singer_id === member.clientId) {
+        element.dataset.go = "sing";
+        [label, title, detail] = [t("Your turn"), current.title, t("Adjust this song ›")];
+    } else if (mine < 0 || element === lineTicket) {
+        if (element === lineTicket) element.dataset.go = "sing";
+        const paused = view.playback.type === "paused";
+        label = current ? `${paused ? t("Paused") : t("On the mic")} · ${singerName(current.singer_id)}` : t("On the mic");
+        title = current ? current.title : t("Room is quiet");
+        detail = current ? (element === lineTicket ? t("Adjust ›") : t("View queue ›")) : t("Pick the first song");
+    } else {
+        label = t("Your next song");
+        title = ready[mine].title;
+        detail = mine ? t("After {singer}", { singer: singerName(ready[mine - 1].singer_id) }) : t("Get ready to sing");
+        stamp = [mine ? String(mine) : t("Next"), mine ? t("ahead") : t("up")];
+    }
+    const text = document.createElement("span");
+    text.className = "grow";
+    const labelElement = document.createElement("span");
+    labelElement.className = "label";
+    labelElement.textContent = label;
+    const titleElement = document.createElement("strong");
+    titleElement.textContent = title;
+    const detailElement = document.createElement("small");
+    detailElement.textContent = detail;
+    text.append(labelElement, titleElement, detailElement);
+    element.replaceChildren(text);
+    if (stamp) {
+        const stampElement = document.createElement("span");
+        stampElement.className = "stamp";
+        const number = document.createElement("b");
+        number.textContent = stamp[0];
+        stampElement.append(number, stamp[1]);
+        element.append(stampElement);
     }
 }
 
@@ -393,43 +490,35 @@ function render(model, identity) {
     view = model.state;
     member = identity;
     revision = model.revision;
-    if (clearQueueDialog?.open && previous?.pending !== view.pending) {
+    document.body.dataset.role = identity.role;
+    write(profileRole, identity.role === "host" ? t("Host") : t("Guest"));
+    if (clearQueueDialog.open && previous?.pending !== view.pending) {
         clearQueueDialog.close();
         showNotice(t("The queue changed. Review it before clearing."));
     }
+    if (entryDialog.open && !view.pending.some(entry => entry.entry_id === selectedEntry)) entryDialog.close();
     const current = view.playback.entry;
-    const next = view.pending.find(entry => !entry.downloading) ?? view.pending[0];
-    write(currentTitle, current?.title ?? t("Pick a song to get started"));
-    write(currentSinger, current ? singerName(current.singer_id) : "");
-    currentInstrumental.dataset.instrumentalSong = current?.song_id ?? "";
-    renderInstrumental(currentInstrumental);
-    write(nextTitle, next?.title ?? t("No songs waiting"));
-    write(nextSinger, next ? queueSubtitle(next) : "");
     const loading = view.playback.type === "loading";
     const paused = view.playback.type === "paused";
-    write(position, loading ? t("Loading") : formatPosition(view.playback.position_ms));
+    write(playerLabel, !current ? t("Room is quiet") : loading ? t("Loading") : paused ? t("Paused") : t("Now playing"));
+    write(currentTitle, current?.title ?? t("Ready to sing?"));
+    write(currentSinger, current ? t("{singer} on the mic", { singer: singerName(current.singer_id) }) : t("Pick a song"));
+    currentInstrumental.dataset.instrumentalSong = current?.song_id ?? "";
+    renderInstrumental(currentInstrumental);
+    playerIdle.hidden = Boolean(current);
+    playbackGroup.hidden = !current;
     if (!current || (loading && previous?.playback !== view.playback)) {
         seekRange = null;
         confirmedTuning = null;
+        confirmedLoop = null;
         confirmedSubtitles = null;
         confirmedLyrics = null;
         lyricRetrieval = null;
         lyricQueryToken = null;
     }
-    renderSeek();
-    if (guestPlayback) {
-        guestPlayback.hidden = !current;
-        guestBrand.hidden = Boolean(current);
-        guestUpNext.hidden = !next;
-        write(guestPlaybackLabel, loading ? t("Loading") : paused ? t("Paused") : t("Now playing"));
-        queueCurrent.hidden = !current;
-        write(queueCurrentTitle, current?.title ?? "");
-    }
     const pauseLabel = paused ? t("Resume") : t("Pause");
-    if (pauseIcon) {
-        pause.setAttribute("aria-label", pauseLabel);
-        pauseIcon.setAttribute("href", paused ? "#i-play" : "#i-pause");
-    } else write(pause, pauseLabel);
+    pause.setAttribute("aria-label", pauseLabel);
+    pauseIcon.setAttribute("href", paused ? "#i-play" : "#i-pause");
 
     if (previous?.volume !== view.volume) {
         if (view.volume !== null) volume.value = String(view.volume);
@@ -440,19 +529,23 @@ function render(model, identity) {
     if (name !== committedName || previousMember?.clientId !== identity.clientId) {
         committedName = name;
         nameField.value = name;
-        if (profileName) write(profileName, name);
+        write(profileName, name);
     }
+    const picture = view.singers.find(singer => singer.client_id === identity.clientId)?.picture ?? 0;
+    profilePicture.dataset.picture = String(picture);
+    profilePicture.querySelector("use").setAttribute("href", picture ? `#picture-${picture}` : "#i-person");
+    for (const choice of pictureChoices) choice.setAttribute("aria-pressed", String(Number(choice.dataset.picture) === picture));
 
-    if (profilePicture) {
-        const picture = view.singers.find(singer => singer.client_id === identity.clientId)?.picture ?? 0;
-        profilePicture.dataset.picture = String(picture);
-        profilePicture.querySelector("use").setAttribute("href", picture ? `#picture-${picture}` : "#i-person");
-        for (const choice of pictureChoices) choice.setAttribute("aria-pressed", String(Number(choice.dataset.picture) === picture));
-    }
+    findTicket.hidden = Boolean(search.value.trim());
+    ticket(findTicket, current);
+    lineTicket.hidden = !current;
+    if (current) ticket(lineTicket, current);
 
-    if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember !== member) {
+    if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember?.role !== member.role
+        || previousMember?.clientId !== member.clientId) {
         renderQueue();
     }
+    if (previousMember && previousMember.role !== member.role) void browse();
     syncControls();
 }
 
@@ -474,28 +567,97 @@ function renderInstrumental(element) {
     write(element, instrumentalLabels[status] ?? "");
 }
 
+
 function renderTuning() {
-    const active = live && confirmedTuning && ["playing", "paused"].includes(view?.playback.type);
+    const active = playable() && Boolean(confirmedTuning);
     tuningControls.hidden = !active;
-    updatePlaybackSettings();
-    pitchControl.disabled = !active || confirmedTuning.changing;
-    tempoControl.disabled = pitchControl.disabled;
+    videoTiming.hidden = !active;
+    const disabled = !active || confirmedTuning.changing;
+    const semitones = confirmedTuning?.semitones ?? 0;
+    const tempo = confirmedTuning?.tempo_percent ?? 100;
+    write(pitchValue, semitones > 0 ? `+${semitones}` : String(semitones));
+    write(tempoValue, `${tempo}%`);
+    pitchDown.disabled = disabled || semitones <= -6;
+    pitchUp.disabled = disabled || semitones >= 6;
+    tempoDown.disabled = disabled || tempo <= 75;
+    tempoUp.disabled = disabled || tempo >= 125;
     const offset = confirmedTuning?.video_offset_ms ?? 0;
-    videoEarlier.disabled = pitchControl.disabled || offset <= -2000;
-    videoLater.disabled = pitchControl.disabled || offset >= 2000;
-    videoReset.disabled = pitchControl.disabled || offset === 0;
-    write(videoOffset, offset === 0 ? t("0 ms") : t(offset < 0 ? "{offset} ms earlier" : "{offset} ms later", { offset: Math.abs(offset) }));
-    if (active) {
-        pitchControl.value = String(confirmedTuning.semitones);
-        tempoControl.value = String(confirmedTuning.tempo_percent);
+    videoEarlier.disabled = disabled || offset <= -2000;
+    videoLater.disabled = disabled || offset >= 2000;
+    videoReset.disabled = disabled || offset === 0;
+    write(videoOffset, describeOffset(offset, t));
+}
+
+function renderSubtitles() {
+    renderLyricRetrieval();
+    const active = playable() && Boolean(confirmedSubtitles) && confirmedSubtitles.tracks.length > 0;
+    subtitleSelect.hidden = !active;
+    subtitleEmpty.hidden = active || !playable();
+    subtitleSelect.disabled = !active || confirmedSubtitles.changing;
+    const lyricsActive = active && confirmedLyrics && confirmedSubtitles.selected !== 0
+        && confirmedLyrics.play_token === confirmedSubtitles.play_token
+        && confirmedLyrics.track_id === confirmedSubtitles.selected;
+    lyricControl.hidden = !lyricsActive;
+    const offset = confirmedLyrics?.offset_ms ?? 0;
+    for (const [control, step] of lyricSteps) {
+        control.disabled = !lyricsActive || subtitleSelect.disabled || (step < 0 ? offset + step < -15000 : offset + step > 15000);
     }
+    lyricReset.disabled = !lyricsActive || subtitleSelect.disabled || offset === 0;
+    write(lyricOffset, describeOffset(offset, t));
+    if (!active) return;
+    const options = [{ id: 0, label: t("Off") }, ...confirmedSubtitles.tracks.map(track => {
+        const prefix = ["Embedded", "Local"].find(source => track.label.startsWith(source + ": "));
+        return prefix ? { ...track, label: t(prefix + ": {label}", { label: track.label.slice(prefix.length + 2) }) } : track;
+    })];
+    if (subtitleSelect.options.length !== options.length
+        || options.some((track, index) => subtitleSelect.options[index]?.value !== String(track.id)
+            || subtitleSelect.options[index]?.textContent !== track.label)) {
+        subtitleSelect.replaceChildren(...options.map(track => {
+            const option = document.createElement("option");
+            option.value = String(track.id);
+            option.textContent = track.label;
+            return option;
+        }));
+    }
+    subtitleSelect.value = String(confirmedSubtitles.selected);
+}
+
+function row(title, subtitle, actions, song, subtitleClass = "") {
+    const item = document.createElement("li");
+    item.className = "row";
+    const text = document.createElement("span");
+    text.className = "row-text";
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    text.append(heading);
+    if (subtitle) {
+        const details = document.createElement("small");
+        details.textContent = subtitle;
+        if (subtitleClass) details.className = subtitleClass;
+        text.append(details);
+    }
+    if (song) {
+        const status = document.createElement("small");
+        status.className = "preparation";
+        status.dataset.instrumentalSong = song;
+        renderInstrumental(status);
+        text.append(status);
+    }
+    const controls = document.createElement("span");
+    controls.className = "row-actions";
+    controls.append(...actions);
+    item.append(text, controls);
+    return item;
 }
 
 function renderLyricRetrieval() {
     const token = confirmedSubtitles?.play_token;
     const active = live && token != null && ["playing", "paused"].includes(view?.playback.type);
-    findLyricsControl.hidden = !active;
-    if (!active) return;
+    openFindLyrics.disabled = !active;
+    if (!active) {
+        if (lyricsDialog.open) lyricsDialog.close();
+        return;
+    }
     if (lyricQueryToken !== token) {
         lyricQueryToken = token;
         lyricQuery.value = (view.playback.entry?.title ?? "").slice(0, 128);
@@ -520,38 +682,6 @@ function renderLyricRetrieval() {
     chooseLyrics.disabled = busy || !candidates.length || confirmedSubtitles.changing;
 }
 
-function renderSubtitles() {
-    renderLyricRetrieval();
-    const active = live && confirmedSubtitles && confirmedSubtitles.tracks.length > 0
-        && ["playing", "paused"].includes(view?.playback.type);
-    subtitleControl.hidden = !active;
-    subtitleSelect.disabled = !active || confirmedSubtitles.changing;
-    const lyricsActive = active && confirmedLyrics && confirmedSubtitles.selected !== 0
-        && confirmedLyrics.play_token === confirmedSubtitles.play_token
-        && confirmedLyrics.track_id === confirmedSubtitles.selected;
-    lyricControl.hidden = !lyricsActive;
-    const offset = confirmedLyrics?.offset_ms ?? 0;
-    lyricEarlier.disabled = !lyricsActive || subtitleSelect.disabled || offset <= -2000;
-    lyricLater.disabled = !lyricsActive || subtitleSelect.disabled || offset >= 2000;
-    lyricReset.disabled = !lyricsActive || subtitleSelect.disabled || offset === 0;
-    write(lyricOffset, offset === 0 ? t("0 ms") : t(offset < 0 ? "{offset} ms earlier" : "{offset} ms later", { offset: Math.abs(offset) }));
-    if (!active) return;
-    const options = [{ id: 0, label: t("Off") }, ...confirmedSubtitles.tracks.map(track => {
-        const prefix = ["Embedded", "Local"].find(source => track.label.startsWith(source + ": "));
-        return prefix ? { ...track, label: t(prefix + ": {label}", { label: track.label.slice(prefix.length + 2) }) } : track;
-    })];
-    if (subtitleSelect.options.length !== options.length
-        || options.some((track, index) => subtitleSelect.options[index]?.value !== String(track.id)
-            || subtitleSelect.options[index]?.textContent !== track.label)) {
-        subtitleSelect.replaceChildren(...options.map(track => {
-            const option = document.createElement("option");
-            option.value = String(track.id);
-            option.textContent = track.label;
-            return option;
-        }));
-    }
-    subtitleSelect.value = String(confirmedSubtitles.selected);
-}
 
 function renderAudio() {
     const current = view?.playback.entry;
@@ -572,7 +702,27 @@ function selectAudio(mode) {
     }
 }
 
+function renderQueueSeparator() {
+    if (!isHost() || !live || !view) {
+        queueSeparator.hidden = true;
+        return;
+    }
+    const counts = { waiting: 0, preparing: 0, ready: 0, failed: 0 };
+    for (const entry of view.pending) {
+        const status = instrumentals?.get(entry.song_id) ?? "waiting";
+        if (status in counts) counts[status] += 1;
+    }
+    const text = instrumentals === null
+        ? t("Vocal separator unavailable on this host")
+        : view.pending.length
+            ? t("Vocal separator: {ready} ready, {preparing} preparing, {waiting} waiting, {failed} failed", counts)
+            : t("Vocal separator idle");
+    write(queueSeparator, text);
+    queueSeparator.hidden = false;
+}
+
 function refreshInstrumentals(song) {
+    renderQueueSeparator();
     instrumentalAvailability.hidden = !live || instrumentals !== null;
     renderAudio();
     for (const element of document.querySelectorAll("[data-instrumental-song]")) {
@@ -580,182 +730,78 @@ function refreshInstrumentals(song) {
     }
 }
 
-function row(title, subtitle, actions, song) {
-    const item = document.createElement("li");
-    item.className = "row";
-    const text = document.createElement("span");
-    text.className = "row-text";
-    text.textContent = title;
-    if (subtitle) {
-        const details = document.createElement("small");
-        details.textContent = subtitle;
-        text.append(details);
-    }
-    if (song) {
-        const status = document.createElement("small");
-        status.className = "preparation";
-        status.dataset.instrumentalSong = song;
-        renderInstrumental(status);
-        text.append(status);
-    }
-    const controls = document.createElement("span");
-    controls.className = "row-actions";
-    controls.append(...actions);
-    if (songIcon) item.append(songIcon.content.cloneNode(true));
-    item.append(text, controls);
-    return item;
-}
 
-function clearQueueDropIndicator() {
-    for (const item of queueRows.querySelectorAll(".drop-before, .drop-after")) {
-        item.classList.remove("drop-before", "drop-after");
-    }
-}
-
-function cancelQueueDrag() {
-    queueDrag?.row.classList.remove("dragging");
-    queueDrag = null;
-    clearQueueDropIndicator();
-}
-
-function stopQueueMotion() {
-    for (const item of queueRows.children) {
-        for (const animation of item.getAnimations()) animation.cancel();
-    }
-}
-
-queueMotion.addEventListener("change", () => {
-    if (!queueMotion.matches) stopQueueMotion();
+const queueDrag = createQueueDrag({
+    rows: queueRows,
+    t,
+    isLive: () => live,
+    pending: () => view?.pending ?? [],
+    reorder: (entry, after) => dispatch({ type: "reorder", entry, after }, revision),
 });
 
-function queuePositions() {
-    if (!live || !queueMotion.matches || !queueRows.getClientRects().length) return null;
-    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
-    return new Map([...queueRows.children].map(item => [
-        item.dataset.entryId, item.getBoundingClientRect().top - origin,
-    ]));
-}
 
-function animateQueue(entries, previousPositions) {
-    if (!previousPositions) return;
-    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
-    // Measure before starting any movement so subsequent rows use the confirmed layout.
-    const movements = entries.map(item => {
-        const previous = previousPositions.get(item.dataset.entryId);
-        return { item, distance: previous === undefined ? null : previous - (item.getBoundingClientRect().top - origin) };
-    });
-    for (const { item, distance } of movements) {
-        if (distance === null || Math.abs(distance) > 320) {
-            item.animate([{ opacity: .5, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
-                { duration: 180, easing: "ease-out" });
-        } else if (Math.abs(distance) > 1) {
-            item.animate([{ transform: `translateY(${distance}px)` }, { transform: "translateY(0)" }],
-                { duration: 220, easing: "cubic-bezier(.2,.75,.3,1)" });
-        }
-    }
-}
-
-function enableQueueDrag(item, entry) {
-    const handle = document.createElement("span");
-    handle.className = "queue-drag-handle";
-    handle.textContent = "⠿";
-    handle.title = t("Drag to reorder");
-    handle.setAttribute("aria-hidden", "true");
-    handle.draggable = live;
-    item.prepend(handle);
-
-    handle.addEventListener("dragstart", event => {
-        if (!live || member.role !== "host" || !event.dataTransfer) {
-            event.preventDefault();
-            return;
-        }
-        stopQueueMotion();
-        cancelQueueDrag();
-        queueDrag = { row: item, entryId: entry.entry_id };
-        item.classList.add("dragging");
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", String(entry.entry_id));
-    });
-    handle.addEventListener("dragend", cancelQueueDrag);
-
-    const before = event => {
-        const bounds = item.getBoundingClientRect();
-        return event.clientY < bounds.top + bounds.height / 2;
-    };
-    item.addEventListener("dragover", event => {
-        if (!queueDrag || !live || member.role !== "host") return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        clearQueueDropIndicator();
-        if (queueDrag.row !== item) item.classList.add(before(event) ? "drop-before" : "drop-after");
-    });
-    item.addEventListener("dragleave", event => {
-        if (!item.contains(event.relatedTarget)) item.classList.remove("drop-before", "drop-after");
-    });
-    item.addEventListener("drop", event => {
-        if (!queueDrag || !live || member.role !== "host") return;
-        event.preventDefault();
-        const id = queueDrag.entryId;
-        cancelQueueDrag();
-        if (id === entry.entry_id) return;
-        const remaining = view.pending.filter(pending => pending.entry_id !== id);
-        const target = remaining.findIndex(pending => pending.entry_id === entry.entry_id);
-        if (target < 0) return;
-        const after = before(event) ? remaining[target - 1]?.entry_id ?? null : entry.entry_id;
-        dispatch({ type: "reorder", entry: id, after }, revision);
-    });
+function openEntry(entry) {
+    selectedEntry = entry.entry_id;
+    write(entryTitle, entry.title);
+    const index = view.pending.findIndex(pending => pending.entry_id === entry.entry_id);
+    entryUp.hidden = index < 1;
+    entryDown.hidden = index + 1 >= view.pending.length;
+    entryDialog.showModal();
 }
 
 function renderQueue() {
-    const previousPositions = queuePositions();
+    const previousPositions = queueDrag.positions();
     const focused = document.activeElement;
     const focusedRow = focused?.closest("li[data-entry-id]");
     const restoreFocus = focusedRow && queueRows.contains(focusedRow);
     const focusedIndex = restoreFocus ? [...queueRows.children].indexOf(focusedRow) : -1;
-    cancelQueueDrag();
+    queueDrag.cancel();
     const pending = view.pending;
-    const isHost = member.role === "host";
+    const first = pending.findIndex(entry => !entry.downloading);
     const entries = pending.map((entry, index) => {
-        const actions = [];
-        if (isHost && index > 0) {
-            actions.push(button(t("Up"), {
-                type: "reorder", entry: entry.entry_id, after: pending[index - 2]?.entry_id ?? null,
-            }, t("Move {title} up", { title: entry.title })));
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "soft";
+        edit.textContent = t("Edit");
+        edit.disabled = !live;
+        edit.setAttribute("aria-haspopup", "dialog");
+        edit.setAttribute("aria-label", t("Edit {title}", { title: entry.title }));
+        edit.addEventListener("click", () => openEntry(entry));
+        const actions = [edit];
+        const own = entry.singer_id === member.clientId;
+        const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id, own ? "mine" : "");
+        const number = document.createElement("span");
+        number.className = "num";
+        number.textContent = String(index + 1);
+        item.prepend(number);
+        if (index === first) {
+            const label = document.createElement("span");
+            label.className = "label";
+            label.textContent = t("Next to sing");
+            item.querySelector(".row-text").prepend(label);
         }
-        if (isHost && index + 1 < pending.length) {
-            actions.push(button(t("Down"), {
-                type: "reorder", entry: entry.entry_id, after: pending[index + 1].entry_id,
-            }, t("Move {title} down", { title: entry.title })));
-        }
-        if (isHost || entry.singer_id === member.clientId) {
-            actions.push(button(t("Remove"), {
-                type: isHost ? "remove_any_entry" : "remove_own_entry", entry: entry.entry_id,
-            }, t("Remove {title}", { title: entry.title })));
-        }
-        const item = row(entry.title, queueSubtitle(entry), actions, entry.song_id);
         item.dataset.entryId = String(entry.entry_id);
-        if (isHost && pending.length > 1) enableQueueDrag(item, entry);
+        if (pending.length > 1) queueDrag.enable(item, entry);
         return item;
     });
     queueRows.replaceChildren(...entries);
-    animateQueue(entries, previousPositions);
+    queueDrag.animate(entries, previousPositions);
     if (restoreFocus) {
         const sameRow = entries.find(item => item.dataset.entryId === focusedRow.dataset.entryId);
-        const row = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
-        const actions = [...(row?.querySelectorAll("button:enabled") ?? [])];
-        const sameAction = actions.find(action => action.textContent === focused.textContent);
-        const fallback = actions.find(action => action.textContent === t("Up") || action.textContent === t("Down"));
-        (sameAction ?? fallback ?? actions[0] ?? pick("queue-heading")).focus();
+        const target = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
+        (target?.querySelector("button:enabled") ?? pick("queue-heading")).focus();
     }
     write(queueCount, pending.length ? `(${pending.length})` : "");
-    write(queueEmpty, t("No pending songs"));
+    write(queueEmpty, t("The queue is empty."));
     queueEmpty.hidden = pending.length > 0;
+    renderQueueSeparator();
 }
 
 function queueSubtitle(entry) {
-    const singer = singerName(entry.singer_id);
-    return entry.downloading ? `${singer} · ${t("Downloading…")}` : singer;
+    const singer = entry.singer_id === member.clientId ? t("You") : singerName(entry.singer_id);
+    return entry.downloading ? `${singer} · ${t("Downloading")}` : singer;
 }
+
 
 function updateFolders(folders) {
     const selected = libraryFolder.value;
@@ -782,14 +828,10 @@ function renderLoudnessRow(element) {
     write(element, `${t("Original")}: ${describeLoudness(original)}${hasInstrumental ? ` · ${t("Instrumental")}: ${describeLoudness(instrumental)}` : ""}`);
 }
 
-function updatePlaybackSettings() {
-    playbackSettings.hidden = tuningControls.hidden && (!normalizationControl || normalizationControl.hidden);
-}
 
 function renderNormalization() {
     if (!normalizationControl) return;
     normalizationControl.hidden = !normalization;
-    updatePlaybackSettings();
     normalizationToggle.disabled = !live || !normalization;
     if (!live) renderNormalizationSettings();
     if (!normalization) return;
@@ -809,16 +851,16 @@ function refreshLoudness(song) {
     renderNormalization();
 }
 
+
 function renderLibrary(page, offset) {
     const entries = page.songs.map(song => {
+        songTitles.set(song.song_id, song.title);
         const actions = [
-            button(t("Add"), { type: "add_to_queue", song_id: song.song_id }, t("Add {title}", { title: song.title }), "add-song"),
+            button(t("+ Add"), { type: "add_to_queue", song_id: song.song_id }, t("Add {title}", { title: song.title }), "add-song add"),
         ];
-        if (renameSongDialog && member?.role === "host") {
-            actions.unshift(renameButton(song), deleteButton(song));
-        }
+        if (isHost()) actions.unshift(renameButton(song), deleteButton(song));
         const item = row(song.title, "", actions, song.song_id);
-        if (normalizationControl && member?.role === "host") {
+        if (isHost()) {
             const details = document.createElement("small");
             details.dataset.loudnessSong = song.song_id;
             renderLoudnessRow(details);
@@ -831,12 +873,15 @@ function renderLibrary(page, offset) {
     libraryRevision = page.catalog_revision;
     nextOffset = page.next_offset;
     more.hidden = nextOffset === null;
+    librarySummary.hidden = songs.children.length === 0;
+    write(libraryCount, t("{count} songs", { count: songs.children.length }) + (nextOffset === null ? "" : "+"));
     if (page.status === "failed") write(libraryStatus, t("The latest scan failed. Previous results are still available."));
     else if (page.status === "starting") write(libraryStatus, t("Scanning the library…"));
     else if (page.status === "not_configured") write(libraryStatus, t("The host has yet to set a song folder."));
     else if (page.warning_count) write(libraryStatus, t("{count} paths skipped during the scan.", { count: page.warning_count }));
-    else write(libraryStatus, songs.children.length ? "" : t("No songs found."));
+    else write(libraryStatus, songs.children.length ? "" : search.value.trim() ? t("No library match") : t("No songs found."));
 }
+
 
 function renameButton(song) {
     const control = document.createElement("button");
@@ -870,6 +915,8 @@ function deleteButton(song) {
     return control;
 }
 
+
+
 async function browse(offset = 0) {
     clearTimeout(searchTimer);
     if (!live) return;
@@ -896,6 +943,7 @@ async function browse(offset = 0) {
             return;
         }
         renderLibrary(page, offset);
+        renderYoutube();
     } catch {
         if (!request.signal.aborted) write(libraryStatus, t("Search unavailable. Try again."));
     } finally {
@@ -906,74 +954,47 @@ async function browse(offset = 0) {
     }
 }
 
-function showYoutubeStatus(message) {
-    write(youtubeStatus, message);
-    youtubeStatus.hidden = !message;
+
+const youtubeView = createYoutube({
+    t,
+    search,
+    elements: {
+        youtube,
+        heading: youtubeHeading,
+        term: youtubeTerm,
+        availability: youtubeAvailability,
+        searchButton: youtubeSearch,
+        status: youtubeStatus,
+        results: youtubeResults,
+        downloadForm,
+        downloadSubmit,
+    },
+    isLive: () => live,
+    downloadsAvailable: () => downloadsAvailable,
+    libraryHasResults: () => songs.children.length > 0,
+    authorizationHeaders: () => session.authorizationHeaders(),
+    resultRow: ({ title, url }) => row(title, "YouTube", [
+        button(t("Download & queue"), { type: "download_and_queue", url }, t("Download {title} and add it to the queue", { title }), "add"),
+    ]),
+    afterResults: () => syncControls(),
+});
+
+function renderYoutube() {
+    youtubeView.render();
+    syncDownloadControls();
 }
 
-function showDownloadForms(available) {
-    youtubeForm.hidden = !available;
-    downloadSettings.hidden = !available;
-    downloadForm.hidden = !available;
-    if (youtubeAvailability) {
-        youtubeOptions.hidden = !available;
-        youtubeAcquisition.hidden = !available;
-        youtubeAvailability.hidden = available;
-        write(youtubeAvailability, live ? t("YouTube downloads are unavailable on this host.") : t("Waiting for the session…"));
-    }
+function resetYoutube() {
+    youtubeView.reset();
+    syncDownloadControls();
 }
 
-async function searchYoutube(event) {
-    event.preventDefault();
-    if (!live || youtubeForm.hidden) return;
-    youtubeRequest?.abort();
-    youtubeRequest = null;
-    youtubeResults.replaceChildren();
-    const q = youtubeQuery.value.trim();
-    if (!q || [...q].length > 128) {
-        showYoutubeStatus(t("Enter a search of 1–128 characters."));
-        return;
-    }
-    const request = new AbortController();
-    youtubeRequest = request;
-    showYoutubeStatus(t("Searching YouTube…"));
-    try {
-        const params = new URLSearchParams({ q });
-        const response = await fetch(`/youtube/search?${params}`, {
-            method: "POST", signal: request.signal, cache: "no-store", headers: session.authorizationHeaders(),
-        });
-        if (youtubeRequest !== request) return;
-        if (response.status === 429) {
-            showYoutubeStatus(t("YouTube search is busy. Try again shortly."));
-            return;
-        }
-        if (response.status === 504) {
-            showYoutubeStatus(t("YouTube search timed out. Try again."));
-            return;
-        }
-        if (!response.ok) throw new Error("YouTube search failed");
-        const results = await response.json();
-        if (youtubeRequest !== request) return;
-        youtubeResults.replaceChildren(...results.map(({ title, url }) => row(title, "", [
-            button(t("Download"), { type: "download_and_queue", url }, t("Download {title} and add it to the queue", { title })),
-        ])));
-        showYoutubeStatus(results.length ? t("Downloads join the karaoke queue immediately.") : t("No YouTube results found."));
-        syncControls();
-    } catch {
-        if (youtubeRequest === request) showYoutubeStatus(t("YouTube search unavailable. Try again."));
-    } finally {
-        if (youtubeRequest === request) youtubeRequest = null;
-    }
-}
 
 const lanHost = location.pathname === "/host";
-const joinPrompt = lanHost || document.body.classList.contains("guest-phone")
-    ? document.getElementById("join-prompt") : null;
-const hostAccess = document.getElementById("host-access");
-if (lanHost) {
-    document.getElementById("local-tv-link").hidden = true;
-    document.getElementById("return-guest").hidden = false;
-}
+const localHost = document.body.classList.contains("local-host");
+const joinPrompt = lanHost || document.body.classList.contains("guest-phone") ? pick("join-prompt") : null;
+const hostAccess = pick("host-access");
+pick("return-guest").hidden = !lanHost;
 function invitationFromFragment() {
     const value = new URLSearchParams(location.hash.slice(1)).get("invite");
     return /^[0-9a-f]{32}$/i.test(value ?? "") ? value : null;
@@ -998,7 +1019,7 @@ const session = createSessionClient({
     },
     onStatus(status) {
         live = status === "Live";
-        if (hostAccess) hostAccess.hidden = !live;
+        hostAccess.hidden = !live || lanHost || localHost;
         if (joinPrompt && status === "Join required" && !joinPrompt.open) joinPrompt.showModal();
         if (live && joinPrompt?.open) joinPrompt.close();
         connection.dataset.live = String(live);
@@ -1008,29 +1029,26 @@ const session = createSessionClient({
             audioSelection = null;
             seekRange = null;
             confirmedTuning = null;
+            confirmedLoop = null;
             confirmedSubtitles = null;
             confirmedLyrics = null;
-        lyricRetrieval = null;
-        lyricQueryToken = null;
+            lyricRetrieval = null;
+            lyricQueryToken = null;
             normalization = null;
             normalizationSettings = null;
             renderNormalizationSettings();
             loudness = null;
             refreshLoudness();
             seekGesture = null;
-            renderSeek();
             browseRequest?.abort();
-            youtubeRequest?.abort();
-            youtubeRequest = null;
-            youtubeResults.replaceChildren();
-            showYoutubeStatus("");
             if (downloadJobs) downloadJobs.hidden = true;
         }
         refreshInstrumentals();
-        showDownloadForms(live && !downloadForm.hidden);
+        resetYoutube();
         syncControls();
     },
     onNotice: message => showNotice(t(message)),
+    onAccepted: showAccepted,
     onNewSession() {
         rememberDownloadDismissal(null);
         downloadProgress = null;
@@ -1040,8 +1058,12 @@ const session = createSessionClient({
     },
     onRejected(reason, intent) {
         if (["set_normalization_parameter", "reset_normalization"].includes(intent?.type)) renderNormalizationSettings();
-        if (intent?.type === "seek") renderSeek();
+        if (["seek", "set_practice_loop", "clear_practice_loop"].includes(intent?.type)) renderSeek();
         if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
+        if (intent?.type === "undo_skip") {
+            showNotice(t("Couldn’t undo the skip. The next song has already moved on."));
+            return true;
+        }
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
@@ -1053,7 +1075,7 @@ const session = createSessionClient({
         return true;
     },
     onCatalog() {
-        if (deleteSongDialog?.open) {
+        if (deleteSongDialog.open) {
             deleteSongDialog.close();
             showNotice(t("The library changed. Review the song before deleting."));
         }
@@ -1084,6 +1106,10 @@ const session = createSessionClient({
         if (frame.type === "pitch_tempo") {
             confirmedTuning = frame;
             renderTuning();
+            renderSeek();
+        } else if (frame.type === "practice_loop") {
+            confirmedLoop = frame;
+            renderSeek();
         } else if (frame.play_token === confirmedTuning?.play_token) {
             showNotice(t("Couldn’t change the shared playback settings."));
         }
@@ -1120,8 +1146,8 @@ const session = createSessionClient({
     onDownload(frame) {
         switch (frame.type) {
             case "downloads_available":
-                showDownloadForms(true);
-                syncDownloadControls();
+                downloadsAvailable = true;
+                renderYoutube();
                 break;
             case "download_status":
                 if (frame.job_id !== downloadProgress?.job_id || frame.status !== downloadProgress?.status) {
@@ -1129,7 +1155,6 @@ const session = createSessionClient({
                     downloadCopy = null;
                 }
                 downloadProgress = frame;
-                if (frame.status === "succeeded") downloadUrl.value = "";
                 renderDownload();
                 break;
             case "download_details":
@@ -1140,7 +1165,6 @@ const session = createSessionClient({
                 break;
             case "download_queue":
             case "download_queue_with_options":
-                if (!downloadJobs) break;
                 downloadJobs.replaceChildren(...frame.jobs.map(job => {
                     const title = t("YouTube video {id}", { id: job.video_id });
                     const quality = downloadQualityNames[job.quality];
@@ -1165,13 +1189,17 @@ search.addEventListener("input", () => {
     nextOffset = null;
     songs.replaceChildren();
     more.hidden = true;
+    findTicket.hidden = Boolean(search.value.trim()) || !view;
     write(libraryStatus, t("Searching…"));
+    resetYoutube();
     searchTimer = setTimeout(() => browse(), 180);
 });
-
+pick("search-form").addEventListener("submit", event => {
+    event.preventDefault();
+    search.blur();
+});
 librarySort.addEventListener("change", () => browse());
 libraryFolder.addEventListener("change", () => browse());
-
 more.addEventListener("click", () => {
     if (nextOffset !== null) browse(nextOffset);
 });
@@ -1179,7 +1207,7 @@ more.addEventListener("click", () => {
 for (const choice of pictureChoices) {
     choice.addEventListener("click", () => dispatch({ type: "select_picture", picture: Number(choice.dataset.picture) }));
 }
-
+profileButton.addEventListener("click", () => sessionSheet.showModal());
 nameForm.addEventListener("submit", event => {
     event.preventDefault();
     const name = nameField.value;
@@ -1190,11 +1218,10 @@ nameForm.addEventListener("submit", event => {
     dispatch({ type: "rename_self", name });
 });
 
-youtubeForm.addEventListener("submit", searchYoutube);
-
-downloadForm.addEventListener("submit", event => {
-    event.preventDefault();
-    dispatch({ type: "download_and_queue", url: downloadUrl.value });
+youtubeSearch.addEventListener("click", () => void youtubeView.search().then(syncDownloadControls));
+downloadSubmit.addEventListener("click", () => {
+    const link = youtubeLink(search.value);
+    if (link) dispatch({ type: "download_and_queue", url: link });
 });
 
 openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());
@@ -1203,35 +1230,29 @@ dismissDownload.addEventListener("click", () => {
     const hadFocus = document.activeElement === dismissDownload;
     rememberDownloadDismissal(String(downloadProgress.job_id));
     renderDownload();
-    if (hadFocus) {
-        document.querySelector('.bottom-nav [aria-current="page"], .host-navigation a[href="#youtube"]')
-            ?.focus({ preventScroll: true });
-    }
+    if (hadFocus) document.querySelector("nav [aria-current]")?.focus({ preventScroll: true });
 });
 retryDownload.addEventListener("click", () => {
     if (downloadRetryIntent && dispatch(downloadRetryIntent)) downloadDetails.close();
 });
 
-const hostSessionControls = document.querySelector(".session-controls");
-if (hostSessionControls) {
-    new ResizeObserver(() => {
-        document.documentElement.style.setProperty("--host-controls-height", `${hostSessionControls.offsetHeight}px`);
-    }).observe(hostSessionControls);
+function tune(intent) {
+    if (confirmedTuning && !confirmedTuning.changing && playable()) {
+        dispatch({ ...intent, play_token: confirmedTuning.play_token });
+    }
 }
+pitchDown.addEventListener("click", () => tune({ type: "set_pitch", semitones: confirmedTuning.semitones - 1 }));
+pitchUp.addEventListener("click", () => tune({ type: "set_pitch", semitones: confirmedTuning.semitones + 1 }));
+tempoDown.addEventListener("click", () => tune({ type: "set_tempo", percent: Math.max(75, confirmedTuning.tempo_percent - 5) }));
+tempoUp.addEventListener("click", () => tune({ type: "set_tempo", percent: Math.min(125, confirmedTuning.tempo_percent + 5) }));
+videoEarlier.addEventListener("click", () => tune({ type: "set_video_offset", offset_ms: confirmedTuning.video_offset_ms - 50 }));
+videoLater.addEventListener("click", () => tune({ type: "set_video_offset", offset_ms: confirmedTuning.video_offset_ms + 50 }));
+videoReset.addEventListener("click", () => tune({ type: "set_video_offset", offset_ms: 0 }));
 
-for (let value = -6; value <= 6; value += 1) {
-    const option = document.createElement("option");
-    option.value = String(value);
-    option.textContent = value > 0 ? `+${value}` : String(value);
-    pitchControl.append(option);
-}
-for (let value = 75; value <= 125; value += 1) {
-    const option = document.createElement("option");
-    option.value = String(value);
-    option.textContent = `${value}%`;
-    tempoControl.append(option);
-}
-
+openFindLyrics.addEventListener("click", () => {
+    renderLyricRetrieval();
+    lyricsDialog.showModal();
+});
 findLyrics.addEventListener("click", () => {
     if (!findLyrics.disabled && confirmedSubtitles && lyricQuery.value.trim()) {
         dispatch({ type: "find_lyrics", play_token: confirmedSubtitles.play_token, query: lyricQuery.value.trim() });
@@ -1251,42 +1272,20 @@ subtitleSelect.addEventListener("change", () => {
     }
     renderSubtitles();
 });
-
 function adjustLyrics(offset) {
     if (confirmedLyrics && !lyricControl.hidden && !subtitleSelect.disabled) {
         dispatch({ type: "set_lyric_offset", play_token: confirmedLyrics.play_token,
-            track_id: confirmedLyrics.track_id, offset_ms: offset });
+            track_id: confirmedLyrics.track_id, offset_ms: Math.max(-15000, Math.min(15000, offset)) });
     }
 }
-lyricEarlier.addEventListener("click", () => adjustLyrics(confirmedLyrics.offset_ms - 50));
-lyricLater.addEventListener("click", () => adjustLyrics(confirmedLyrics.offset_ms + 50));
+for (const [control, step] of lyricSteps) {
+    control.addEventListener("click", () => adjustLyrics(confirmedLyrics.offset_ms + step));
+}
 lyricReset.addEventListener("click", () => adjustLyrics(0));
 
-pitchControl.addEventListener("change", () => {
-    if (!pitchControl.disabled && confirmedTuning) {
-        dispatch({ type: "set_pitch", play_token: confirmedTuning.play_token, semitones: Number(pitchControl.value) });
-    }
-    renderTuning();
-});
-tempoControl.addEventListener("change", () => {
-    if (!tempoControl.disabled && confirmedTuning) {
-        dispatch({ type: "set_tempo", play_token: confirmedTuning.play_token, percent: Number(tempoControl.value) });
-    }
-    renderTuning();
-});
-
-function adjustVideoOffset(offset) {
-    if (confirmedTuning && !pitchControl.disabled) {
-        dispatch({ type: "set_video_offset", play_token: confirmedTuning.play_token, offset_ms: offset });
-    }
-}
-videoEarlier.addEventListener("click", () => adjustVideoOffset(confirmedTuning.video_offset_ms - 50));
-videoLater.addEventListener("click", () => adjustVideoOffset(confirmedTuning.video_offset_ms + 50));
-videoReset.addEventListener("click", () => adjustVideoOffset(0));
-
-seek?.addEventListener("pointerdown", () => { seekGesture = seekRange?.play_token ?? null; });
-seek?.addEventListener("pointercancel", () => { seekGesture = null; renderSeek(); });
-seek?.addEventListener("pointerup", () => {
+seek.addEventListener("pointerdown", () => { seekGesture = seekRange?.play_token ?? null; });
+seek.addEventListener("pointercancel", () => { seekGesture = null; renderSeek(); });
+seek.addEventListener("pointerup", () => {
     // Native ranges may fire change after pointerup.
     requestAnimationFrame(() => {
         if (seekGesture === null) return;
@@ -1294,30 +1293,80 @@ seek?.addEventListener("pointerup", () => {
         renderSeek();
     });
 });
-seek?.addEventListener("keydown", () => { seekGesture = null; });
-seek?.addEventListener("input", () => {
+seek.addEventListener("keydown", () => { seekGesture = null; });
+seek.addEventListener("input", () => {
     seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
+    write(time, formatPosition(seek.valueAsNumber));
+    if (seekRange) sound.style.setProperty("--head", `${100 * seek.valueAsNumber / seekRange.duration_ms}%`);
 });
-seek?.addEventListener("change", () => {
+seek.addEventListener("change", () => {
     const token = seekGesture ?? seekRange?.play_token;
     const target = seek.valueAsNumber;
     seekGesture = null;
-    if (!seek.disabled && token === seekRange?.play_token) {
-        if (dispatch({ type: "seek", play_token: token, position_ms: target })) return;
-    }
+    if (!seek.disabled && token === seekRange?.play_token && seekTo(target)) return;
     renderSeek();
 });
+seekBack.addEventListener("click", () => seekTo((view?.playback.position_ms ?? 0) - 5000));
+seekForward.addEventListener("click", () => seekTo((view?.playback.position_ms ?? 0) + 5000));
+loopButton.addEventListener("click", () => {
+    if (!seekRange || !playable()) return;
+    if (loopActive()) {
+        dispatch({ type: "clear_practice_loop", play_token: seekRange.play_token });
+        return;
+    }
+    const end = Math.max(10000, Math.floor((view.playback.position_ms ?? 0) / 1000) * 1000);
+    setLoop(Math.max(0, end - 10000), Math.min(end, seekRange.duration_ms));
+});
+for (const slider of [loopStart, loopEnd]) {
+    slider.addEventListener("input", () => {
+        write(slider === loopStart ? loopStartTime : loopEndTime, formatPosition(Number(slider.value)));
+    });
+    slider.addEventListener("change", () => {
+        if (!loopActive()) return;
+        const start = slider === loopStart ? Number(slider.value) : confirmedLoop.range.start_ms;
+        const end = slider === loopEnd ? Number(slider.value) : confirmedLoop.range.end_ms;
+        setLoop(start, end);
+    });
+}
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
-pick("confirm-delete-song")?.addEventListener("click", () => {
-    if (!live || !deleteSongDialog.open || member?.role !== "host") return;
+restart.addEventListener("click", () => dispatch({ type: "restart" }));
+skip.addEventListener("click", () => {
+    skippedTitle = view?.playback.entry?.title ?? "";
+    dispatch({ type: "skip" });
+});
+
+entryUp.addEventListener("click", () => {
+    const pending = view.pending;
+    const index = pending.findIndex(entry => entry.entry_id === selectedEntry);
+    if (index < 1) return;
+    entryDialog.close();
+    dispatch({ type: "reorder", entry: selectedEntry, after: pending[index - 2]?.entry_id ?? null }, revision);
+});
+entryDown.addEventListener("click", () => {
+    const pending = view.pending;
+    const index = pending.findIndex(entry => entry.entry_id === selectedEntry);
+    if (index < 0 || index + 1 >= pending.length) return;
+    entryDialog.close();
+    dispatch({ type: "reorder", entry: selectedEntry, after: pending[index + 1].entry_id }, revision);
+});
+entryRemove.addEventListener("click", () => {
+    const entry = view.pending.find(pending => pending.entry_id === selectedEntry);
+    if (!entry) return;
+    entryDialog.close();
+    const own = entry.singer_id === member.clientId;
+    dispatch({ type: own ? "remove_own_entry" : "remove_any_entry", entry: entry.entry_id });
+});
+
+pick("confirm-delete-song").addEventListener("click", () => {
+    if (!live || !deleteSongDialog.open || !isHost()) return;
     deleteSongDialog.close();
     dispatch({ type: "delete_song", song_id: deleteSongDialog.dataset.songId }, revision);
 });
-pick("cancel-rename-song")?.addEventListener("click", () => renameSongDialog.close());
-pick("rename-song-form")?.addEventListener("submit", event => {
+pick("cancel-rename-song").addEventListener("click", () => renameSongDialog.close());
+pick("rename-song-form").addEventListener("submit", event => {
     event.preventDefault();
-    if (!live || !renameSongDialog.open || member?.role !== "host") return;
+    if (!live || !renameSongDialog.open || !isHost()) return;
     const title = renameSongTitle.value;
     if (!title.trim() || new TextEncoder().encode(title).length > 251) {
         renameSongTitle.setCustomValidity(t("Enter a shorter, nonempty title."));
@@ -1327,14 +1376,12 @@ pick("rename-song-form")?.addEventListener("submit", event => {
     renameSongDialog.close();
     dispatch({ type: "rename_song", song_id: renameSongDialog.dataset.songId, title });
 });
-renameSongTitle?.addEventListener("input", () => renameSongTitle.setCustomValidity(""));
-restart.addEventListener("click", () => dispatch({ type: "restart" }));
-skip.addEventListener("click", () => dispatch({ type: "skip" }));
-normalizationToggle?.addEventListener("change", () => dispatch({ type: "set_normalization", enabled: normalizationToggle.checked }));
-joinQr?.addEventListener("click", () => dispatch({ type: "set_join_qr", visible: view?.join_qr !== true }));
-rescan?.addEventListener("click", () => dispatch({ type: "rescan_library" }));
-clearQueue?.addEventListener("click", () => clearQueueDialog.showModal());
-pick("confirm-clear-queue")?.addEventListener("click", () => {
+renameSongTitle.addEventListener("input", () => renameSongTitle.setCustomValidity(""));
+normalizationToggle.addEventListener("change", () => dispatch({ type: "set_normalization", enabled: normalizationToggle.checked }));
+joinQr.addEventListener("click", () => dispatch({ type: "set_join_qr", visible: view?.join_qr !== true }));
+rescan.addEventListener("click", () => dispatch({ type: "rescan_library" }));
+clearQueue.addEventListener("click", () => clearQueueDialog.showModal());
+pick("confirm-clear-queue").addEventListener("click", () => {
     if (!clearQueueDialog.open || clearQueue.disabled) return;
     clearQueueDialog.close();
     dispatch({ type: "clear_queue" }, revision);

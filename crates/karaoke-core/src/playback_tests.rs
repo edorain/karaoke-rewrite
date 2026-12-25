@@ -12,6 +12,7 @@ mod properties;
 mod subtitles;
 mod table;
 mod tuning;
+mod undo_skip;
 mod video_timing;
 
 const SINGER: ClientId = ClientId::new(1);

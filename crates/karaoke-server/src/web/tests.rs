@@ -43,6 +43,25 @@ async fn phone_page_and_assets_are_embedded_and_same_origin() {
 }
 
 #[test]
+fn every_module_that_the_phone_script_imports_is_served() {
+    let script = include_str!("../../assets/phone.mjs");
+    let imported: Vec<_> = script
+        .lines()
+        .filter_map(|line| line.strip_prefix("import "))
+        .filter_map(|line| line.split('"').nth(1))
+        .filter_map(|path| path.strip_prefix("./"))
+        .collect();
+    for module in imported {
+        let path = format!("/assets/{module}");
+        let served = ["/assets/session.mjs", "/assets/localization.mjs"].contains(&path.as_str())
+            || super::phone::PHONE_MODULES
+                .iter()
+                .any(|(served, _)| *served == path);
+        assert!(served, "{path} is imported by phone.mjs but not served");
+    }
+}
+
+#[test]
 fn host_checks_loopback_host_and_origin_without_trusting_forwarded_headers() {
     let (actor, _mailbox) = mpsc::channel(1);
     let listener = Listener {

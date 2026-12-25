@@ -140,17 +140,23 @@ async fn lan_host_mode_requires_admission_and_preserves_connection_permissions()
         protocol_version: VERSION,
         command_id: 91,
         expected_revision: None,
-        command: Intent::ClearQueue,
+        command: Intent::RescanLibrary,
     };
     host.send(Message::Text(encode_client(&clear).unwrap().into()))
         .await
         .unwrap();
-    assert!(matches!(
-        host_frame(&mut host).await,
-        ServerMessage::Accepted { command_id: 91, .. }
-    ));
+    let receipt = host_frame(&mut host).await;
+    assert!(
+        matches!(receipt, ServerMessage::Accepted { command_id: 91, .. })
+            || matches!(
+                receipt,
+                ServerMessage::Rejected { command_id: 91, reason, .. }
+                    if reason != WireRejection::Forbidden
+            ),
+        "the host connection passes the host-only check: {receipt:?}"
+    );
     guest
-        .reject(91, Intent::ClearQueue, WireRejection::Forbidden)
+        .reject(91, Intent::RescanLibrary, WireRejection::Forbidden)
         .await;
     let original_token = guest.token;
     let (returned, resumed) = guest.rejoin(fixture.guest, WireRole::Guest).await;
