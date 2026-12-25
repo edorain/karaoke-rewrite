@@ -381,3 +381,100 @@ fn rapid_parameter_reset_ignores_older_player_confirmations() {
     ));
     assert!(session.normalization.active);
 }
+
+fn outlined(peaks: Vec<u8>) -> Analysis {
+    let mut analysis = example_analysis();
+    analysis.measurements = Arc::new(Loudness {
+        waveform: peaks,
+        ..(*analysis.measurements).clone()
+    });
+    analysis
+}
+
+type Outline = (u64, WireAudioMode, Vec<u8>);
+
+fn waveforms(receiver: &mut mpsc::Receiver<ServerMessage>) -> Vec<Outline> {
+    frames(receiver)
+        .into_iter()
+        .filter_map(|frame| {
+            if let ServerMessage::Waveform {
+                play_token,
+                mode,
+                peaks,
+                ..
+            } = frame
+            {
+                Some((play_token, mode, peaks))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn current_song_waveform_reaches_both_roles_once_its_duration_is_known() {
+    let mut session = Session::new(std::collections::BTreeSet::new());
+    let (worker, mut jobs) = mpsc::channel(1);
+    session.normalization.worker = Some(worker);
+    let (seek, _requests) = mpsc::channel(1);
+    session.seek.worker = Some(seek);
+    scan(&mut session, &["a.mp4", "b.mp4"]);
+    let (guest, mut guest_frames) = join(&mut session, WireRole::Guest);
+    let library_first = jobs.try_recv().unwrap();
+    assert_eq!(library_first.song.as_str(), "a.mp4");
+    send(
+        &mut session,
+        guest,
+        1_u64,
+        Intent::AddToQueue {
+            song_id: "b.mp4".into(),
+        },
+    );
+    session.loudness_finished(&library_first, Some(outlined(vec![10_u8, 90_u8])));
+    let current = jobs.try_recv().unwrap();
+    assert_eq!(current.song.as_str(), "b.mp4");
+    session.loudness_finished(&current, Some(outlined(vec![1_u8, 2_u8, 3_u8])));
+    assert_eq!(
+        waveforms(&mut guest_frames),
+        Vec::<Outline>::new(),
+        "an outline waits for the seek range and never names another song"
+    );
+    let token = session.state.current().unwrap().play_token;
+    session.seek_duration(token, std::time::Duration::from_secs(20));
+    let expected = vec![(token.get(), WireAudioMode::Original, vec![1_u8, 2_u8, 3_u8])];
+    assert_eq!(waveforms(&mut guest_frames), expected);
+    let (_, mut host_frames) = join(&mut session, WireRole::Host);
+    assert_eq!(waveforms(&mut host_frames), expected);
+}
+
+#[test]
+fn waveform_measured_during_playback_is_published_live_and_failures_send_none() {
+    let mut session = Session::new(std::collections::BTreeSet::new());
+    let (worker, mut jobs) = mpsc::channel(1);
+    session.normalization.worker = Some(worker);
+    let (seek, _requests) = mpsc::channel(1);
+    session.seek.worker = Some(seek);
+    scan(&mut session, &["a.mp4"]);
+    let (guest, mut guest_frames) = join(&mut session, WireRole::Guest);
+    send(
+        &mut session,
+        guest,
+        1_u64,
+        Intent::AddToQueue {
+            song_id: "a.mp4".into(),
+        },
+    );
+    let token = session.state.current().unwrap().play_token;
+    session.seek_duration(token, std::time::Duration::from_secs(20));
+    let job = jobs.try_recv().unwrap();
+    session.loudness_finished(&job, None);
+    assert_eq!(waveforms(&mut guest_frames), Vec::<Outline>::new());
+    scan(&mut session, &["a.mp4"]);
+    let recheck = jobs.try_recv().unwrap();
+    session.loudness_finished(&recheck, Some(outlined(vec![0_u8, 100_u8])));
+    assert_eq!(
+        waveforms(&mut guest_frames),
+        vec![(token.get(), WireAudioMode::Original, vec![0_u8, 100_u8])]
+    );
+}
