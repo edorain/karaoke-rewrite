@@ -162,7 +162,7 @@
 
             <main>
                 <section id="find" aria-labelledby="library-heading">
-                    <h1 id="library-heading" tabindex="-1">What will you sing<span class="accent">?</span></h1>
+                    <h1 id="library-heading" class="sr-only" tabindex="-1">What will you sing<span class="accent">?</span></h1>
                     <form id="search-form" class="search">
                         <svg aria-hidden="true"><use href="#i-search"/></svg>
                         <input id="search" type="search" aria-label="Find songs" placeholder="Song, artist or YouTube link" maxlength="256" disabled>
@@ -214,7 +214,7 @@
                 </section>
 
                 <section id="line" aria-labelledby="queue-heading" hidden>
-                    <h1 id="queue-heading" tabindex="-1">Who’s next?</h1>
+                    <h1 id="queue-heading" class="sr-only" tabindex="-1">Who’s next?</h1>
                     <button id="line-ticket" type="button" class="ticket" hidden></button>
                     <div class="between"><h2>Up next <span id="queue-count" class="hint"></span></h2><button type="button" class="soft" data-go="find">+ Find songs</button></div>
                     <p id="queue-empty" class="hint">Waiting for the queue</p>
