@@ -9,7 +9,9 @@ const pages = { find: pick("find"), line: pick("line") };
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let playerOpen = false;
 let reveal = 0;
-let controlIndex = 0;
+// Sound (key, tempo, audio, volume) is the page people reach for most, so it opens first.
+const DEFAULT_CONTROL_PAGE = 1;
+let controlIndex = DEFAULT_CONTROL_PAGE;
 
 function cardPositions() {
     const collapsed = pick("player-footer").offsetHeight;
@@ -39,6 +41,8 @@ function setPlayer(open, animate = true, snap = false) {
     foreground.toggleAttribute("data-animate", animate);
     const { collapsed, expanded } = cardPositions();
     setReveal(open ? expanded - collapsed : 0);
+    // The page width is only known once laid out, so line the selected page up again on open.
+    if (open) setControlPage(controlIndex);
     // Keep keyboard focus out of whichever layer just became inert.
     const focused = document.activeElement;
     if (open && foregroundContent.contains(focused)) tabs[controlIndex].focus({ preventScroll: true });
@@ -236,5 +240,5 @@ handle.dataset.openLabel = handle.getAttribute("aria-label");
 handle.dataset.closeLabel = handle.dataset.closeLabel ?? "Return to Songs and Queue";
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1), true));
 showPage(location.hash.slice(1), false);
-setControlPage(0);
+setControlPage(DEFAULT_CONTROL_PAGE);
 setPlayer(false, false);

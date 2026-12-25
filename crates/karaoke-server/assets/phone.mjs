@@ -225,7 +225,11 @@ for (const [parameter, label, min, max, step, unit] of normalizationFields) {
     slider.addEventListener("change", send);
     minus.addEventListener("click", () => { slider.stepDown(); show(); send(); });
     plus.addEventListener("click", () => { slider.stepUp(); show(); send(); });
-    row.append(title, value, minus, slider, plus);
+    // Label and value on top, then − slider + on one line, so each step reads as part of its slider.
+    const heading = document.createElement("div");
+    heading.className = "normalization-heading";
+    heading.append(title, value);
+    row.append(heading, minus, slider, plus);
     normalizationParameters.append(row);
     normalizationRows.set(parameter, { slider, show });
 }

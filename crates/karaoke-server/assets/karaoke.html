@@ -42,12 +42,12 @@
             </div>
         </div>
         <div id="player-pages" role="tablist" aria-label="Song controls">
-            <button id="control-tab-0" type="button" role="tab" aria-controls="control-panel-0" aria-selected="true">Playback</button>
-            <button id="control-tab-1" type="button" role="tab" aria-controls="control-panel-1" aria-selected="false" tabindex="-1">Sound</button>
+            <button id="control-tab-0" type="button" role="tab" aria-controls="control-panel-0" aria-selected="false" tabindex="-1">Playback</button>
+            <button id="control-tab-1" type="button" role="tab" aria-controls="control-panel-1" aria-selected="true">Sound</button>
             <button id="control-tab-2" type="button" role="tab" aria-controls="control-panel-2" aria-selected="false" tabindex="-1">Lyrics</button>
         </div>
         <div id="player-controls" aria-label="Swipe left or right for song controls">
-            <section class="control-page" id="control-panel-0" role="tabpanel" aria-labelledby="control-tab-0">
+            <section class="control-page" id="control-panel-0" role="tabpanel" aria-labelledby="control-tab-0" inert>
                 <div id="player-idle" class="control-group">
                     <p class="hint">Room is quiet</p>
                     <button type="button" class="primary" data-go="find">Pick a song</button>
@@ -79,7 +79,7 @@
                     </div>
                 </div>
             </section>
-            <section class="control-page" id="control-panel-1" role="tabpanel" aria-labelledby="control-tab-1" inert>
+            <section class="control-page" id="control-panel-1" role="tabpanel" aria-labelledby="control-tab-1">
                 <div class="control-group">
                     <div id="pitch-tempo" class="knobs" role="group" aria-label="Shared playback settings" hidden>
                         <div>
