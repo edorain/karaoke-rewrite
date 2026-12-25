@@ -76,6 +76,52 @@ async function reorderChecks(host, guest, otherGuest) {
     console.log("PASS drag reordering by both roles, shared order, cancellation and Move up or down");
 }
 
+// Q02 on a phone: a finger on the handle moves the song instead of scrolling the list or the card.
+async function touchChecks(host, guest, otherGuest) {
+    const clients = [host, guest, otherGuest];
+    const waitOrder = async (...order) => {
+        for (const client of clients) await waitQueue(client, order);
+    };
+    const row = index => `#queue-entries li:nth-child(${index + 1})`;
+    const scrollTop = "document.querySelector('#foreground-content').scrollTop";
+    const cardTop = "getComputedStyle(document.querySelector('#foreground')).getPropertyValue('--card-top')";
+    await guest.viewport(390, 844);
+    await guest.call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await showCard(guest, "line");
+    await waitOrder("Second", "Third");
+    const bounds = index => guest.js(`(() => {
+        const box = document.querySelector('${row(index)}').getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom };
+    })()`);
+    const restScroll = await guest.js(scrollTop);
+    const restCard = await guest.js(cardTop);
+
+    // Up past the middle of the first row.
+    let from = await guest.point(`${row(1)} .queue-drag-handle`);
+    let to = await bounds(0);
+    await guest.swipe(from, 0, to.top + 4 - from.y);
+    await waitOrder("Third", "Second");
+    assert.equal(await guest.js(cardTop), restCard, "dragging a song leaves the card where it was");
+    assert.equal(await guest.js(scrollTop), restScroll, "dragging a song does not scroll the list");
+    assert.equal(await guest.js("document.querySelector('#queue-entries .drop-before, #queue-entries .drop-after, #queue-entries .dragging')"), null,
+        "lifting the finger clears the drag marks");
+
+    // Down past the middle of the last row.
+    from = await guest.point(`${row(0)} .queue-drag-handle`);
+    to = await bounds(1);
+    await guest.swipe(from, 0, to.bottom - 4 - from.y);
+    await waitOrder("Second", "Third");
+
+    // A finger that comes back to its own row moves nothing.
+    from = await guest.point(`${row(0)} .queue-drag-handle`);
+    await guest.swipe(from, 0, 3);
+    await waitOrder("Second", "Third");
+
+    await guest.call("Emulation.setTouchEmulationEnabled", { enabled: false });
+    console.log("PASS touch drag reordering on a phone without scrolling the list or moving the card");
+}
+
 export async function checkQueueDrag(host, guest, otherGuest) {
     await whilePaused(host, () => reorderChecks(host, guest, otherGuest));
+    await whilePaused(host, () => touchChecks(host, guest, otherGuest));
 }
