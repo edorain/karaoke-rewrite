@@ -603,7 +603,7 @@ exec mpv "$@"
     await maya.viewport(390, 844);
     await checkCard(alex);
     assert.equal(await alex.js("document.querySelector('#find-ticket')"), null, "Songs has no ticket");
-    await alex.wait("document.querySelector('#line-ticket').hidden");
+    await alex.wait(ticket("line-ticket", "On the mic", "Room is quiet"));
     await checkPressFeedback(alex);
     await alex.tap("#search");
     await alex.viewport(320, 360);
