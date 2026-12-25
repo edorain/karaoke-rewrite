@@ -58,6 +58,7 @@ fn audio_selection_frames_are_versioned_and_generation_bound() {
         protocol_version: VERSION,
         play_token: 7,
         mode: WireAudioMode::Original,
+        preference: WireAudioMode::Instrumental,
         switching: true,
     };
     let failure = ServerMessage::AudioSwitchFailed {
@@ -66,7 +67,7 @@ fn audio_selection_frames_are_versioned_and_generation_bound() {
     };
     let audio_json = encode_server(&audio).expect("encode audio");
     let failure_json = encode_server(&failure).expect("encode failure");
-    insta::assert_snapshot!(audio_json, @r#"{"type":"audio_selection","protocol_version":1,"play_token":7,"mode":"original","switching":true}"#);
+    insta::assert_snapshot!(audio_json, @r#"{"type":"audio_selection","protocol_version":1,"play_token":7,"mode":"original","preference":"instrumental","switching":true}"#);
     insta::assert_snapshot!(failure_json, @r#"{"type":"audio_switch_failed","protocol_version":1,"play_token":7}"#);
     assert_eq!(decode_server(&audio_json).expect("decode audio"), audio);
     assert_eq!(

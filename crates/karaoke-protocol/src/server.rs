@@ -309,6 +309,9 @@ pub enum ServerMessage {
         play_token: u64,
         /// Audio confirmed by the player.
         mode: WireAudioMode,
+        /// Shared preference for later loads. Instrumental here while `mode` is Original means
+        /// the session switches once the current song's instrumental is ready.
+        preference: WireAudioMode,
         /// The player is processing an audio request.
         switching: bool,
     },

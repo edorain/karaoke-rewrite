@@ -100,6 +100,7 @@ const entryRemove = pick("entry-remove");
 const clearQueue = pick("clear-queue");
 const clearQueueDialog = pick("clear-queue-dialog");
 const search = pick("search");
+const searchClear = pick("search-clear");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
 const libraryCount = pick("library-count");
@@ -113,9 +114,13 @@ const libraryStatus = pick("library-status");
 const instrumentalAvailability = pick("instrumental-availability");
 const queueSeparator = pick("queue-separator");
 const currentInstrumental = pick("current-instrumental");
-const audioControls = pick("audio-selection");
 const originalAudio = pick("audio-original");
 const instrumentalAudio = pick("audio-instrumental");
+const audioBand = pick("audio-band");
+const instrumentalAudioStatus = pick("audio-instrumental-status");
+const audioAuto = pick("audio-auto");
+const audioAutoSwitch = pick("audio-auto-switch");
+const instrumentalShortLabels = { waiting: t("Waiting"), preparing: t("Preparing"), failed: t("Couldn’t prepare") };
 const instrumentalLabels = {
     waiting: t("Waiting to prepare"),
     preparing: t("Preparing instrumental"),
@@ -135,12 +140,6 @@ const downloadCaptions = pick("download-captions");
 const downloadQualityNames = { best: t("Best available"), up_to_720p: t("Up to 720p"), up_to_360p: t("Up to 360p") };
 const downloadForm = pick("download-form");
 const downloadSubmit = pick("download-submit");
-const downloadBanner = pick("download-banner");
-const downloadStatus = pick("download-status");
-const downloadVideo = pick("download-video");
-const downloadAnnouncement = pick("download-announcement");
-const openDownloadDetails = pick("open-download-details");
-const dismissDownload = pick("dismiss-download");
 const downloadDetails = pick("download-details");
 const downloadDescription = pick("download-description");
 const retryDownload = pick("retry-download");
@@ -215,13 +214,18 @@ let committedName = "";
 let downloadProgress = null;
 let downloadCopy = null;
 let rejectedDownload = null;
+let rejectionCount = 0;
 let downloadRetryIntent = null;
-const dismissedDownloadKey = "karaoke.dismissedDownload";
-let dismissedDownload = null;
+// A download outcome is shown once in the toast. The tab remembers the last outcome the
+// participant has seen (a success that was shown, or a failure they closed), so reconnects and
+// reloads do not repeat it.
+const seenDownloadKey = "karaoke.seenDownload";
+let seenDownload = null;
+let shownDownload = null;
 try {
-    dismissedDownload = sessionStorage.getItem(dismissedDownloadKey);
+    seenDownload = sessionStorage.getItem(seenDownloadKey);
 } catch {
-    // Keep dismissal in memory when browser storage is unavailable.
+    // Keep the memory in this page when browser storage is unavailable.
 }
 
 
@@ -236,7 +240,15 @@ const showNotice = createToast({
     close: noticeClose,
     actions: {
         queue: { label: t("Queue"), go: "line", ms: 4500 },
-        undoSkip: { label: t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: 8000 },
+        undoSkip: { label: t("Undo"), run: () => { showNotice(""); dispatch({ type: "undo_skip" }); }, ms: 8000 },
+        downloadAdded: { label: t("Queue"), go: "line", ms: 4500 },
+        downloadIssue: {
+            label: t("Details"),
+            tone: "error",
+            run: () => downloadDetails.showModal(),
+            onClose: () => rememberDownloadSeen(downloadKey()),
+            ms: null,
+        },
     },
 });
 
@@ -261,6 +273,8 @@ function dispatch(intent, expectedRevision = null) {
     } : intent;
     const sent = session.command(command, expectedRevision);
     if (sent) showNotice("");
+    // A requested download leaves the search empty, ready for the next song.
+    if (sent && intent.type === "download_and_queue") setSearch("");
     return sent;
 }
 
@@ -273,13 +287,17 @@ function describeDownloadCopy(copy) {
 }
 
 
+function downloadKey() {
+    if (rejectedDownload) return rejectedDownload.key;
+    return downloadProgress ? `${downloadProgress.job_id}:${downloadProgress.status}` : null;
+}
+
 function renderDownload() {
     const status = downloadProgress?.status;
     const message = rejectedDownload?.message ?? downloadMessages[status] ?? "";
     const copy = rejectedDownload?.copy ?? downloadCopy;
     const hasIssue = Boolean(rejectedDownload || downloadIssues.has(status));
     const succeeded = !rejectedDownload && status === "succeeded";
-    const dismissed = succeeded && dismissedDownload === String(downloadProgress.job_id);
     downloadRetryIntent = rejectedDownload ? rejectedDownload.retry : null;
     if (!rejectedDownload && copy && (status === "failed" || status === "timed_out")) {
         downloadRetryIntent = {
@@ -289,26 +307,25 @@ function renderDownload() {
             captions: copy.captions,
         };
     }
-    downloadBanner.hidden = !message || dismissed;
-    openDownloadDetails.hidden = !hasIssue;
-    dismissDownload.hidden = !succeeded || dismissed;
-    downloadVideo.hidden = !copy?.video_id;
-    write(downloadStatus, message);
-    write(downloadAnnouncement, dismissed ? "" : message);
-    write(downloadVideo, copy?.video_id ? t("YouTube video {id}", { id: copy.video_id }) : "");
     write(downloadDescription, copy ? `${message} ${describeDownloadCopy(copy)}` : message);
     retryDownload.hidden = !downloadRetryIntent;
     if (!hasIssue && downloadDetails.open) downloadDetails.close();
+    const key = downloadKey();
+    if ((succeeded || hasIssue) && key !== shownDownload && key !== seenDownload) {
+        shownDownload = key;
+        showNotice(message, succeeded ? "downloadAdded" : "downloadIssue");
+        if (succeeded) rememberDownloadSeen(key);
+    }
     syncDownloadControls();
 }
 
-function rememberDownloadDismissal(jobId) {
-    dismissedDownload = jobId;
+function rememberDownloadSeen(key) {
+    if (!key || key.startsWith("rejected:")) return;
+    seenDownload = key;
     try {
-        if (jobId === null) sessionStorage.removeItem(dismissedDownloadKey);
-        else sessionStorage.setItem(dismissedDownloadKey, jobId);
+        sessionStorage.setItem(seenDownloadKey, key);
     } catch {
-        // The current page can still hide the banner.
+        // The current page still remembers it.
     }
 }
 
@@ -735,14 +752,21 @@ function renderLyricRetrieval() {
 function renderAudio() {
     const current = view?.playback.entry;
     const mode = audioSelection?.mode ?? "original";
-    const ready = current && instrumentals?.get(current.song_id) === "ready";
+    const status = current ? instrumentals?.get(current.song_id) ?? "waiting" : "";
+    const ready = status === "ready";
     const available = view?.playback.type === "playing" || view?.playback.type === "paused";
     const disabled = !live || !available || !audioSelection || audioSelection.switching;
-    audioControls.hidden = !live || !current || instrumentals === null;
+    audioBand.hidden = !live || !current || instrumentals === null;
     originalAudio.disabled = disabled;
     instrumentalAudio.disabled = disabled || !ready;
     originalAudio.setAttribute("aria-pressed", String(mode === "original"));
     instrumentalAudio.setAttribute("aria-pressed", String(mode === "instrumental"));
+    instrumentalAudioStatus.hidden = ready || !status;
+    write(instrumentalAudioStatus, instrumentalShortLabels[status] ?? "");
+    // While the instrumental is still being made, the room can ask to switch over once it is ready.
+    audioAuto.hidden = ready || status === "failed" || !status;
+    audioAutoSwitch.checked = audioSelection?.preference === "instrumental";
+    audioAutoSwitch.disabled = disabled;
 }
 
 function selectAudio(mode) {
@@ -1099,7 +1123,14 @@ const session = createSessionClient({
     onNotice: message => showNotice(t(message)),
     onAccepted: showAccepted,
     onNewSession() {
-        rememberDownloadDismissal(null);
+        // Job IDs start again in a new server session.
+        seenDownload = null;
+        shownDownload = null;
+        try {
+            sessionStorage.removeItem(seenDownloadKey);
+        } catch {
+            // Nothing stored.
+        }
         downloadProgress = null;
         downloadCopy = null;
         rejectedDownload = null;
@@ -1109,6 +1140,7 @@ const session = createSessionClient({
         if (["set_normalization_parameter", "reset_normalization"].includes(intent?.type)) renderNormalizationSettings();
         if (["seek", "set_practice_loop", "clear_practice_loop"].includes(intent?.type)) renderSeek();
         if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
+        if (intent?.type === "select_audio") renderAudio();
         if (intent?.type === "undo_skip") {
             showNotice(t("Couldn’t undo the skip. The next song has already moved on."));
             return true;
@@ -1116,6 +1148,7 @@ const session = createSessionClient({
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
+            key: `rejected:${++rejectionCount}`,
             message: downloadRejectionMessages[reason] ?? t("Couldn’t request the download."),
             copy: { ...intent, video_id: downloadVideoId(intent.url) },
             retry: ["download_queue_full", "busy", "conflict"].includes(reason) ? intent : null,
@@ -1236,8 +1269,17 @@ const session = createSessionClient({
 
 originalAudio.addEventListener("click", () => selectAudio("original"));
 instrumentalAudio.addEventListener("click", () => selectAudio("instrumental"));
+audioAutoSwitch.addEventListener("change", () => {
+    if (!audioSelection || !dispatch({ type: "select_audio", mode: audioAutoSwitch.checked ? "instrumental" : "original", play_token: audioSelection.play_token })) renderAudio();
+});
+
+function setSearch(value) {
+    search.value = value;
+    search.dispatchEvent(new Event("input"));
+}
 
 search.addEventListener("input", () => {
+    searchClear.hidden = !search.value;
     clearTimeout(searchTimer);
     browseRequest?.abort();
     nextOffset = null;
@@ -1247,6 +1289,29 @@ search.addEventListener("input", () => {
     write(libraryStatus, t("Searching…"));
     resetYoutube();
     searchTimer = setTimeout(() => browse(), 180);
+});
+// With the keyboard up, the search hides the brand row, heading and tab bar so results get the room.
+// A keyboard counts as up when the visible viewport has shrunk well below its tallest height. Showing
+// them again waits a moment, so the layout does not move under a finger that just left the field.
+let tallestViewport = 0;
+let searchingTimer = null;
+function updateSearching() {
+    const viewport = globalThis.visualViewport;
+    const height = viewport?.height ?? innerHeight;
+    tallestViewport = Math.max(tallestViewport, height);
+    const keyboard = viewport ? height < tallestViewport * 0.8 : true;
+    const searching = document.activeElement === search && keyboard;
+    clearTimeout(searchingTimer);
+    if (searching) document.body.dataset.searching = "";
+    else if ("searching" in document.body.dataset) searchingTimer = setTimeout(() => delete document.body.dataset.searching, 250);
+}
+search.addEventListener("focus", updateSearching);
+search.addEventListener("blur", updateSearching);
+globalThis.visualViewport?.addEventListener("resize", updateSearching);
+addEventListener("orientationchange", () => { tallestViewport = 0; });
+searchClear.addEventListener("click", () => {
+    setSearch("");
+    search.focus();
 });
 pick("search-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -1278,14 +1343,6 @@ downloadSubmit.addEventListener("click", () => {
     if (link) dispatch({ type: "download_and_queue", url: link });
 });
 
-openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());
-dismissDownload.addEventListener("click", () => {
-    if (rejectedDownload || downloadProgress?.status !== "succeeded") return;
-    const hadFocus = document.activeElement === dismissDownload;
-    rememberDownloadDismissal(String(downloadProgress.job_id));
-    renderDownload();
-    if (hadFocus) document.querySelector("nav [aria-current]")?.focus({ preventScroll: true });
-});
 retryDownload.addEventListener("click", () => {
     if (downloadRetryIntent && dispatch(downloadRetryIntent)) downloadDetails.close();
 });

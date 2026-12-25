@@ -1,5 +1,7 @@
-use karaoke_core::{PlayToken, PlaybackObservation, SongId};
-use karaoke_protocol::{ServerMessage, VERSION, WireAudioMode, WireRejection};
+use karaoke_core::{PlayToken, Playback, PlaybackObservation, SongId};
+use karaoke_protocol::{
+    ServerMessage, VERSION, WireAudioMode, WireInstrumentalStatus, WireRejection,
+};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
@@ -12,7 +14,11 @@ pub(super) struct Audio {
     mode: WireAudioMode,
     preference: WireAudioMode,
     pub(super) starting_instrumental: bool,
-    pending: Option<(ConnectionId, WireAudioMode)>,
+    /// The participant who asked for the switch in flight, or `None` when the session switched
+    /// to the preferred Instrumental by itself.
+    pending: Option<(Option<ConnectionId>, WireAudioMode)>,
+    /// The load the session last switched to Instrumental by itself, so a failure is not retried.
+    automatic: Option<PlayToken>,
 }
 
 impl Audio {
@@ -32,6 +38,7 @@ impl Session {
             protocol_version: VERSION,
             play_token: self.state.current()?.play_token.get(),
             mode: self.audio.mode,
+            preference: self.audio.preference,
             switching: self.audio.pending.is_some(),
         })
     }
@@ -62,6 +69,8 @@ impl Session {
         }
         self.audio.starting_instrumental = false;
         self.audio.mode = mode;
+        // Instrumental could not be opened at startup, so this load stays on Original.
+        self.audio.automatic = Some(token);
         self.reset_normalization();
         self.update_normalization();
         self.publish_audio();
@@ -83,13 +92,25 @@ impl Session {
             return Err(WireRejection::Busy);
         }
         if mode == self.audio.mode {
-            self.audio.preference = mode;
+            if self.audio.preference != mode {
+                self.audio.preference = mode;
+                self.publish_audio();
+            }
             return Ok(());
         }
         let current = self.state.current().ok_or(WireRejection::Stale)?;
         let song: &SongId = &current.entry.song;
         if mode == WireAudioMode::Instrumental && !self.instrumentals.ready(song) {
-            return Err(WireRejection::AudioUnavailable);
+            // An instrumental still being prepared is remembered as the preference, and the
+            // session switches to it by itself once it is ready.
+            if !self.instrumentals.configured()
+                || self.instrumentals.status(song) == Some(WireInstrumentalStatus::Failed)
+            {
+                return Err(WireRejection::AudioUnavailable);
+            }
+            self.audio.preference = mode;
+            self.publish_audio();
+            return Ok(());
         }
         worker
             .try_send(AudioRequest { token, mode })
@@ -97,7 +118,7 @@ impl Session {
                 mpsc::error::TrySendError::Full(_) => WireRejection::Busy,
                 mpsc::error::TrySendError::Closed(_) => WireRejection::AudioUnavailable,
             })?;
-        self.audio.pending = Some((connection, mode));
+        self.audio.pending = Some((Some(connection), mode));
         self.publish_audio();
         Ok(())
     }
@@ -135,10 +156,11 @@ impl Session {
                 protocol_version: VERSION,
                 play_token: token.get(),
             };
-            if self
-                .connections
-                .get(&connection)
-                .is_some_and(|client| client.outbound.try_send(failed).is_err())
+            if let Some(connection) = connection
+                && self
+                    .connections
+                    .get(&connection)
+                    .is_some_and(|client| client.outbound.try_send(failed).is_err())
             {
                 warn!(
                     play_token = token.get(),
@@ -147,6 +169,45 @@ impl Session {
                 self.disconnect(connection);
             }
         }
+    }
+
+    /// Switches the current load to Instrumental once it is ready while Instrumental is the
+    /// shared preference. Each load is tried once, so a failed switch stays on Original.
+    pub(super) fn switch_to_preferred_audio(&mut self) {
+        let Some(worker) = self.audio.worker.as_ref() else {
+            return;
+        };
+        let Some(current) = self.state.current() else {
+            return;
+        };
+        let token = current.play_token;
+        if self.audio.preference != WireAudioMode::Instrumental
+            || self.audio.mode != WireAudioMode::Original
+            || self.audio.pending.is_some()
+            || self.audio.starting_instrumental
+            || self.audio.automatic == Some(token)
+            || !matches!(
+                self.state.playback(),
+                Playback::Playing { .. } | Playback::Paused { .. }
+            )
+            || !self.instrumentals.ready(&current.entry.song)
+        {
+            return;
+        }
+        let request = AudioRequest {
+            token,
+            mode: WireAudioMode::Instrumental,
+        };
+        if worker.try_send(request).is_err() {
+            debug!(
+                play_token = token.get(),
+                "automatic instrumental switch deferred"
+            );
+            return;
+        }
+        self.audio.automatic = Some(token);
+        self.audio.pending = Some((None, WireAudioMode::Instrumental));
+        self.publish_audio();
     }
 
     pub(super) fn publish_audio(&mut self) {

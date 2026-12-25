@@ -175,7 +175,7 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     await chooseCopy(client, "up_to_360p");
     await client.tap("#youtube-results button");
     await client.wait(downloaded);
-    await client.wait("document.querySelector('#notice-text').textContent === 'Downloading · In queue'");
+    assert.equal(await client.js("document.querySelector('#search').value"), "", "a requested download clears the search");
     await search(client, "https://youtu.be/abcdefghij1");
     await client.wait("document.querySelector('#youtube-search').textContent === 'Preview YouTube link'");
     await client.tap("#youtube-search");
@@ -197,7 +197,10 @@ cp "$KARAOKE_LIBRARY_ROOT/First.mp4" "$payload" && printf 'Acquired song\\n' > "
     assert.doesNotMatch(diagnostics.join(""), /diagnostic limit sentinel/);
 }
 
-const downloaded = "document.querySelector('#download-status').textContent === 'Download added to the song library.'";
+// Download outcomes share the one toast (DWF01).
+const toastText = "document.querySelector('#notice-text').textContent";
+const toastShown = "!document.querySelector('#notice').hidden";
+const downloaded = `${toastShown} && ${toastText} === 'Download added to the song library.'`;
 
 // Picks a quality and toggles captions in the collapsed "Quality & captions" section.
 async function chooseCopy(client, quality) {
@@ -214,7 +217,7 @@ const visible = selector => `(() => {
     return rect?.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight &&
         element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
 })()`;
-const failed = "document.querySelector('#download-status')?.textContent.includes('Download failed')";
+const failed = `${toastShown} && ${toastText}.includes('Download failed') && document.querySelector('#notice').classList.contains('error')`;
 
 async function checkDownloadFeedback(open, guest, host) {
     const requester = await open(guest + "/");
@@ -233,16 +236,17 @@ async function checkDownloadFeedback(open, guest, host) {
     await chooseCopy(requester, "up_to_360p");
     await requester.tap("#youtube-results li:last-child button");
     await requester.wait(failed);
-    // DWF01: the banner stays within the viewport while scrolling results.
-    assert(await requester.js(visible("#download-banner")), "last-result failure is visible without scrolling");
+    // DWF01: the toast stays within the viewport while scrolling results.
+    assert(await requester.js(visible("#notice")), "last-result failure is visible without scrolling");
     assert(await requester.js(visible("#pause")), "guest can still reach Pause");
     assert(await requester.js("!document.body.textContent.includes('private fixture diagnostic')"),
         "tool diagnostics stay in server logs");
-    assert(await observer.js("document.querySelector('#download-banner').hidden"), "failure stays private");
+    assert(await observer.js(`!${toastText}.includes('Download failed')`), "failure stays private");
     await showCard(requester, "line");
     await requester.call("Page.reload", {});
     await requester.wait(`${live} && ${failed}`);
-    await requester.tap("#open-download-details");
+    assert.equal(await requester.js("document.querySelector('#notice-action').textContent"), "Details");
+    await requester.tap("#notice-action");
     await requester.wait("document.querySelector('#download-details').open");
     assert.match(await requester.js("document.querySelector('#download-description').textContent"), /failure0001.*Up to 360p.*Creator captions/);
     await requester.tap("#retry-download");
@@ -252,32 +256,30 @@ async function checkDownloadFeedback(open, guest, host) {
     await search(hostRequester, "https://youtu.be/failure0002");
     await hostRequester.wait("!document.querySelector('#download-submit').disabled && !document.querySelector('#download-form').hidden");
     await hostRequester.tap("#download-submit");
-    await hostRequester.wait("document.querySelector('#download-status').textContent === 'Downloading…'");
+    await hostRequester.wait(`${toastText} === 'Downloading · In queue'`);
     await showCard(hostRequester, "line");
     await hostRequester.wait("!document.querySelector('#download-jobs').hidden && document.querySelector('#download-jobs button')?.textContent === 'Cancel'");
     assert.equal(await requester.js("document.querySelector('#download-jobs').getClientRects().length"), 0,
         "download jobs are host-only");
     await writeFile(join(workspace, "fail-host"), "");
     await hostRequester.wait(failed);
-    assert(await hostRequester.js(visible("#download-banner")), "host sees failure while viewing Queue");
+    assert(await hostRequester.js(visible("#notice")), "host sees failure while viewing Queue");
     assert(await hostRequester.js(visible("#pause")), "host can still reach Pause from Queue");
-    assert(await requester.js("!document.querySelector('#download-status').textContent.includes('failure0002')"),
+    assert(await requester.js("!document.querySelector('#download-description').textContent.includes('failure0002')"),
         "another requester does not see the host's job");
     await search(hostRequester, "https://youtube.com/nothing");
     await hostRequester.wait("!document.querySelector('#download-submit').disabled && !document.querySelector('#download-form').hidden");
     await hostRequester.tap("#download-submit");
-    await hostRequester.wait("document.querySelector('#download-status').textContent === 'Enter a valid YouTube video link.'");
-    await hostRequester.tap("#open-download-details");
+    await hostRequester.wait(`${toastText} === 'Enter a valid YouTube video link.'`);
+    await hostRequester.tap("#notice-action");
     assert(await hostRequester.js("document.querySelector('#retry-download').hidden"),
         "invalid links need correction before resubmission");
     console.log("PASS private download failure, reload, retry, host jobs and invalid links");
 }
 
+// DWF04: a success is shown once and stays seen across reconnect and reload in the same tab.
+// A failure stays until closed; once closed it is not shown again, and the next outcome is.
 async function checkDownloadDismissal(open, guest, host) {
-    const hidden = "document.querySelector('#download-banner').hidden";
-    const dismiss = "#dismiss-download";
-    const buttonHidden = `document.querySelector('${dismiss}').hidden`;
-
     async function submit(client, video) {
         await search(client, `https://youtu.be/${video}`);
         await client.wait("!document.querySelector('#download-submit').disabled && !document.querySelector('#download-form').hidden");
@@ -285,9 +287,10 @@ async function checkDownloadDismissal(open, guest, host) {
     }
 
     async function success(client, video) {
-        await client.wait(`!(${hidden}) && ${downloaded}`);
+        await client.wait(downloaded);
         await until(async () => (await readdir(library)).includes(`Acquired song [${video}].mp4`), video);
-        assert.equal(await client.js(buttonHidden), false, "success has a dismiss button");
+        assert.equal(await client.js("document.querySelector('#notice-action').textContent"), "Queue", "success offers Queue");
+        assert.equal(await client.js("document.querySelector('#notice-close').hidden"), true, "success closes by itself");
     }
 
     for (const [origin, first, second] of [
@@ -299,37 +302,38 @@ async function checkDownloadDismissal(open, guest, host) {
         await client.wait(live);
         await submit(client, first);
         await success(client, first);
-        await client.js(`document.querySelector('${dismiss}').focus()`);
-        await client.press("Enter");
-        await client.wait(hidden);
-        assert(await client.js("document.activeElement.matches('nav button')"), "dismissal returns keyboard focus to navigation");
-        assert.equal(await client.js("document.querySelector('#download-announcement').textContent"), "");
+        await client.wait("document.querySelector('#notice').hidden", "success closes by itself", 7000);
         if (origin === guest) {
             const otherTab = await client.openTab(origin + "/");
             await otherTab.wait(live);
             await success(otherTab, first);
         }
-        await showCard(client, "line");
-        assert.equal(await client.js(hidden), true);
         closedSockets.delete(client.sessionId);
         await client.js("window.dispatchEvent(new Event('online'))");
         await until(() => closedSockets.has(client.sessionId), "download requester reconnects");
         await client.wait(live);
-        assert.equal(await client.js(hidden), true);
+        assert.equal(await client.js(`${toastText}.startsWith('Download added')`) && await client.js(toastShown), false,
+            "a seen success is not shown again after reconnect");
         await client.call("Page.reload", {});
-        // The replayed outcome still updates the status inside the hidden banner.
-        await client.wait(`${live} && ${downloaded}`);
-        assert.equal(await client.js(hidden), true);
+        await client.wait(live);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        assert.equal(await client.js(`${toastShown} && ${toastText}.startsWith('Download added')`), false,
+            "a seen success is not shown again after reload");
         await submit(client, second);
         await success(client, second);
-        await client.tap(dismiss);
         await submit(client, "failure0002");
-        await client.wait(`!(${hidden}) && document.querySelector('#download-status').textContent === 'Download failed.'`);
-        assert.equal(await client.js(buttonHidden), true);
-        await client.tap("#open-download-details");
+        await client.wait(`${failed} && ${toastText} === 'Download failed.'`);
+        assert.equal(await client.js("document.querySelector('#notice-close').hidden"), false, "a failure can be closed");
+        await client.tap("#notice-action");
         await client.wait("document.querySelector('#download-details').open && !document.querySelector('#retry-download').hidden");
+        await closeSheet(client, "download-details");
+        await client.tap("#notice-close");
+        await client.call("Page.reload", {});
+        await client.wait(live);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        assert.equal(await client.js(failed), false, "a closed failure is not shown again after reload");
     }
-    console.log("PASS guest and host download success dismissal, reconnect, reload and subsequent outcomes");
+    console.log("PASS guest and host download outcomes shown once, reconnect, reload and closed failures");
 }
 
 async function checkQueueClear(guest, host) {

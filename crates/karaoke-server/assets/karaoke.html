@@ -16,6 +16,7 @@
         <label class="language-choice">Language / 语言 <select data-language><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
     </dialog>
     <svg class="symbols" aria-hidden="true">
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
         <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3h3m11 1a3 3 0 1 1-3-3h3"/></symbol>
         <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
         <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
@@ -38,8 +39,15 @@
                     <span class="grow"><span class="label" id="now-playing-label">Room is quiet</span><strong id="current-title">Ready to sing?</strong><small id="current-singer">Pick a song</small></span>
                 </button>
                 <button id="pause" class="player-action" type="button" aria-label="Pause" disabled><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
-                <button id="skip" class="player-action" type="button" aria-label="Skip song" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#i-skip"/></svg></button>
+                <button id="skip" class="player-action" type="button" aria-label="Skip song" disabled><svg aria-hidden="true"><use href="#i-skip"/></svg></button>
             </div>
+        </div>
+        <div id="audio-band" hidden>
+            <div id="audio-selection" class="audio-switch" role="group" aria-label="Room audio">
+                <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
+                <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental<small id="audio-instrumental-status" hidden></small></button>
+            </div>
+            <label id="audio-auto" class="audio-auto" hidden><input id="audio-auto-switch" type="checkbox" disabled> Switch to Instrumental when it’s ready</label>
         </div>
         <div id="player-pages" role="tablist" aria-label="Song controls">
             <button id="control-tab-0" type="button" role="tab" aria-controls="control-panel-0" aria-selected="false" tabindex="-1">Playback</button>
@@ -95,10 +103,6 @@
                     </div>
                 </div>
                 <div class="control-group">
-                    <div id="audio-selection" class="pair" role="group" aria-label="Shared audio" hidden>
-                        <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
-                        <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental</button>
-                    </div>
                     <div class="row"><label for="volume"><strong>Room volume</strong></label><input class="grow" id="volume" type="range" min="0" max="100" value="100" disabled><output id="volume-value" for="volume">100%</output></div>
                     <div id="normalization-control" class="block" data-host hidden>
                         <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>
@@ -157,45 +161,15 @@
                 <button id="profile" type="button" aria-haspopup="dialog"><span id="profile-name">Waiting for the session</span> ⌄</button>
             </header>
             <p id="connection" class="connection" role="status">Connecting</p>
-            <div id="download-banner" class="download-banner" hidden>
-                <div class="grow">
-                    <p id="download-status"></p>
-                    <small id="download-video" hidden></small>
-                </div>
-                <button id="open-download-details" type="button" class="soft" aria-haspopup="dialog" hidden>Details</button>
-                <button id="dismiss-download" type="button" class="soft" aria-label="Dismiss download success message" hidden>Dismiss</button>
-            </div>
-            <p id="download-announcement" class="sr-only" role="status"></p>
 
             <main>
                 <section id="find" aria-labelledby="library-heading">
-                    <h1 id="library-heading" tabindex="-1">What will<br>you sing<span class="accent">?</span></h1>
+                    <h1 id="library-heading" class="sr-only" tabindex="-1">What will you sing<span class="accent">?</span></h1>
                     <form id="search-form" class="search">
                         <svg aria-hidden="true"><use href="#i-search"/></svg>
                         <input id="search" type="search" aria-label="Find songs" placeholder="Song, artist or YouTube link" maxlength="256" disabled>
+                        <button id="search-clear" type="button" class="search-clear" aria-label="Clear search" hidden>✕</button>
                     </form>
-                    <details class="adv filters">
-                        <summary>Sort and folders</summary>
-                        <div class="pair">
-                            <label>Sort by
-                                <select id="library-sort" disabled>
-                                    <option value="title_asc">Title A–Z</option>
-                                    <option value="title_desc">Title Z–A</option>
-                                </select>
-                            </label>
-                            <label>Folder
-                                <select id="library-folder" disabled>
-                                    <option value="">All folders</option>
-                                </select>
-                            </label>
-                        </div>
-                    </details>
-                    <button id="find-ticket" type="button" class="ticket" hidden></button>
-                    <div class="between" id="library-summary"><h2>In the library</h2><small id="library-count"></small></div>
-                    <p id="library-status" class="hint" role="status">Waiting for the library</p>
-                    <p id="instrumental-availability" class="hint" hidden>Instrumental preparation is unavailable on this host.</p>
-                    <ul id="songs" class="rows" aria-label="Song library"></ul>
-                    <button id="load-more" type="button" class="wide soft" hidden disabled>Load more</button>
                     <section id="youtube" class="block" aria-labelledby="youtube-heading" hidden>
                         <h2 id="youtube-heading">Looking for another version?</h2>
                         <p id="youtube-term"></p>
@@ -216,11 +190,33 @@
                             <button id="download-submit" type="button" class="primary pop" disabled>Download &amp; queue</button>
                         </div>
                     </section>
+                    <details class="adv filters">
+                        <summary><svg aria-hidden="true"><use href="#i-sliders"/></svg>Sort and folders</summary>
+                        <div class="pair">
+                            <label>Sort by
+                                <select id="library-sort" disabled>
+                                    <option value="title_asc">Title A–Z</option>
+                                    <option value="title_desc">Title Z–A</option>
+                                </select>
+                            </label>
+                            <label>Folder
+                                <select id="library-folder" disabled>
+                                    <option value="">All folders</option>
+                                </select>
+                            </label>
+                        </div>
+                    </details>
+                    <button id="find-ticket" type="button" class="ticket" hidden></button>
+                    <div class="between" id="library-summary"><h2>In the library</h2><small id="library-count"></small></div>
+                    <p id="library-status" class="hint" role="status">Waiting for the library</p>
+                    <p id="instrumental-availability" class="hint" hidden>Instrumental preparation is unavailable on this host.</p>
+                    <ul id="songs" class="rows" aria-label="Song library"></ul>
+                    <button id="load-more" type="button" class="wide soft" hidden disabled>Load more</button>
                     <button id="rescan" type="button" class="wide soft" data-host hidden disabled>Rescan library</button>
                 </section>
 
                 <section id="line" aria-labelledby="queue-heading" hidden>
-                    <h1 id="queue-heading" tabindex="-1">Who’s next?</h1>
+                    <h1 id="queue-heading" class="sr-only" tabindex="-1">Who’s next?</h1>
                     <button id="line-ticket" type="button" class="ticket" hidden></button>
                     <div class="between"><h2>Up next <span id="queue-count" class="hint"></span></h2><button type="button" class="soft" data-go="find">+ Find songs</button></div>
                     <p id="queue-empty" class="hint">Waiting for the queue</p>

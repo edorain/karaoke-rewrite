@@ -197,7 +197,7 @@ fn assert_reconnect(
 #[test]
 fn shared_audio_preference_survives_an_unready_song() {
     use crate::player_worker::Mode;
-    use karaoke_protocol::WireAudioMode::{Instrumental, Original};
+    use karaoke_protocol::WireAudioMode::Instrumental;
 
     let a = SongId::new("A.mp4".to_owned()).expect("fixture");
     let mut session = Session::new([a, SongId::new("B.mp4".into()).expect("fixture")].into());
@@ -243,7 +243,7 @@ fn shared_audio_preference_survives_an_unready_song() {
         "late readiness must not change this load"
     );
     session.player_observed(PlaybackObservation::Loaded(fallback));
-    assert_audio(&mut frames, fallback.get(), Original, false);
+    finish_automatic_switch(&mut session, (&mut switches, &mut frames), fallback);
     session.player_observed(PlaybackObservation::Ended(fallback));
     let ready = track().token;
     assert_eq!(track().mode, Mode::LoadingInstrumental);
@@ -324,8 +324,6 @@ fn shared_audio_requires_readiness_and_confirmation_for_the_current_load() {
     session.player_observed(PlaybackObservation::Loaded(generation));
     send(&mut session, guest, 3, Intent::Pause);
     assert_audio(&mut guest_frames, generation.get(), Original, false);
-    send(&mut session, guest, 4, select(Instrumental));
-    assert_rejected(&mut guest_frames, 4, WireRejection::AudioUnavailable);
 
     assert_eq!(jobs.try_recv().expect("job"), song);
     session.instrumental_finished(song, Preparation::Ready);
@@ -446,6 +444,168 @@ fn assert_audio(
         })
         .last();
     assert_eq!(audio, Some((token, expected, pending)));
+}
+
+fn finish_automatic_switch(
+    session: &mut Session,
+    (switches, frames): (
+        &mut mpsc::Receiver<crate::player_worker::AudioRequest>,
+        &mut mpsc::Receiver<ServerMessage>,
+    ),
+    token: karaoke_core::PlayToken,
+) {
+    assert_audio(
+        frames,
+        token.get(),
+        karaoke_protocol::WireAudioMode::Original,
+        true,
+    );
+    let request = switches.try_recv().expect("automatic switch");
+    assert_eq!(
+        (request.token, request.mode),
+        (token, karaoke_protocol::WireAudioMode::Instrumental)
+    );
+    session.audio_finished(token, request.mode, true);
+}
+
+type AudioState = (
+    karaoke_protocol::WireAudioMode,
+    karaoke_protocol::WireAudioMode,
+    bool,
+);
+
+fn audio_preference(frames: &mut mpsc::Receiver<ServerMessage>) -> Option<AudioState> {
+    std::iter::from_fn(|| frames.try_recv().ok())
+        .filter_map(|frame| {
+            if let ServerMessage::AudioSelection {
+                mode,
+                preference,
+                switching,
+                ..
+            } = frame
+            {
+                Some((mode, preference, switching))
+            } else {
+                None
+            }
+        })
+        .last()
+}
+
+struct Preparing {
+    session: Session,
+    song: SongId,
+    generation: karaoke_core::PlayToken,
+    guest: ConnectionId,
+    switches: mpsc::Receiver<crate::player_worker::AudioRequest>,
+    frames: mpsc::Receiver<ServerMessage>,
+    _jobs: mpsc::Receiver<SongId>,
+}
+
+/// One guest is singing A.mp4 while its instrumental is being prepared.
+fn preparing() -> Preparing {
+    let song = SongId::new("A.mp4".to_owned()).expect("fixture");
+    let mut session = Session::new(std::iter::once(song.clone()).collect());
+    let (work, mut jobs) = mpsc::channel(1);
+    session.configure_separator(work);
+    let (audio, switches) = mpsc::channel(1);
+    session.configure_audio(audio);
+    let (guest, _, frames) = connect(&mut session, WireRole::Guest, None);
+    add(&mut session, guest, 1, "A.mp4");
+    let generation = session.state.current().expect("load").play_token;
+    session.player_observed(PlaybackObservation::Loaded(generation));
+    assert_eq!(jobs.try_recv().expect("job"), song);
+    Preparing {
+        session,
+        song,
+        generation,
+        guest,
+        switches,
+        frames,
+        _jobs: jobs,
+    }
+}
+
+#[test]
+fn a_preferred_instrumental_switches_once_when_it_becomes_ready() {
+    use karaoke_protocol::WireAudioMode::{Instrumental, Original};
+
+    let Preparing {
+        mut session,
+        song,
+        generation,
+        guest,
+        mut switches,
+        frames: mut guest_frames,
+        ..
+    } = preparing();
+    let (other, _, mut other_frames) = connect(&mut session, WireRole::Guest, None);
+    let select = |mode| Intent::SelectAudio {
+        play_token: generation.get(),
+        mode,
+    };
+
+    send(&mut session, guest, 2, select(Instrumental));
+    assert!(
+        !std::iter::from_fn(|| guest_frames.try_recv().ok())
+            .any(|frame| matches!(frame, ServerMessage::Rejected { .. })),
+        "a preparing instrumental is remembered, not rejected"
+    );
+    assert_eq!(
+        audio_preference(&mut other_frames),
+        Some((Original, Instrumental, false)),
+        "everyone sees that the room will switch"
+    );
+    assert!(switches.try_recv().is_err(), "nothing to switch to yet");
+
+    session.instrumental_finished(song, Preparation::Ready);
+    let request = switches.try_recv().expect("automatic switch");
+    assert_eq!((request.token, request.mode), (generation, Instrumental));
+    assert_eq!(
+        audio_preference(&mut other_frames),
+        Some((Original, Instrumental, true))
+    );
+
+    session.audio_finished(generation, Instrumental, false);
+    assert!(
+        !std::iter::from_fn(|| guest_frames.try_recv().ok())
+            .any(|frame| matches!(frame, ServerMessage::AudioSwitchFailed { .. })),
+        "nobody asked for this switch, so nobody gets a failure notice"
+    );
+    session.switch_to_preferred_audio();
+    assert!(switches.try_recv().is_err(), "a failed load is not retried");
+
+    send(&mut session, other, 1, select(Original));
+    assert_eq!(
+        audio_preference(&mut guest_frames),
+        Some((Original, Original, false)),
+        "choosing Original turns the automatic switch off"
+    );
+}
+
+#[test]
+fn a_failed_instrumental_cannot_be_preferred() {
+    use karaoke_protocol::{WireAudioMode::Instrumental, WireRejection};
+
+    let Preparing {
+        mut session,
+        song,
+        generation,
+        guest,
+        mut frames,
+        ..
+    } = preparing();
+    session.instrumental_finished(song, Preparation::Failed);
+    send(
+        &mut session,
+        guest,
+        2,
+        Intent::SelectAudio {
+            play_token: generation.get(),
+            mode: Instrumental,
+        },
+    );
+    assert_rejected(&mut frames, 2, WireRejection::AudioUnavailable);
 }
 
 #[test]
