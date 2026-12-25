@@ -501,12 +501,14 @@ function setLoop(start, end) {
     dispatch({ type: "set_practice_loop", play_token: seekRange.play_token, start_ms: first, end_ms: last });
 }
 
-// Queue's ticket: the song on the mic, shown only while someone is singing.
+// Queue's ticket: the song on the mic, or an invitation to pick the first song while the room is quiet.
 function ticket(element, current) {
-    element.dataset.go = "sing";
+    element.dataset.go = current ? "sing" : "find";
     let label;
     let detail;
-    if (current.singer_id === member.clientId) {
+    if (!current) {
+        [label, detail] = [t("On the mic"), t("Pick the first song")];
+    } else if (current.singer_id === member.clientId) {
         [label, detail] = [t("Your turn"), t("Adjust this song ›")];
     } else {
         const paused = view.playback.type === "paused";
@@ -518,7 +520,7 @@ function ticket(element, current) {
     labelElement.className = "label";
     labelElement.textContent = label;
     const titleElement = document.createElement("strong");
-    titleElement.textContent = current.title;
+    titleElement.textContent = current ? current.title : t("Room is quiet");
     const detailElement = document.createElement("small");
     detailElement.textContent = detail;
     text.append(labelElement, titleElement, detailElement);
@@ -577,9 +579,9 @@ function render(model, identity) {
     profilePicture.querySelector("use").setAttribute("href", picture ? `#picture-${picture}` : "#i-person");
     for (const choice of pictureChoices) choice.setAttribute("aria-pressed", String(Number(choice.dataset.picture) === picture));
 
-    // The ticket lives on Queue only, and only while someone is singing.
-    lineTicket.hidden = !current;
-    if (current) ticket(lineTicket, current);
+    // The ticket lives on Queue only.
+    lineTicket.hidden = false;
+    ticket(lineTicket, current);
 
     if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember?.role !== member.role
         || previousMember?.clientId !== member.clientId) {

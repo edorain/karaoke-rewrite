@@ -101,6 +101,7 @@ const chinese = {
     "Up next": "下一首",
     "Loading": "正在加载",
     "Paused": "已暂停",
+    "Pick the first song": "选第一首歌",
     "Pause": "暂停",
     "Resume": "继续",
     "Skip": "切歌",
