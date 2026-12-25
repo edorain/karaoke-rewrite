@@ -27,10 +27,12 @@ pub mod join_qr;
 /// Retrieved lyric installation.
 pub mod lyrics;
 pub mod normalization;
+pub mod notices;
 pub mod remembered;
 mod subtitles;
 pub(crate) use join_qr::JoinQrOverlay;
 use normalization::{Leveling, Plan};
+pub(crate) use notices::TvNotices;
 use remembered::{Settings, SourceVersion};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
@@ -166,7 +168,7 @@ pub(crate) fn run_with_controls(
     run_engine(
         sources,
         options,
-        (controls, None, None, None, None),
+        (controls, None, None, None, None, None),
         actor,
         shutdown,
     )
@@ -182,7 +184,14 @@ pub(crate) fn run_with_normalization(
     run_engine(
         sources,
         options,
-        (controls.0, controls.1, Some(actor), controls.2, controls.3),
+        (
+            controls.0,
+            controls.1,
+            Some(actor),
+            controls.2,
+            controls.3,
+            controls.4,
+        ),
         actor,
         shutdown,
     )
@@ -193,6 +202,7 @@ type NormalizationControls = (
     Option<watch::Receiver<Plan>>,
     Option<JoinQrOverlay>,
     Option<mpsc::Receiver<lyrics::Install>>,
+    Option<TvNotices>,
 );
 
 type EngineControls<'a> = (
@@ -201,6 +211,7 @@ type EngineControls<'a> = (
     Option<&'a mpsc::Sender<Message>>,
     Option<JoinQrOverlay>,
     Option<mpsc::Receiver<lyrics::Install>>,
+    Option<TvNotices>,
 );
 
 fn run_engine(
@@ -219,7 +230,7 @@ fn run_engine(
 fn follow(
     player: &mut MpvPlayer,
     mut sources: Sources<'_>,
-    (controls, plans, subtitle_actor, mut join_qr, mut lyrics): EngineControls<'_>,
+    (controls, plans, subtitle_actor, mut join_qr, mut lyrics, mut notices): EngineControls<'_>,
     actor: &mpsc::Sender<Message>,
     shutdown: &CancellationToken,
 ) {
@@ -239,9 +250,7 @@ fn follow(
         {
             break;
         }
-        if let Some(overlay) = &mut join_qr {
-            overlay.sync_idle(player, previous.track.as_ref());
-        }
+        sync_screen(player, (&mut join_qr, &mut notices), &previous);
         if result.is_err() {
             continue;
         }
@@ -282,6 +291,21 @@ fn follow(
                 break;
             }
         }
+    }
+}
+
+/// Keeps the idle join screen and the room notices in step with the current track.
+fn sync_screen(
+    player: &mut MpvPlayer,
+    (join_qr, notices): (&mut Option<JoinQrOverlay>, &mut Option<TvNotices>),
+    desired: &Desired,
+) {
+    let track = desired.track.as_ref();
+    if let Some(overlay) = join_qr {
+        overlay.sync_idle(player, track);
+    }
+    if let Some(board) = notices {
+        board.sync(player, track);
     }
 }
 
