@@ -58,7 +58,28 @@ export async function checkCard(client) {
         await client.wait(selected(index), `the ${name} tab`);
     }
 
+    // The third navigation button tucks the card down; Songs or Queue bring it back.
+    const current = "Array.from(document.querySelectorAll('nav [aria-current]'), button => button.dataset.go).join()";
+    for (const screen of ["line", "find"]) {
+        await showCard(client, screen);
+        await client.tap('nav [data-go="sing"]');
+        await client.wait(open, "Playing reveals the controls");
+        assert.equal(await client.js(current), "sing");
+        await client.tap('nav [data-go="sing"]');
+        await client.wait(open, "a second press keeps them open");
+        await client.tap(`nav [data-go="${screen}"]`);
+        await client.wait(closed, "the page button brings the card back");
+        assert.equal(await client.js(current), screen);
+    }
+    await client.tap("#player-toggle");
+    await client.wait(open);
+    assert.equal(await client.js(current), "sing", "the button lights up however the player was opened");
+    await client.press("Escape");
+    await client.wait(closed);
+    assert.equal(await client.js(current), "find");
+
     // Touch: a drag on the grip, then swipes and vertical drags on the fixed stage.
+    await client.tap('nav [data-go="sing"]');
     await client.wait(open);
     const grip = await client.point("#foreground-handle");
     await client.swipe(grip, 0, -300);
@@ -100,6 +121,14 @@ export async function checkCard(client) {
                     return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth &&
                         rect.top >= 0 && rect.bottom <= innerHeight;
                 })`), `${screen} fits ${width} × ${height}`);
+            assert(await client.js(`(() => {
+                const bar = document.querySelector('nav').getBoundingClientRect();
+                return [...document.querySelectorAll('nav button')].every(button => {
+                    const rect = button.getBoundingClientRect();
+                    return rect.left >= bar.left && rect.right <= bar.right && rect.height >= 44 &&
+                        button.scrollWidth <= button.clientWidth;
+                });
+            })()`), `the navigation buttons fit inside the bar at ${width} × ${height}`);
         }
         await client.tap("#player-toggle");
         await client.wait(open);

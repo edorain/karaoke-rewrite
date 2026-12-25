@@ -26,7 +26,7 @@ export async function checkLocalization(openPage, guestOrigin, hostOrigin, invit
     assert.equal(await guest.js("document.querySelector('#library-heading').textContent"), "今晚你想唱什么?");
     assert.equal(await guest.js("document.querySelector('#search').placeholder"), "歌名、歌手或 YouTube 链接");
     assert.deepEqual(await guest.js("Array.from(document.querySelectorAll('nav button'), button => button.textContent.trim())"),
-        ["歌曲", "队列"]);
+        ["歌曲", "队列", "播放中"]);
     assert.deepEqual(await guest.js("Array.from(document.querySelectorAll('[role=tab]'), tab => tab.textContent)"),
         ["播放", "声音", "歌词"]);
     assert.equal(await guest.js("document.querySelector('#foreground-handle').getAttribute('aria-label')"), "显示正在播放");
