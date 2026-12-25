@@ -32,7 +32,15 @@ jobs:
           cargo install --locked --version 0.9.151 cargo-nextest
           cargo install --locked --version 0.22.2 cargo-deny
           cargo install --locked --version 0.10.1 cargo-machete
+      - name: Install the browser test player
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mpv ffmpeg
+          mpv --version | head -n 1
+          google-chrome --version
       - name: Check the workspace
+        env:
+          KARAOKE_CHROMIUM: google-chrome
         run: just check
       - name: Exercise the loopback WebSocket
         run: cargo test --locked -p karaoke-server real_websocket_welcomes_snapshots_and_pongs -- --ignored
