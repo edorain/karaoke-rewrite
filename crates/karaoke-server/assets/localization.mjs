@@ -296,6 +296,7 @@ const chinese = {
     "Next to sing": "下一位演唱",
     "No library match": "曲库中没有匹配",
     "Now Playing": "正在播放",
+    "Playing": "播放中",
     "Offline · YouTube is unavailable. Library songs still work.": "离线 · YouTube 不可用。曲库歌曲仍可点唱。",
     "On the mic": "正在演唱",
     "Pick a song": "选一首歌",

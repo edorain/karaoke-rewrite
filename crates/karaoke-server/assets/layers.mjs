@@ -40,6 +40,7 @@ function setReveal(amount) {
     pick("player-toggle").setAttribute("aria-expanded", String(playerOpen));
     foreground.toggleAttribute("data-exposed", playerOpen && reveal >= expanded - collapsed - 1);
     foregroundContent.inert = playerOpen;
+    markNavigation();
     updateContentTouch();
     controls.inert = !playerOpen;
     pick("player-pages").inert = !playerOpen;
@@ -71,13 +72,19 @@ function setControlPage(index, animate = false) {
     panels.forEach((panel, i) => { panel.inert = i !== controlIndex; });
 }
 
+// The bar marks what is in front: the player once the card is tucked down, otherwise the card's page.
+function markNavigation() {
+    const shown = playerOpen ? "sing" : Object.keys(pages).find(key => !pages[key].hidden);
+    for (const button of document.querySelectorAll("nav [data-go]")) {
+        if (button.dataset.go === shown) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+    }
+}
+
 function showPage(name, moveFocus) {
     const active = pages[name] ? name : "find";
     for (const [key, section] of Object.entries(pages)) section.hidden = key !== active;
-    for (const button of document.querySelectorAll("nav [data-go]")) {
-        button.toggleAttribute("aria-current", button.dataset.go === active);
-        if (button.dataset.go === active) button.setAttribute("aria-current", "page");
-    }
+    markNavigation();
     if (moveFocus) {
         foregroundContent.scrollTop = 0;
         pages[active].querySelector("h1").focus({ preventScroll: true });
