@@ -420,10 +420,6 @@ function renderSeek() {
 function seekTo(position) {
     if (!playable() || !seekRange) return false;
     const target = Math.max(0, Math.min(Math.round(position), seekRange.duration_ms - 1));
-    const range = loopActive() ? confirmedLoop.range : null;
-    if (range && (target < range.start_ms || target >= range.end_ms)) {
-        dispatch({ type: "clear_practice_loop", play_token: seekRange.play_token });
-    }
     return dispatch({ type: "seek", play_token: seekRange.play_token, position_ms: target });
 }
 
