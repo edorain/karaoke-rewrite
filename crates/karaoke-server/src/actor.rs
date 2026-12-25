@@ -40,6 +40,9 @@ mod lyrics;
 mod mailbox;
 mod normalization;
 #[cfg(test)]
+mod notice_tests;
+mod notices;
+#[cfg(test)]
 mod player_tests;
 mod recent;
 mod seek;
@@ -209,6 +212,7 @@ pub(crate) struct Session {
     normalization: normalization::Normalization,
     player: Option<watch::Sender<Desired>>,
     join_qr: Option<watch::Sender<bool>>,
+    notices: notices::Notices,
     last_connection: u64,
     last_singer: u64,
     last_entry: u64,
@@ -240,6 +244,7 @@ impl Session {
             normalization: normalization::Normalization::default(),
             player: None,
             join_qr: None,
+            notices: notices::Notices::default(),
             last_connection: 0,
             last_singer: 0,
             last_entry: 0,
@@ -628,7 +633,7 @@ impl Session {
                     self.last_entry = entry.get();
                 }
                 let revision = applied.state.revision().get();
-                self.publish_resuming(applied, resume, id);
+                self.publish_resuming(applied, resume, id, notices::cause(intent, singer));
                 Outcome::Accepted(revision)
             }
             Err(reason) => Outcome::Rejected(reason.into()),
@@ -636,8 +641,15 @@ impl Session {
     }
 
     /// Publishes an accepted change; after an undone skip, the new load resumes where it was.
-    fn publish_resuming(&mut self, applied: Applied, resume: Option<Duration>, id: ConnectionId) {
+    fn publish_resuming(
+        &mut self,
+        applied: Applied,
+        resume: Option<Duration>,
+        id: ConnectionId,
+        cause: crate::tv_notices::Cause,
+    ) {
         let resumed = applied.state.current().map(|current| current.play_token);
+        self.notices.cause = cause;
         self.publish(applied);
         if let (Some(position), Some(token)) = (resume, resumed) {
             self.resume_after_load(token, position, id);
@@ -679,9 +691,11 @@ impl Session {
     }
 
     fn publish(&mut self, applied: Applied) {
+        let cause = std::mem::take(&mut self.notices.cause);
         if applied.events.is_empty() {
             return;
         }
+        self.announce(&applied, cause);
         let catalog_changed = self.state.catalog_revision() != applied.state.catalog_revision();
         let token = |state: &State| state.current().map(|current| current.play_token);
         let load_changed = token(&self.state) != token(&applied.state);
@@ -806,7 +820,7 @@ pub(crate) async fn run_with_library(
             normalization_settings: None,
             video_timing: None,
             subtitle_settings: None,
-            join_qr: None,
+            screen: TvChannels::default(),
             lyrics: None,
         },
         None,
@@ -848,8 +862,15 @@ pub(crate) struct LibraryWorkers {
     pub(crate) normalization_settings: Option<crate::normalization_settings::Persistence>,
     pub(crate) video_timing: Option<crate::player_worker::remembered::persistence::Persistence>,
     pub(crate) subtitle_settings: Option<crate::player_worker::remembered::subtitles::Persistence>,
-    pub(crate) join_qr: Option<watch::Sender<bool>>,
+    pub(crate) screen: TvChannels,
     pub(crate) lyrics: Option<LyricsWorkers>,
+}
+
+/// The actor's two ways of changing what the TV draws over a song.
+#[derive(Default)]
+pub(crate) struct TvChannels {
+    pub(crate) join_qr: Option<watch::Sender<bool>>,
+    pub(crate) notices: Option<mpsc::Sender<crate::tv_notices::TvMessage>>,
 }
 
 pub(crate) async fn run_with_workers(
@@ -863,7 +884,8 @@ pub(crate) async fn run_with_workers(
     let mut session = Session::from_state(state);
     session.library.configure(workers.requests);
     session.player = Some(workers.player);
-    session.join_qr = workers.join_qr;
+    session.join_qr = workers.screen.join_qr;
+    session.notices.sender = workers.screen.notices;
     session.lyrics.workers = workers.lyrics;
     session.seek.worker = seeks;
     session.tuning.worker = tuning;
