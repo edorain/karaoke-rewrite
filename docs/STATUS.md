@@ -1,5 +1,11 @@
 # Status
 
+## Queue drag by touch (2026-12-25)
+
+- Reported by the human on 2026-12-25: reordering by drag and drop in the phone's Queue did not work. Cause: the handle used only native HTML drag and drop, which phones do not start from a finger, and the card's list took the finger as a scroll. Fixed: a mouse keeps native drag and drop; touch and pen now follow the pointer on the handle, which holds the gesture so neither the list nor the card moves, shows the same insertion edge, scrolls the list near its edges and sends the same Q02 move on lift-off. The handle's touch area is taller.
+- VERIFIED. A new Chromium regression drags with touch events up and down the queue and checks that the list and card stay put and the drag marks clear; it failed before the fix and passes after. `cargo nextest` passed with 217 tests and thirteen skipped; formatting, clippy, documentation, dependency policy, unused-dependency, JavaScript and Python checks passed, the installer checks as a non-root user. The full `just check-browser` suite passed locally in Chromium 158 (with a local-only wait for the page document that is not committed).
+- UNVERIFIED. Physical phones, and edge scrolling with a long queue. A reorder during playback can still be rejected as stale on main; draft PR 10 fixes that separately.
+
 ## TV room notices (2026-12-25)
 
 - Approved by the human on 2026-12-25 from the [TV notices mockup](https://claude.ai/artifact/Pw5y3KVwvb9NAHBsmsL7fb): the corner card with all six events. Recorded as D23 with the [TV room notices](SPEC.md#tv-room-notices) rules.

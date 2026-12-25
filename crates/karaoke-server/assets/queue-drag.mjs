@@ -1,5 +1,7 @@
 // Drag handles and confirmed-move animation for the pending queue.
 // The list is redrawn only after the server confirms a move, so a drag never reorders it locally.
+// A mouse uses native drag and drop. Phones do not start native drag and drop from a finger, and the
+// card would take the gesture as a scroll, so touch and pen follow the pointer on the handle instead.
 
 export function createQueueDrag({ rows, t, isLive, pending, reorder }) {
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
@@ -15,6 +17,68 @@ export function createQueueDrag({ rows, t, isLive, pending, reorder }) {
         dragging?.row.classList.remove("dragging");
         dragging = null;
         clearIndicator();
+        endFinger();
+    }
+
+    // Where a dragged row would land if dropped at clientY: the row under the point and which half.
+    function dropTarget(clientY) {
+        for (const item of rows.children) {
+            const bounds = item.getBoundingClientRect();
+            if (clientY >= bounds.top && clientY < bounds.bottom) {
+                return { item, before: clientY < bounds.top + bounds.height / 2 };
+            }
+        }
+        const items = [...rows.children];
+        if (!items.length) return null;
+        const first = items[0].getBoundingClientRect();
+        if (clientY < first.top) return { item: items[0], before: true };
+        return { item: items[items.length - 1], before: false };
+    }
+
+    function move(id, item, before) {
+        const entryId = Number(item.dataset.entryId);
+        if (id === entryId) return;
+        const remaining = pending().filter(waiting => waiting.entry_id !== id);
+        const target = remaining.findIndex(waiting => waiting.entry_id === entryId);
+        if (target < 0) return;
+        reorder(id, before ? remaining[target - 1]?.entry_id ?? null : entryId);
+    }
+
+    // Touch and pen: the handle holds the pointer, the list scrolls near its edges.
+    let finger = null;
+    const EDGE = 48;
+    const START = 6;
+
+    function scroller() {
+        return rows.closest("#foreground-content") ?? rows.parentElement;
+    }
+
+    function showFinger() {
+        if (!finger?.active) return;
+        clearIndicator();
+        const target = dropTarget(finger.y);
+        if (target && target.item !== finger.row) target.item.classList.add(target.before ? "drop-before" : "drop-after");
+    }
+
+    function edgeScroll() {
+        if (!finger?.active) return;
+        const list = scroller();
+        const bounds = list.getBoundingClientRect();
+        const speed = finger.y < bounds.top + EDGE ? -(bounds.top + EDGE - finger.y)
+            : finger.y > bounds.bottom - EDGE ? finger.y - (bounds.bottom - EDGE) : 0;
+        if (speed !== 0) {
+            list.scrollTop += Math.max(-EDGE, Math.min(EDGE, speed)) / 4;
+            showFinger();
+        }
+        finger.frame = requestAnimationFrame(edgeScroll);
+    }
+
+    function endFinger() {
+        if (!finger) return;
+        cancelAnimationFrame(finger.frame);
+        if (finger.handle.hasPointerCapture?.(finger.pointer)) finger.handle.releasePointerCapture(finger.pointer);
+        finger.handle.draggable = isLive();
+        finger = null;
     }
 
     function stop() {
@@ -78,6 +142,47 @@ export function createQueueDrag({ rows, t, isLive, pending, reorder }) {
         });
         handle.addEventListener("dragend", cancel);
 
+        handle.addEventListener("pointerdown", event => {
+            if (event.pointerType === "mouse" || !event.isPrimary || !isLive()) return;
+            // The card would read this finger as a list scroll or a pull, so keep the gesture here.
+            event.stopPropagation();
+            event.preventDefault();
+            stop();
+            cancel();
+            // No native drag from a long press while the finger is driving the move.
+            handle.draggable = false;
+            finger = { pointer: event.pointerId, handle, row: item, entryId: entry.entry_id,
+                startY: event.clientY, y: event.clientY, active: false, frame: 0 };
+            handle.setPointerCapture?.(event.pointerId);
+        });
+        handle.addEventListener("pointermove", event => {
+            if (!finger || finger.pointer !== event.pointerId) return;
+            event.stopPropagation();
+            event.preventDefault();
+            finger.y = event.clientY;
+            if (!finger.active) {
+                if (Math.abs(finger.y - finger.startY) < START) return;
+                finger.active = true;
+                dragging = { row: item, entryId: entry.entry_id };
+                item.classList.add("dragging");
+                finger.frame = requestAnimationFrame(edgeScroll);
+            }
+            showFinger();
+        });
+        handle.addEventListener("pointerup", event => {
+            if (!finger || finger.pointer !== event.pointerId) return;
+            event.stopPropagation();
+            const { active, entryId } = finger;
+            const target = active && isLive() ? dropTarget(event.clientY) : null;
+            cancel();
+            if (target) move(entryId, target.item, target.before);
+        });
+        handle.addEventListener("pointercancel", event => {
+            if (!finger || finger.pointer !== event.pointerId) return;
+            event.stopPropagation();
+            cancel();
+        });
+
         const before = event => {
             const bounds = item.getBoundingClientRect();
             return event.clientY < bounds.top + bounds.height / 2;
@@ -97,11 +202,7 @@ export function createQueueDrag({ rows, t, isLive, pending, reorder }) {
             event.preventDefault();
             const id = dragging.entryId;
             cancel();
-            if (id === entry.entry_id) return;
-            const remaining = pending().filter(waiting => waiting.entry_id !== id);
-            const target = remaining.findIndex(waiting => waiting.entry_id === entry.entry_id);
-            if (target < 0) return;
-            reorder(id, before(event) ? remaining[target - 1]?.entry_id ?? null : entry.entry_id);
+            move(id, item, before(event));
         });
     }
 
