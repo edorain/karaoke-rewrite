@@ -57,7 +57,14 @@ pub(crate) const TEST_INVITATION: SessionToken = SessionToken::new([42; 16]);
 const HELLO_LIMIT: Duration = Duration::from_secs(10);
 
 pub(crate) fn router(listener: Listener) -> Router {
-    let router = Router::new()
+    let mut router = Router::new();
+    for (path, source) in phone::PHONE_MODULES {
+        router = router.route(
+            path,
+            get(move || async move { phone::module_script(source) }),
+        );
+    }
+    let router = router
         .route("/assets/phone.mjs", get(|| async { phone::script() }))
         .route(
             "/assets/session.mjs",

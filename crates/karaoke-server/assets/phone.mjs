@@ -1,5 +1,10 @@
 import { createSessionClient } from "./session.mjs";
 import { initializeLocalization } from "./localization.mjs";
+import { createToast } from "./toast.mjs";
+import { createQueueDrag } from "./queue-drag.mjs";
+import { buildNormalizationRows } from "./normalization-controls.mjs";
+import { describeOffset, downloadVideoId, formatPosition } from "./format.mjs";
+import { createYoutube, youtubeLink } from "./youtube.mjs";
 
 const t = initializeLocalization();
 
@@ -80,10 +85,8 @@ const noticeText = pick("notice-text");
 const noticeAction = pick("notice-action");
 const noticeClose = pick("notice-close");
 const songTitles = new Map();
-let noticeTimer;
 let skippedTitle = "";
 const queueRows = pick("queue-entries");
-const queueMotion = matchMedia("(prefers-reduced-motion: no-preference)");
 const queueCount = pick("queue-count");
 const queueEmpty = pick("queue-empty");
 const entryDialog = pick("entry-dialog");
@@ -161,7 +164,6 @@ let live = false;
 let view = null;
 let member = null;
 let revision = null;
-let queueDrag = null;
 let nextOffset = null;
 let libraryRevision = null;
 let instrumentals = null;
@@ -181,58 +183,10 @@ let normalizationSettings = null;
 const normalizationAdvanced = pick("normalization-advanced");
 const normalizationReset = pick("normalization-reset");
 const normalizationParameters = pick("normalization-parameters");
-const normalizationFields = [
-    ["target", t("Target loudness"), -240, -120, 5, "LUFS"],
-    ["boost", t("Maximum boost"), 0, 120, 5, "dB"],
-    ["reduction", t("Maximum reduction"), 0, 240, 5, "dB"],
-    ["quiet", t("Quiet-section threshold"), -600, -300, 5, "LUFS"],
-    ["peak", t("True peak ceiling"), -60, -10, 5, "dBTP"],
-    ["smoothing", t("Smoothing"), 1, 21, 2, "s"],
-];
-const normalizationRows = new Map();
-
-for (const [parameter, label, min, max, step, unit] of normalizationFields) {
-    if (!normalizationParameters) break;
-    const row = document.createElement("div");
-    row.className = "normalization-parameter";
-    const title = document.createElement("label");
-    const slider = document.createElement("input");
-    const value = document.createElement("output");
-    slider.type = "range";
-    slider.id = "normalization-" + parameter;
-    slider.min = min;
-    slider.max = max;
-    slider.step = step;
-    title.htmlFor = slider.id;
-    title.textContent = label;
-    value.htmlFor = slider.id;
-    const minus = document.createElement("button");
-    const plus = document.createElement("button");
-    minus.type = plus.type = "button";
-    minus.textContent = "−";
-    plus.textContent = "+";
-    minus.setAttribute("aria-label", t("Decrease {label}", { label }));
-    plus.setAttribute("aria-label", t("Increase {label}", { label }));
-    const show = () => {
-        const number = Number(slider.value);
-        value.textContent = (unit === "s" ? number : (number / 10).toFixed(1)) + " " + unit;
-        slider.setAttribute("aria-valuetext", value.textContent);
-        minus.disabled = slider.disabled || number <= min;
-        plus.disabled = slider.disabled || number >= max;
-    };
-    const send = () => dispatch({type: "set_normalization_parameter", parameter, value: Number(slider.value)});
-    slider.addEventListener("input", show);
-    slider.addEventListener("change", send);
-    minus.addEventListener("click", () => { slider.stepDown(); show(); send(); });
-    plus.addEventListener("click", () => { slider.stepUp(); show(); send(); });
-    // Label and value on top, then − slider + on one line, so each step reads as part of its slider.
-    const heading = document.createElement("div");
-    heading.className = "normalization-heading";
-    heading.append(title, value);
-    row.append(heading, minus, slider, plus);
-    normalizationParameters.append(row);
-    normalizationRows.set(parameter, { slider, show });
-}
+const normalizationRows = buildNormalizationRows(normalizationParameters, {
+    t,
+    send: (parameter, value) => dispatch({ type: "set_normalization_parameter", parameter, value }),
+});
 
 function renderNormalizationSettings() {
     if (!normalizationAdvanced) return;
@@ -250,7 +204,6 @@ let loudness = null;
 let seekGesture = null;
 let searchTimer = null;
 let browseRequest = null;
-let youtubeRequest = null;
 let committedName = "";
 let downloadProgress = null;
 let downloadCopy = null;
@@ -269,32 +222,16 @@ function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
 }
 
-// One toast for every notice. "Added" closes after 4.5 s and offers Queue, "Skipped" stays 8 s
-// and offers Undo; warnings and errors use the error colour, stay 8 s and can be closed sooner.
-const NOTICE_ADDED_MS = 4500;
-const NOTICE_LONG_MS = 8000;
-const noticeActions = {
-    queue: { label: () => t("Queue"), go: "line", ms: NOTICE_ADDED_MS },
-    undoSkip: { label: () => t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: NOTICE_LONG_MS },
-};
-let noticeRun = null;
-
-function showNotice(message, actionName = null) {
-    const action = noticeActions[actionName] ?? null;
-    clearTimeout(noticeTimer);
-    write(noticeText, message);
-    noticeAction.hidden = !action;
-    noticeClose.hidden = Boolean(action);
-    if (action) {
-        write(noticeAction, action.label());
-        if (action.go) noticeAction.dataset.go = action.go;
-        else delete noticeAction.dataset.go;
-    }
-    noticeRun = action?.run ?? null;
-    notice.classList.toggle("error", !action);
-    notice.hidden = !message;
-    if (message) noticeTimer = setTimeout(() => { notice.hidden = true; }, action?.ms ?? NOTICE_LONG_MS);
-}
+const showNotice = createToast({
+    notice,
+    text: noticeText,
+    action: noticeAction,
+    close: noticeClose,
+    actions: {
+        queue: { label: t("Queue"), go: "line", ms: 4500 },
+        undoSkip: { label: t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: 8000 },
+    },
+});
 
 function showAccepted(intent) {
     if (intent.type === "add_to_queue") {
@@ -328,18 +265,6 @@ function describeDownloadCopy(copy) {
     ].filter(Boolean).join(" · ");
 }
 
-function downloadVideoId(url) {
-    try {
-        const link = new URL(url.trim());
-        const id = link.hostname === "youtu.be" ? link.pathname.slice(1)
-            : ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(link.hostname)
-                ? link.searchParams.get("v")
-                : null;
-        return /^[\w-]{11}$/.test(id ?? "") ? id : "";
-    } catch {
-        return "";
-    }
-}
 
 function renderDownload() {
     const status = downloadProgress?.status;
@@ -397,11 +322,6 @@ function isHost() {
     return member?.role === "host";
 }
 
-function formatPosition(milliseconds) {
-    if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
-    const seconds = Math.floor(milliseconds / 1000);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
 
 function playable() {
     return live && ["playing", "paused"].includes(view?.playback.type);
@@ -435,7 +355,7 @@ function syncControls() {
     more.disabled = !live || browseRequest !== null;
     syncDownloadControls();
     if (!live) {
-        cancelQueueDrag();
+        queueDrag.cancel();
         for (const handle of queueRows.querySelectorAll(".queue-drag-handle")) handle.draggable = false;
         for (const dialog of [renameSongDialog, deleteSongDialog, entryDialog, lyricsDialog]) {
             if (dialog.open) dialog.close();
@@ -651,12 +571,6 @@ function renderInstrumental(element) {
     write(element, instrumentalLabels[status] ?? "");
 }
 
-function describeOffset(offset) {
-    if (offset === 0) return t("0 ms");
-    const size = Math.abs(offset);
-    const amount = size % 1000 === 0 ? t("{seconds} s", { seconds: size / 1000 }) : t("{offset} ms", { offset: size });
-    return offset < 0 ? t("{amount} earlier", { amount }) : t("{amount} later", { amount });
-}
 
 function renderTuning() {
     const active = playable() && Boolean(confirmedTuning);
@@ -675,7 +589,7 @@ function renderTuning() {
     videoEarlier.disabled = disabled || offset <= -2000;
     videoLater.disabled = disabled || offset >= 2000;
     videoReset.disabled = disabled || offset === 0;
-    write(videoOffset, describeOffset(offset));
+    write(videoOffset, describeOffset(offset, t));
 }
 
 function renderSubtitles() {
@@ -693,7 +607,7 @@ function renderSubtitles() {
         control.disabled = !lyricsActive || subtitleSelect.disabled || (step < 0 ? offset + step < -15000 : offset + step > 15000);
     }
     lyricReset.disabled = !lyricsActive || subtitleSelect.disabled || offset === 0;
-    write(lyricOffset, describeOffset(offset));
+    write(lyricOffset, describeOffset(offset, t));
     if (!active) return;
     const options = [{ id: 0, label: t("Off") }, ...confirmedSubtitles.tracks.map(track => {
         const prefix = ["Embedded", "Local"].find(source => track.label.startsWith(source + ": "));
@@ -821,105 +735,13 @@ function refreshInstrumentals(song) {
 }
 
 
-function clearQueueDropIndicator() {
-    for (const item of queueRows.querySelectorAll(".drop-before, .drop-after")) {
-        item.classList.remove("drop-before", "drop-after");
-    }
-}
-
-function cancelQueueDrag() {
-    queueDrag?.row.classList.remove("dragging");
-    queueDrag = null;
-    clearQueueDropIndicator();
-}
-
-function stopQueueMotion() {
-    for (const item of queueRows.children) {
-        for (const animation of item.getAnimations()) animation.cancel();
-    }
-}
-
-queueMotion.addEventListener("change", () => {
-    if (!queueMotion.matches) stopQueueMotion();
+const queueDrag = createQueueDrag({
+    rows: queueRows,
+    t,
+    isLive: () => live,
+    pending: () => view?.pending ?? [],
+    reorder: (entry, after) => dispatch({ type: "reorder", entry, after }, revision),
 });
-
-function queuePositions() {
-    if (!live || !queueMotion.matches || !queueRows.getClientRects().length) return null;
-    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
-    return new Map([...queueRows.children].map(item => [
-        item.dataset.entryId, item.getBoundingClientRect().top - origin,
-    ]));
-}
-
-function animateQueue(entries, previousPositions) {
-    if (!previousPositions) return;
-    const origin = queueRows.getBoundingClientRect().top - queueRows.scrollTop;
-    // Measure before starting any movement so subsequent rows use the confirmed layout.
-    const movements = entries.map(item => {
-        const previous = previousPositions.get(item.dataset.entryId);
-        return { item, distance: previous === undefined ? null : previous - (item.getBoundingClientRect().top - origin) };
-    });
-    for (const { item, distance } of movements) {
-        if (distance === null || Math.abs(distance) > 320) {
-            item.animate([{ opacity: .5, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
-                { duration: 180, easing: "ease-out" });
-        } else if (Math.abs(distance) > 1) {
-            item.animate([{ transform: `translateY(${distance}px)` }, { transform: "translateY(0)" }],
-                { duration: 220, easing: "cubic-bezier(.2,.75,.3,1)" });
-        }
-    }
-}
-
-function enableQueueDrag(item, entry) {
-    const handle = document.createElement("span");
-    handle.className = "queue-drag-handle";
-    handle.textContent = "⠿";
-    handle.title = t("Drag to reorder");
-    handle.setAttribute("aria-hidden", "true");
-    handle.draggable = live;
-    item.prepend(handle);
-
-    handle.addEventListener("dragstart", event => {
-        if (!live || member.role !== "host" || !event.dataTransfer) {
-            event.preventDefault();
-            return;
-        }
-        stopQueueMotion();
-        cancelQueueDrag();
-        queueDrag = { row: item, entryId: entry.entry_id };
-        item.classList.add("dragging");
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", String(entry.entry_id));
-    });
-    handle.addEventListener("dragend", cancelQueueDrag);
-
-    const before = event => {
-        const bounds = item.getBoundingClientRect();
-        return event.clientY < bounds.top + bounds.height / 2;
-    };
-    item.addEventListener("dragover", event => {
-        if (!queueDrag || !live || member.role !== "host") return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        clearQueueDropIndicator();
-        if (queueDrag.row !== item) item.classList.add(before(event) ? "drop-before" : "drop-after");
-    });
-    item.addEventListener("dragleave", event => {
-        if (!item.contains(event.relatedTarget)) item.classList.remove("drop-before", "drop-after");
-    });
-    item.addEventListener("drop", event => {
-        if (!queueDrag || !live || member.role !== "host") return;
-        event.preventDefault();
-        const id = queueDrag.entryId;
-        cancelQueueDrag();
-        if (id === entry.entry_id) return;
-        const remaining = view.pending.filter(pending => pending.entry_id !== id);
-        const target = remaining.findIndex(pending => pending.entry_id === entry.entry_id);
-        if (target < 0) return;
-        const after = before(event) ? remaining[target - 1]?.entry_id ?? null : entry.entry_id;
-        dispatch({ type: "reorder", entry: id, after }, revision);
-    });
-}
 
 
 function openEntry(entry) {
@@ -932,12 +754,12 @@ function openEntry(entry) {
 }
 
 function renderQueue() {
-    const previousPositions = queuePositions();
+    const previousPositions = queueDrag.positions();
     const focused = document.activeElement;
     const focusedRow = focused?.closest("li[data-entry-id]");
     const restoreFocus = focusedRow && queueRows.contains(focusedRow);
     const focusedIndex = restoreFocus ? [...queueRows.children].indexOf(focusedRow) : -1;
-    cancelQueueDrag();
+    queueDrag.cancel();
     const pending = view.pending;
     const first = pending.findIndex(entry => !entry.downloading);
     const entries = pending.map((entry, index) => {
@@ -963,11 +785,11 @@ function renderQueue() {
             item.querySelector(".row-text").prepend(label);
         }
         item.dataset.entryId = String(entry.entry_id);
-        if (pending.length > 1) enableQueueDrag(item, entry);
+        if (pending.length > 1) queueDrag.enable(item, entry);
         return item;
     });
     queueRows.replaceChildren(...entries);
-    animateQueue(entries, previousPositions);
+    queueDrag.animate(entries, previousPositions);
     if (restoreFocus) {
         const sameRow = entries.find(item => item.dataset.entryId === focusedRow.dataset.entryId);
         const target = sameRow ?? entries[Math.min(focusedIndex, entries.length - 1)];
@@ -1137,86 +959,38 @@ async function browse(offset = 0) {
 }
 
 
-function showYoutubeStatus(message) {
-    write(youtubeStatus, message);
-    youtubeStatus.hidden = !message;
-}
-
-function youtubeLink(text) {
-    return /youtu\.be|youtube\.com/i.test(text) ? text.trim() : "";
-}
+const youtubeView = createYoutube({
+    t,
+    search,
+    elements: {
+        youtube,
+        heading: youtubeHeading,
+        term: youtubeTerm,
+        availability: youtubeAvailability,
+        searchButton: youtubeSearch,
+        status: youtubeStatus,
+        results: youtubeResults,
+        downloadForm,
+        downloadSubmit,
+    },
+    isLive: () => live,
+    downloadsAvailable: () => downloadsAvailable,
+    libraryHasResults: () => songs.children.length > 0,
+    authorizationHeaders: () => session.authorizationHeaders(),
+    resultRow: ({ title, url }) => row(title, "YouTube", [
+        button(t("Download & queue"), { type: "download_and_queue", url }, t("Download {title} and add it to the queue", { title }), "add"),
+    ]),
+    afterResults: () => syncControls(),
+});
 
 function renderYoutube() {
-    const term = search.value.trim();
-    youtube.hidden = !term || !live;
-    if (youtube.hidden) return;
-    const link = youtubeLink(term);
-    write(youtubeHeading, songs.children.length ? t("Looking for another version?") : t("No library match"));
-    write(youtubeTerm, `“${term}”`);
-    youtubeAvailability.hidden = downloadsAvailable;
-    write(youtubeAvailability, t("Offline · YouTube is unavailable. Library songs still work."));
-    youtubeSearch.hidden = !downloadsAvailable || youtubeResults.children.length > 0;
-    write(youtubeSearch, link ? t("Preview YouTube link") : t("Search YouTube"));
-    downloadForm.hidden = !downloadsAvailable || (!link && youtubeResults.children.length === 0);
-    downloadSubmit.hidden = !link;
+    youtubeView.render();
     syncDownloadControls();
 }
 
 function resetYoutube() {
-    youtubeRequest?.abort();
-    youtubeRequest = null;
-    youtubeResults.replaceChildren();
-    showYoutubeStatus("");
-    renderYoutube();
-}
-
-async function searchYoutube() {
-    if (!live || !downloadsAvailable) return;
-    const term = search.value.trim();
-    youtubeRequest?.abort();
-    youtubeRequest = null;
-    youtubeResults.replaceChildren();
-    if (youtubeLink(term)) {
-        youtubeSearch.hidden = true;
-        downloadForm.hidden = false;
-        showYoutubeStatus(t("Downloads join the karaoke queue immediately."));
-        return;
-    }
-    if (!term || [...term].length > 128) {
-        showYoutubeStatus(t("Enter a search of 1–128 characters."));
-        return;
-    }
-    const request = new AbortController();
-    youtubeRequest = request;
-    showYoutubeStatus(t("Searching YouTube…"));
-    try {
-        const params = new URLSearchParams({ q: term });
-        const response = await fetch(`/youtube/search?${params}`, {
-            method: "POST", signal: request.signal, cache: "no-store", headers: session.authorizationHeaders(),
-        });
-        if (youtubeRequest !== request) return;
-        if (response.status === 429) {
-            showYoutubeStatus(t("YouTube search is busy. Try again shortly."));
-            return;
-        }
-        if (response.status === 504) {
-            showYoutubeStatus(t("YouTube search timed out. Try again."));
-            return;
-        }
-        if (!response.ok) throw new Error("YouTube search failed");
-        const results = await response.json();
-        if (youtubeRequest !== request) return;
-        youtubeResults.replaceChildren(...results.map(({ title, url }) => row(title, "YouTube", [
-            button(t("Download & queue"), { type: "download_and_queue", url }, t("Download {title} and add it to the queue", { title }), "add"),
-        ])));
-        showYoutubeStatus(results.length ? t("Downloads join the karaoke queue immediately.") : t("No YouTube results found."));
-        renderYoutube();
-        syncControls();
-    } catch {
-        if (youtubeRequest === request) showYoutubeStatus(t("YouTube search unavailable. Try again."));
-    } finally {
-        if (youtubeRequest === request) youtubeRequest = null;
-    }
+    youtubeView.reset();
+    syncDownloadControls();
 }
 
 
@@ -1448,7 +1222,7 @@ nameForm.addEventListener("submit", event => {
     dispatch({ type: "rename_self", name });
 });
 
-youtubeSearch.addEventListener("click", () => void searchYoutube());
+youtubeSearch.addEventListener("click", () => void youtubeView.search().then(syncDownloadControls));
 downloadSubmit.addEventListener("click", () => {
     const link = youtubeLink(search.value);
     if (link) dispatch({ type: "download_and_queue", url: link });
@@ -1565,12 +1339,6 @@ skip.addEventListener("click", () => {
     skippedTitle = view?.playback.entry?.title ?? "";
     dispatch({ type: "skip" });
 });
-noticeAction.addEventListener("click", () => {
-    if (!noticeRun) return;
-    const run = noticeRun;
-    showNotice("");
-    run();
-});
 
 entryUp.addEventListener("click", () => {
     const pending = view.pending;
@@ -1617,7 +1385,6 @@ normalizationToggle.addEventListener("change", () => dispatch({ type: "set_norma
 joinQr.addEventListener("click", () => dispatch({ type: "set_join_qr", visible: view?.join_qr !== true }));
 rescan.addEventListener("click", () => dispatch({ type: "rescan_library" }));
 clearQueue.addEventListener("click", () => clearQueueDialog.showModal());
-noticeClose.addEventListener("click", () => showNotice(""));
 pick("confirm-clear-queue").addEventListener("click", () => {
     if (!clearQueueDialog.open || clearQueue.disabled) return;
     clearQueueDialog.close();

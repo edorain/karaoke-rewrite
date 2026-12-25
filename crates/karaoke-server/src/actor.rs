@@ -636,12 +636,7 @@ impl Session {
     }
 
     /// Publishes an accepted change; after an undone skip, the new load resumes where it was.
-    fn publish_resuming(
-        &mut self,
-        applied: Applied,
-        resume: Option<Duration>,
-        id: ConnectionId,
-    ) {
+    fn publish_resuming(&mut self, applied: Applied, resume: Option<Duration>, id: ConnectionId) {
         let resumed = applied.state.current().map(|current| current.play_token);
         self.publish(applied);
         if let (Some(position), Some(token)) = (resume, resumed) {

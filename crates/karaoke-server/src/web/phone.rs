@@ -11,6 +11,26 @@ const PHONE: &str = include_str!("../../assets/phone.mjs");
 const SESSION: &str = include_str!("../../assets/session.mjs");
 const LOCALIZATION: &str = include_str!("../../assets/localization.mjs");
 const LAYERS_SCRIPT: &str = include_str!("../../assets/layers.mjs");
+/// Modules that `phone.mjs` imports, served from `/assets/` under the same names.
+pub(super) const PHONE_MODULES: [(&str, &str); 5] = [
+    ("/assets/toast.mjs", include_str!("../../assets/toast.mjs")),
+    (
+        "/assets/queue-drag.mjs",
+        include_str!("../../assets/queue-drag.mjs"),
+    ),
+    (
+        "/assets/normalization-controls.mjs",
+        include_str!("../../assets/normalization-controls.mjs"),
+    ),
+    (
+        "/assets/format.mjs",
+        include_str!("../../assets/format.mjs"),
+    ),
+    (
+        "/assets/youtube.mjs",
+        include_str!("../../assets/youtube.mjs"),
+    ),
+];
 const GUEST_STYLESHEET_PATH: &str = "/assets/karaoke.css";
 const LOCAL_TV_PLACEHOLDER: &str = "<!--local-tv-link-->";
 const LOCAL_TV_LINK: &str =
@@ -60,6 +80,10 @@ pub(super) fn localization_script() -> Response {
 
 pub(super) fn layers_script() -> Response {
     asset("text/javascript; charset=utf-8", LAYERS_SCRIPT.into())
+}
+
+pub(super) fn module_script(source: &'static str) -> Response {
+    asset("text/javascript; charset=utf-8", source.into())
 }
 
 pub(super) fn asset(content_type: &'static str, body: Body) -> Response {
