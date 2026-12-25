@@ -60,7 +60,6 @@ const pause = pick("pause");
 const pauseIcon = pause.querySelector("use");
 const restart = pick("restart");
 const skip = pick("skip");
-const skipDialog = pick("skip-dialog");
 const volume = pick("volume");
 const volumeValue = pick("volume-value");
 const rescan = pick("rescan");
@@ -409,7 +408,6 @@ function syncControls() {
     pause.disabled = !live || (phase !== "playing" && phase !== "paused");
     restart.disabled = !live || !phase || phase === "idle";
     skip.disabled = restart.disabled;
-    if (skip.disabled && skipDialog.open) skipDialog.close();
     volume.disabled = !live;
     nameField.disabled = !live;
     saveName.disabled = !live;
@@ -1546,11 +1544,7 @@ for (const slider of [loopStart, loopEnd]) {
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
-skip.addEventListener("click", () => skipDialog.showModal());
-pick("confirm-skip").addEventListener("click", () => {
-    skipDialog.close();
-    dispatch({ type: "skip" });
-});
+skip.addEventListener("click", () => dispatch({ type: "skip" }));
 
 entryUp.addEventListener("click", () => {
     const pending = view.pending;

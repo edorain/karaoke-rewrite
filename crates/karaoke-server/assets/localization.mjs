@@ -311,8 +311,6 @@ const chinese = {
     "Seek song": "跳转歌曲",
     "Show Host controls": "显示主持人控制",
     "Show join code on TV": "在电视上显示加入码",
-    "Skip for everyone": "为所有人跳过",
-    "Skip this song?": "跳过这首歌？",
     "Song controls": "歌曲控制",
     "Song, artist or YouTube link": "歌名、歌手或 YouTube 链接",
     "Songs": "歌曲",

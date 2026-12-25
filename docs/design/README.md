@@ -6,7 +6,7 @@
 
 - The Songs/Queue card is layered over a Now Playing surface. Dragging the card or grip, tapping the grip, or tapping the mini player reveals the controls.
 - The rounded top corners of the card are the intended visual affordance.
-- Pause and Skip remain in the top bar. Any guest can skip a long outro, and the top placement guards against accidental taps. Skip asks “Skip for everyone” for confirmation.
+- Pause and Skip remain in the top bar. Any guest can skip a long outro, and the top placement guards against accidental taps. Skip used to ask “Skip for everyone” first; on 2026-12-25 the human chose to drop that confirmation, so Skip acts on the first press.
 - The control pages are Playback, Sound and Lyrics. Video timing sits in a collapsed Advanced section within Lyrics.
 - In landscape, navigation becomes a right-hand rail and the control pages use two columns.
 
