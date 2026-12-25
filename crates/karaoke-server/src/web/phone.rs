@@ -40,22 +40,27 @@ pub(super) fn page() -> Response {
     asset("text/html; charset=utf-8", PAGE.into())
 }
 
+const GUEST_BODY_CLASS: &str = r#"class="guest-phone""#;
+const LOCAL_HOST_BODY_CLASS: &str = r#"class="local-host""#;
+
+/// The loopback host page: host stylesheet path, `local-host` body and the TV link.
+fn host_html() -> String {
+    PAGE.replace(GUEST_STYLESHEET_PATH, "/assets/host.css")
+        .replace(GUEST_BODY_CLASS, LOCAL_HOST_BODY_CLASS)
+        .replace(LOCAL_TV_PLACEHOLDER, LOCAL_TV_LINK)
+}
+
+/// The LAN Host page keeps the guest body, so it still asks for admission, under its own path.
+fn lan_host_html() -> String {
+    PAGE.replace(GUEST_STYLESHEET_PATH, "/host/assets/host.css")
+}
+
 pub(super) fn host_page() -> Response {
-    asset(
-        "text/html; charset=utf-8",
-        PAGE.replace(GUEST_STYLESHEET_PATH, "/assets/host.css")
-            .replace(r#"class="guest-phone""#, r#"class="local-host""#)
-            .replace(LOCAL_TV_PLACEHOLDER, LOCAL_TV_LINK)
-            .into(),
-    )
+    asset("text/html; charset=utf-8", host_html().into())
 }
 
 pub(super) fn lan_host_page() -> Response {
-    asset(
-        "text/html; charset=utf-8",
-        PAGE.replace(GUEST_STYLESHEET_PATH, "/host/assets/host.css")
-            .into(),
-    )
+    asset("text/html; charset=utf-8", lan_host_html().into())
 }
 
 pub(super) fn host_stylesheet() -> Response {
@@ -96,4 +101,56 @@ pub(super) fn asset(content_type: &'static str, body: Body) -> Response {
         body,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        GUEST_BODY_CLASS, GUEST_STYLESHEET_PATH, LOCAL_HOST_BODY_CLASS, LOCAL_TV_LINK,
+        LOCAL_TV_PLACEHOLDER, PAGE, host_html, lan_host_html,
+    };
+
+    // The host pages are made by replacing markers in the shared page. A renamed marker would
+    // otherwise leave a host page silently without its TV link, body class or stylesheet.
+    #[test]
+    fn every_host_page_marker_appears_once_in_the_shared_page() {
+        for marker in [
+            GUEST_STYLESHEET_PATH,
+            GUEST_BODY_CLASS,
+            LOCAL_TV_PLACEHOLDER,
+        ] {
+            assert_eq!(PAGE.matches(marker).count(), 1, "{marker}");
+        }
+        assert!(
+            !PAGE.contains(LOCAL_TV_LINK),
+            "only the loopback page links the TV"
+        );
+    }
+
+    #[test]
+    fn the_loopback_host_page_gets_its_class_stylesheet_and_tv_link() {
+        let page = host_html();
+        assert!(page.contains(LOCAL_HOST_BODY_CLASS));
+        assert!(page.contains(r#"href="/assets/host.css""#));
+        assert!(page.contains(LOCAL_TV_LINK));
+        for leftover in [
+            GUEST_BODY_CLASS,
+            LOCAL_TV_PLACEHOLDER,
+            GUEST_STYLESHEET_PATH,
+        ] {
+            assert!(!page.contains(leftover), "{leftover}");
+        }
+    }
+
+    #[test]
+    fn the_lan_host_page_keeps_admission_and_uses_its_own_stylesheet() {
+        let page = lan_host_html();
+        assert!(
+            page.contains(GUEST_BODY_CLASS),
+            "the LAN Host page still asks for admission"
+        );
+        assert!(page.contains(r#"href="/host/assets/host.css""#));
+        assert!(!page.contains(GUEST_STYLESHEET_PATH));
+        assert!(!page.contains(LOCAL_TV_LINK));
+    }
 }
