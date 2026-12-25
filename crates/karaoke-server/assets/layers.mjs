@@ -20,6 +20,14 @@ function cardPositions() {
     return { collapsed, expanded: Math.max(collapsed, expanded) };
 }
 
+// The list scrolls natively, so it keeps the browser's momentum. Only a downward pull that starts
+// with the list at its top is left to script, where it reveals Now Playing.
+const pullFromTop = globalThis.CSS?.supports?.("touch-action", "pan-down") ? "pan-down" : "pan-y";
+function updateContentTouch() {
+    foregroundContent.style.touchAction = playerOpen ? "none" : foregroundContent.scrollTop > 0 ? "pan-y" : pullFromTop;
+}
+foregroundContent.addEventListener("scroll", updateContentTouch, { passive: true });
+
 function setReveal(amount) {
     const { collapsed, expanded } = cardPositions();
     reveal = Math.max(0, Math.min(amount, expanded - collapsed));
@@ -32,6 +40,7 @@ function setReveal(amount) {
     pick("player-toggle").setAttribute("aria-expanded", String(playerOpen));
     foreground.toggleAttribute("data-exposed", playerOpen && reveal >= expanded - collapsed - 1);
     foregroundContent.inert = playerOpen;
+    updateContentTouch();
     controls.inert = !playerOpen;
     pick("player-pages").inert = !playerOpen;
 }
