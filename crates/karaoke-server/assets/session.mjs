@@ -287,6 +287,7 @@ export function createSessionClient({
                     break;
                 case "seek_range":
                 case "seek_failed":
+                case "waveform":
                     if (ready) onSeek(frame);
                     break;
                 case "instrumentals":

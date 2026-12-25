@@ -49,6 +49,7 @@ mod subtitles;
 mod tuning;
 #[cfg(test)]
 mod tuning_tests;
+mod waveform;
 use audio::Audio;
 use downloads::Downloads;
 use edits::{Edits, Renames};
@@ -360,6 +361,9 @@ impl Session {
             }
         }
         if let Some(frame) = self.seek_snapshot() {
+            outbound.try_send(frame).ok()?;
+        }
+        for frame in self.waveform_snapshot() {
             outbound.try_send(frame).ok()?;
         }
         if role == WireRole::Host {

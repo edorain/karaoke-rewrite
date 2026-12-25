@@ -441,6 +441,18 @@ pub enum ServerMessage {
         /// Generation affected by the failed seek.
         play_token: u64,
     },
+    /// Loudness outline of one audio variant of the current load, for the
+    /// seek track.
+    Waveform {
+        /// Protocol version.
+        protocol_version: ProtocolVersion,
+        /// The load this outline belongs to.
+        play_token: u64,
+        /// The audio variant it was measured from.
+        mode: WireAudioMode,
+        /// Evenly spaced points from 0 to 100 across the whole track.
+        peaks: Vec<u8>,
+    },
     /// Reply to an application ping.
     Pong {
         /// Protocol version.

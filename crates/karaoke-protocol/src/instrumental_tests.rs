@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::{ServerMessage, VERSION, WireInstrumentalStatus, decode_server, encode_server};
+use crate::{
+    ServerMessage, VERSION, WireAudioMode, WireInstrumentalStatus, decode_server, encode_server,
+};
 
 #[test]
 fn instrumental_snapshot_and_update_keep_exact_song_identity() {
@@ -110,4 +112,19 @@ fn seek_frames_address_one_load_and_accept_only_integer_positions() {
     insta::assert_snapshot!(failure_json, @r#"{"type":"seek_failed","protocol_version":1,"play_token":7}"#);
     assert_eq!(decode_server(&range_json).unwrap(), range);
     assert_eq!(decode_server(&failure_json).unwrap(), failure);
+}
+
+#[test]
+fn waveform_names_its_load_and_audio_variant() {
+    let outline = ServerMessage::Waveform {
+        protocol_version: VERSION,
+        play_token: 7,
+        mode: WireAudioMode::Instrumental,
+        peaks: vec![0, 50, 100],
+    };
+    let json = encode_server(&outline).unwrap();
+    insta::assert_snapshot!(json, @r#"{"type":"waveform","protocol_version":1,"play_token":7,"mode":"instrumental","peaks":[0,50,100]}"#);
+    assert_eq!(decode_server(&json).unwrap(), outline);
+    assert!(decode_server(&json.replace("100]", "256]")).is_err());
+    assert!(decode_server(&json.replace(r#","mode":"instrumental""#, "")).is_err());
 }

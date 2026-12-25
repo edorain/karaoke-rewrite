@@ -4,7 +4,7 @@ Use an x86-64 Linux computer connected to the TV, with a Wayland desktop and Pul
 
 **Recommended setup:** Mel-Band Roformer on a CUDA-capable NVIDIA GPU for high-quality instrumental preparation. CPU separation and basic playback are available on other hardware.
 
-From a desktop terminal with Git installed, follow the published release installation steps below to download a prebuilt image and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to configure an existing installation. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual build from source follows below.
+From a desktop terminal with Git installed, follow the published release installation steps below to download a prebuilt image and run `./install.sh` for guided setup. It saves the selected preset in `.env`, verifies model downloads and starts karaoke. Rerun it to update an existing installation: it keeps and prints each saved setting and asks only for missing ones. Use `./install.sh --reconfigure` to answer every question again. Use `docker compose up -d` and `docker compose down` for later sessions (prefix with `sudo` if required). The manual build from source follows below.
 
 ## Install a published release
 
@@ -27,7 +27,7 @@ git switch --detach vX.Y.Z
 ./install.sh
 ```
 
-The installer preserves the existing library, settings and selected preset. To build from the tagged source instead, use `./install.sh --local-build`. Branch checkouts use local builds by default. If a release pull fails, rerun the installer to retry or use the local build option.
+The installer keeps the existing library, settings and selected preset without asking again. To build from the tagged source instead, use `./install.sh --local-build`. Branch checkouts use local builds by default. If a release pull fails, rerun the installer to retry or use the local build option.
 
 ### Publish release images
 

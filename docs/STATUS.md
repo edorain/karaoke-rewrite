@@ -1,5 +1,19 @@
 # Status
 
+## Seek track waveform (2026-12-25)
+
+- Requested by the human on 2026-12-25: make the seek bar a waveform like SoundCloud. The human picked the centred-bars look from two mockups. Recorded as [D24](06-DECISIONS-FOR-THE-HUMAN.md) with the [seek track waveform rules](SPEC.md#phase-3-seek-track-waveform).
+- Implemented. The existing loudness analysis also keeps a 200-point outline of each song's momentary loudness, per audio variant, with no extra decoding. Once the current load has a seek range, every connection receives a `waveform` frame for each measured variant of the current song, live when analysis finishes and on reconnect. The phone draws the outline of the playing audio as rounded centred bars under the playhead, tints the bars a drag would skip or rewind across, shows a time bubble while dragging, and keeps the plain bar until an outline arrives.
+- VERIFIED. New Rust tests cover outline scaling against the loudest point, the loudest sample per point, silence, the wire frame, both roles receiving only the current song's outline after the seek range, live publication and no frame for a failed analysis. New JavaScript tests cover the frame reaching the page and bar fitting. The Chromium seek test gained checks for the drawn track and the played share after a seek, in a reviewed `test-change:` commit.
+- VERIFIED end to end: the native server with real FFmpeg and headless mpv 0.37 sent a loopback client the seek range and then a 200-point `waveform` frame for a 30-second song that alternates quiet and loud every five seconds, with the outline alternating between 13 and 100 to match. `just check` passed every step except the installer checks, which fail in this environment (root user, no Compose 5.8.1) as on the base commit, and `check-browser`, which needs Chromium.
+- UNVERIFIED. The drawn bars in a real browser and on a physical phone.
+
+## Installer reuses saved answers (2026-12-25)
+
+- Requested by the human on 2026-12-25: rerunning `./install.sh` (for example `git pull && ./install.sh`) skips questions whose settings are already in `.env`, asks only for missing ones, prints what it kept, and offers `--reconfigure` to ask everything again. The start or restart confirmation is unchanged, so a running stack is never restarted without a yes. None of the managed settings are secrets, so kept values are printed in full.
+- VERIFIED. Six new installer scenarios cover keeping every answer, keeping automatic TV output, keeping Roformer while still running the GPU check, asking again when the saved preset fails its checks, asking only for a missing cache directory and an unavailable LAN address, `--reconfigure` with `--local-build`, and usage errors for unknown or repeated flags. All 24 installer scenarios passed when run as a non-root user with Compose 5.8.1.
+- UNVERIFIED. A repeat run on Omanja.
+
 ## Layered phone interface and guest-host parity (2026-12-24)
 
 - Approved by the human on 2026-12-24: build the [layered design](design/README.md) as the new interface, give guests its seek, jump and practice loop controls, keep only granular controls such as normalization for Host, and reuse one interface where Host mode reveals components. Recorded as [D22](adr/0016-guest-host-parity.md) with the [shared seek and practice loop](SPEC.md#phase-3-shared-seek-and-practice-loop) and [layered phone interface](SPEC.md#layered-phone-interface) rules.
@@ -33,6 +47,10 @@
 - Requested by the human on 2026-12-25: Skip acts on the first press. The "Skip this song?" sheet and its strings are removed, and LAY02 and the design notes say so. VERIFIED in the simulated-browser run.
 - Reported by the human on 2026-12-25: scrolling the Songs and Queue card stopped dead on lift-off. Cause: the card's list had `touch-action: none`, so every touch drag was scrolled by script, which has no momentum. Fixed: the list now scrolls natively, with `pan-y` once scrolled and `pan-down` at its top, so only a downward pull from the top is left to the card gesture; it is `none` while Now Playing is open. Where `pan-down` is unsupported, the list scrolls natively everywhere and the grip opens Now Playing. VERIFIED in the simulated-browser run (the touch-action follows the scroll position). Momentum on a real phone is UNVERIFIED.
 - Released by the human on 2026-12-25 and implemented: each host normalization setting now shows its name and value above a − slider + row, instead of the minus and plus stacked above and below the slider. The browser's tap highlight is off and a mouse or touch focus draws no outline, while the keyboard focus ring stays. At the human's request, Now Playing opens on Sound. VERIFIED in the simulated-browser run (row order and label, Sound selected first, tab keys from Sound). The look on a real phone is UNVERIFIED.
+
+## Video timing open by default (2026-12-25)
+
+- Requested by the human on 2026-12-25: the Advanced video timing section in the Lyrics tab is expanded when the page loads instead of collapsed (LAY03). It still collapses when its summary is tapped. The Chromium video timing check now expects it expanded, in a reviewed `test-change:` commit.
 
 ## Release packaging (2026-12-21)
 

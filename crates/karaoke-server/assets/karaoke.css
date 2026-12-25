@@ -93,6 +93,14 @@ nav [aria-current]{background:var(--gold);color:#222039}
 #region{position:absolute;inset-block:0;background:#ffdf8333;border-inline:2px solid #ffdf83;z-index:1;pointer-events:none}
 #seek{position:absolute;inset:0;height:100%;opacity:0;margin:0;z-index:2;cursor:ew-resize}
 #sound:focus-within{outline:2px solid #ffdf83}
+#wave{position:absolute;inset:0;display:flex;align-items:center;gap:2px;pointer-events:none}
+#wave i{flex:1;min-width:0;border-radius:3px;background:#cdc6e5}
+#wave i.played{background:#ff8667}
+#wave i.ahead{background:#ffb4a3}
+#wave i.behind{background:#9c5a52}
+#sound[data-wave] .track{visibility:hidden}
+#sound[data-wave]:after{top:0;bottom:0}
+#seek-bubble{position:absolute;top:-22px;left:var(--head,0%);transform:translateX(-50%);background:#f8f2ff;color:#17151f;font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;z-index:3;pointer-events:none;font-variant-numeric:tabular-nums}
 .transport,.increments,.knobs{display:flex;gap:6px}
 .transport button,.increments button{flex:1;padding:4px;font-size:14px;white-space:nowrap}
 .transport button{color:white;background:#413d59;border-radius:12px}

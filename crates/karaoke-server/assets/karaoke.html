@@ -67,6 +67,8 @@
                         <div id="sound">
                             <div id="region" hidden></div>
                             <div class="track" aria-hidden="true"><i id="played"></i></div>
+                            <div id="wave" aria-hidden="true" hidden></div>
+                            <b id="seek-bubble" aria-hidden="true" hidden></b>
                             <input type="range" id="seek" min="0" max="0" value="0" aria-label="Seek song" disabled>
                         </div>
                         <div class="transport">
@@ -134,7 +136,7 @@
                     </div>
                 </div>
                 <div class="control-group">
-                    <details id="video-timing-control" class="adv" hidden>
+                    <details id="video-timing-control" class="adv" open hidden>
                         <summary>Advanced · Video timing</summary>
                         <div class="timing" role="group" aria-label="Video timing relative to audio">
                             <div class="between"><strong>Video timing</strong><b id="video-offset">0 ms</b></div>

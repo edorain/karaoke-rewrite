@@ -5,6 +5,7 @@ import { createQueueDrag } from "./queue-drag.mjs";
 import { buildNormalizationRows } from "./normalization-controls.mjs";
 import { describeOffset, downloadVideoId, formatPosition } from "./format.mjs";
 import { createYoutube, youtubeLink } from "./youtube.mjs";
+import { barCount, resamplePeaks } from "./waveform.mjs";
 
 const t = initializeLocalization();
 
@@ -25,6 +26,8 @@ const seekBack = pick("seek-back");
 const seekForward = pick("seek-forward");
 const sound = pick("sound");
 const region = pick("region");
+const wave = pick("wave");
+const seekBubble = pick("seek-bubble");
 const loopButton = pick("loop");
 const loopBounds = pick("bounds");
 const loopStart = pick("loop-start");
@@ -201,6 +204,10 @@ normalizationReset?.addEventListener("click", () => dispatch({type: "reset_norma
 
 let loudness = null;
 let seekGesture = null;
+// Loudness outlines of the current load by audio variant, from the server.
+let waveforms = null;
+let waveSource = null;
+let waveBars = [];
 let searchTimer = null;
 let browseRequest = null;
 let committedName = "";
@@ -385,6 +392,44 @@ function loopActive() {
     return Boolean(confirmedLoop?.range) && confirmedLoop.play_token === seekRange?.play_token;
 }
 
+function currentPeaks() {
+    if (!seekRange || waveforms?.play_token !== seekRange.play_token) return null;
+    const mode = audioSelection?.play_token === seekRange.play_token ? audioSelection.mode : "original";
+    return waveforms.modes.get(mode) ?? null;
+}
+
+function layoutWave(peaks) {
+    if (!peaks) {
+        wave.hidden = true;
+        delete sound.dataset.wave;
+        waveSource = null;
+        waveBars = [];
+        return;
+    }
+    const count = barCount(sound.clientWidth || 330);
+    if (peaks !== waveSource || count !== waveBars.length) {
+        waveBars = resamplePeaks(peaks, count).map(height => {
+            const bar = document.createElement("i");
+            bar.style.height = `${8 + 0.9 * height}%`;
+            return bar;
+        });
+        wave.replaceChildren(...waveBars);
+        waveSource = peaks;
+    }
+    wave.hidden = false;
+    sound.dataset.wave = "";
+}
+
+// Played bars, then those a drag would skip ahead over or back across.
+function paintWave(position, shown, duration) {
+    const count = waveBars.length;
+    waveBars.forEach((bar, index) => {
+        const at = (index + 0.5) * duration / count;
+        const state = at < Math.min(position, shown) ? "played" : at < shown ? "ahead" : at < position ? "behind" : "";
+        if (bar.className !== state) bar.className = state;
+    });
+}
+
 function renderSeek() {
     const ranged = playable() && Boolean(seekRange);
     seek.disabled = !ranged;
@@ -395,8 +440,10 @@ function renderSeek() {
     const position = view?.playback.position_ms ?? 0;
     const shown = seekGesture === null ? position : seek.valueAsNumber;
     write(time, view?.playback.type === "loading" ? t("Loading") : formatPosition(shown) || "0:00");
+    seekBubble.hidden = !ranged || seekGesture === null;
     if (!ranged) {
         sound.style.setProperty("--head", "0%");
+        layoutWave(null);
         region.hidden = true;
         loopBounds.hidden = true;
         loopButton.disabled = true;
@@ -413,6 +460,8 @@ function renderSeek() {
         seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
     }
     sound.style.setProperty("--head", `${Math.min(100, 100 * shown / duration)}%`);
+    layoutWave(currentPeaks());
+    paintWave(position, shown, duration);
     const looping = loopActive();
     const changing = Boolean(confirmedLoop?.changing) || Boolean(confirmedTuning?.changing);
     loopButton.disabled = changing || (!looping && duration < 1000);
@@ -1151,6 +1200,10 @@ const session = createSessionClient({
         if (frame.type === "seek_range") {
             seekRange = frame;
             renderSeek();
+        } else if (frame.type === "waveform") {
+            if (waveforms?.play_token !== frame.play_token) waveforms = { play_token: frame.play_token, modes: new Map() };
+            waveforms.modes.set(frame.mode, frame.peaks);
+            renderSeek();
         } else if (frame.play_token === seekRange?.play_token) {
             renderSeek();
             showNotice(t("Couldn’t seek in the current song."));
@@ -1161,6 +1214,7 @@ const session = createSessionClient({
             audioSelection = frame;
             renderAudio();
             renderNormalization();
+            renderSeek();
         } else if (frame.play_token === audioSelection?.play_token) {
             showNotice(t("Couldn’t switch the shared audio."));
         }
@@ -1354,8 +1408,13 @@ seek.addEventListener("keydown", () => { seekGesture = null; });
 seek.addEventListener("input", () => {
     seek.setAttribute("aria-valuetext", formatPosition(seek.valueAsNumber));
     write(time, formatPosition(seek.valueAsNumber));
-    if (seekRange) sound.style.setProperty("--head", `${100 * seek.valueAsNumber / seekRange.duration_ms}%`);
+    if (!seekRange) return;
+    sound.style.setProperty("--head", `${100 * seek.valueAsNumber / seekRange.duration_ms}%`);
+    paintWave(view?.playback.position_ms ?? 0, seek.valueAsNumber, seekRange.duration_ms);
+    seekBubble.hidden = seekGesture === null;
+    write(seekBubble, formatPosition(seek.valueAsNumber));
 });
+if (typeof ResizeObserver === "function") new ResizeObserver(() => renderSeek()).observe(sound);
 seek.addEventListener("change", () => {
     const token = seekGesture ?? seekRange?.play_token;
     const target = seek.valueAsNumber;
