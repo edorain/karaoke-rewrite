@@ -636,7 +636,8 @@ exec mpv "$@"
     await waitQueue(maya, ["Second"]);
     await search(maya, "");
     await showCard(maya, "line");
-    await maya.wait(ticket("line-ticket", "On the mic · Alex", "First"));
+    await maya.wait(ticket("line-ticket", "Your next song", "Second"));
+    assert.equal(await maya.js("document.querySelector('#line-ticket .stamp b').textContent"), "Next");
     assert.equal(await maya.js("document.querySelector('#queue-entries small.mine').textContent"), "You");
     await add(alex, "Third");
     await search(alex, "");
