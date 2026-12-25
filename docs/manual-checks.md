@@ -189,6 +189,10 @@ For the attached TV, use a song with a quiet introduction and loud chorus, and a
 
 The opt-in rendering test `rendered_overlay_decodes_to_the_configured_join_url` requires FFmpeg with libass and `zbarimg`; it verifies the generated symbol without the physical display.
 
+## TV room notices
+
+On the attached TV with the join QR shown, join from a new phone and rename it within a few seconds; the welcome card should use the new name. Add two songs from one phone quickly, then one from another phone, and confirm the first card reads "added 2 songs" and the other singer's card follows after about 6 seconds. Check the cards stay in the top-left, clear of the QR and the lyrics, on a bright and a dark video, with a long title and a Chinese title. Skip from a phone and confirm the skip card appears on the next song; Undo should show no card. Let a song of a minute or more reach its last 30 seconds with another song waiting and confirm Up next appears once.
+
 ## Phase 3 synchronized lyric retrieval
 
 - Start playback of a song without local or embedded lyrics. On the guest Queue, select Find lyrics, refine the query if needed and choose a synchronized recording. Check the artist, album and duration against the video before selecting Use lyrics.

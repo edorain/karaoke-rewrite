@@ -9,6 +9,7 @@ pub mod lyrics_worker;
 pub mod normalization_settings;
 pub mod player_worker;
 pub mod separator_worker;
+pub mod tv_notices;
 pub mod web;
 
 #[cfg(test)]
@@ -299,7 +300,7 @@ async fn start_library_actor(
             )
         })
         .unzip();
-    let (normalization, join_qr, lyrics) = start_player_worker(
+    let (normalization, screen, lyrics) = start_player_worker(
         workers,
         (store, audio),
         (config.mpv.clone(), join_url),
@@ -326,7 +327,7 @@ async fn start_library_actor(
                 normalization_settings,
                 video_timing,
                 subtitle_settings,
-                join_qr,
+                screen,
                 lyrics: Some(lyrics),
             },
             Some(seeks),
@@ -391,7 +392,7 @@ fn start_player_worker(
     lifetime: (mpsc::Sender<actor::Message>, CancellationToken),
 ) -> (
     actor::NormalizationChannels,
-    Option<watch::Sender<bool>>,
+    actor::TvChannels,
     actor::LyricsWorkers,
 ) {
     let (store, audio) = media;
@@ -406,6 +407,8 @@ fn start_player_worker(
     );
     let (normalization, plans) = watch::channel(player_worker::normalization::Plan::default());
     let (join_qr, overlay) = start_join_qr(join_url, options.output);
+    let (notices, notice_board) = mpsc::channel(tv_notices::CHANNEL_CAPACITY);
+    let notice_board = player_worker::TvNotices::new(notice_board);
     workers.spawn_blocking(move || {
         let sources = player_worker::Sources {
             store: &store,
@@ -414,12 +417,22 @@ fn start_player_worker(
         player_worker::run_with_normalization(
             sources,
             options,
-            (controls, Some(plans), overlay, Some(installs)),
+            (
+                controls,
+                Some(plans),
+                overlay,
+                Some(installs),
+                Some(notice_board),
+            ),
             &actor,
             &shutdown,
         )
     });
-    ((analyzer, normalization), join_qr, lyrics)
+    let screen = actor::TvChannels {
+        join_qr,
+        notices: Some(notices),
+    };
+    ((analyzer, normalization), screen, lyrics)
 }
 
 fn start_join_qr(
