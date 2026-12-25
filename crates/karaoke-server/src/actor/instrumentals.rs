@@ -33,6 +33,14 @@ impl Instrumentals {
         self.statuses.get(song) == Some(&WireInstrumentalStatus::Ready)
     }
 
+    pub(super) const fn configured(&self) -> bool {
+        self.worker.is_some()
+    }
+
+    pub(super) fn status(&self, song: &SongId) -> Option<WireInstrumentalStatus> {
+        self.statuses.get(song).copied()
+    }
+
     pub(super) fn snapshot(&self) -> Option<ServerMessage> {
         self.worker.as_ref()?;
         Some(ServerMessage::Instrumentals {
@@ -89,6 +97,7 @@ impl Session {
             .collect();
         background.available = result.available;
         self.broadcast_instrumental_snapshot();
+        self.switch_to_preferred_audio();
         self.schedule_instrumental();
         self.schedule_loudness();
     }
@@ -237,6 +246,9 @@ impl Session {
         };
         self.instrumentals.statuses.insert(song, status);
         self.broadcast_feature(&frame);
+        if status == WireInstrumentalStatus::Ready {
+            self.switch_to_preferred_audio();
+        }
     }
 
     pub(super) fn broadcast_feature(&mut self, frame: &ServerMessage) {

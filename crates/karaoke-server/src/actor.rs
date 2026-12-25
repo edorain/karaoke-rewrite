@@ -766,7 +766,11 @@ impl Session {
 
     fn player_observed(&mut self, observation: PlaybackObservation) {
         match apply_player_event(&self.state, observation) {
-            Ok(applied) => self.publish(applied),
+            Ok(applied) => {
+                self.publish(applied);
+                // A load that finished while its instrumental became ready can switch now.
+                self.switch_to_preferred_audio();
+            }
             Err(reason) => {
                 warn!(%reason, revision = self.state.revision().get(), "player observation rejected");
             }
