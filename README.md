@@ -16,7 +16,7 @@ cd karustoke
 ./install.sh
 ```
 
-The installer guides Docker setup, detects host settings and recommends Roformer when an NVIDIA GPU is available. It also offers HTDemucs and basic playback. Rerun `./install.sh` to change the configuration.
+The installer guides Docker setup, detects host settings and recommends Roformer when an NVIDIA GPU is available. It also offers HTDemucs and basic playback. Rerunning `./install.sh`, for example after `git pull`, keeps the saved answers and asks only for missing ones. Run `./install.sh --reconfigure` to change the configuration.
 
 The command above installs the published `v0.1.0` release and pulls the corresponding prebuilt image from GitHub Container Registry. For subsequent releases, choose a published `vX.Y.Z` tag. See the [release installation guide](docs/DOCKER.md#install-a-published-release) for updates. For development, clone the default branch to build from source.
 

@@ -1,5 +1,11 @@
 # Status
 
+## Installer reuses saved answers (2026-12-25)
+
+- Requested by the human on 2026-12-25: rerunning `./install.sh` (for example `git pull && ./install.sh`) skips questions whose settings are already in `.env`, asks only for missing ones, prints what it kept, and offers `--reconfigure` to ask everything again. The start or restart confirmation is unchanged, so a running stack is never restarted without a yes. None of the managed settings are secrets, so kept values are printed in full.
+- VERIFIED. Six new installer scenarios cover keeping every answer, keeping automatic TV output, keeping Roformer while still running the GPU check, asking again when the saved preset fails its checks, asking only for a missing cache directory and an unavailable LAN address, `--reconfigure` with `--local-build`, and usage errors for unknown or repeated flags. All 24 installer scenarios passed when run as a non-root user with Compose 5.8.1.
+- UNVERIFIED. A repeat run on Omanja.
+
 ## Layered phone interface and guest-host parity (2026-12-24)
 
 - Approved by the human on 2026-12-24: build the [layered design](design/README.md) as the new interface, give guests its seek, jump and practice loop controls, keep only granular controls such as normalization for Host, and reuse one interface where Host mode reveals components. Recorded as [D22](adr/0016-guest-host-parity.md) with the [shared seek and practice loop](SPEC.md#phase-3-shared-seek-and-practice-loop) and [layered phone interface](SPEC.md#layered-phone-interface) rules.
