@@ -151,6 +151,17 @@ body:not([data-role=host]) [data-host]{display:none!important}
 #player-pages{display:flex;align-items:center;gap:4px;margin:4px 20px 12px;padding:4px;background:#211e2b;border:1px solid var(--rule);border-radius:16px}
 #player-pages button{flex:1;min-width:0;min-height:44px;padding:7px 5px;font-size:14px;white-space:nowrap;color:var(--muted);border-radius:12px}
 #player-pages button[aria-selected=true]{color:#222039;background:var(--gold)}
+/* Original and Instrumental stay above the tabs, so the switch is there on every control page. */
+#audio-band{display:grid;gap:2px;margin:0 20px 8px}
+#audio-band[hidden]{display:none}
+.audio-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#211e2b;border:1px solid var(--rule);border-radius:16px}
+.audio-switch button{min-width:0;min-height:48px;padding:4px 8px;border-radius:12px;background:transparent;font-size:15px;font-weight:650;line-height:1.2}
+.audio-switch button[aria-pressed=true]{background:var(--coral);color:#17151f}
+.audio-switch small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.audio-switch small[hidden]{display:none}
+.audio-auto{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.audio-auto[hidden]{display:none}
+.audio-auto input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--coral)}
 #player-controls{display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;scroll-behavior:auto}
 .control-page{flex:0 0 100%;min-width:0;height:100%;padding:0 20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;font-variant-numeric:tabular-nums}
 .control-page>*,.control-group>*{flex:none}
@@ -175,7 +186,7 @@ body:not([data-role=host]) [data-host]{display:none!important}
 @media(max-width:365px){.practice{padding:10px}.transport{flex-wrap:wrap}.increments button{font-size:12px}.knobs button{font-size:21px}}
 /* Three buttons only fit side by side on wider phones; below that the icon sits above the label. */
 @media(max-width:389px) and (orientation:portrait){nav button{flex-direction:column;gap:2px;padding:6px 4px;font-size:13px}}
-@media(max-width:355px){.player-icon{display:none}#player-footer{padding-inline:12px}.control-page{padding-inline:12px}}
+@media(max-width:355px){.player-icon{display:none}#player-footer{padding-inline:12px}.control-page{padding-inline:12px}#audio-band{margin-inline:12px}}
 @media (min-width:500px) and (orientation:landscape){
  #player,#foreground{left:0;transform:none;width:100%;padding-left:max(10px,env(safe-area-inset-left));padding-right:calc(98px + env(safe-area-inset-right))}
  nav{left:auto;right:calc(16px + env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%);width:78px;flex-direction:column;padding:6px}
@@ -198,6 +209,9 @@ body:not([data-role=host]) [data-host]{display:none!important}
  #player-footer{padding-block:8px}
  #player-pages{margin-block:0 6px}
  #player-pages button{padding-block:4px}
+ #audio-band{margin-bottom:4px}
+ .audio-switch button{min-height:44px;padding-block:2px}
+ .audio-auto{min-height:40px}
  #sound{height:42px}
  .control-page,.control-group{gap:6px}
  .control-page .practice,.control-page .timing,.control-page .loop-box{padding:8px 12px}

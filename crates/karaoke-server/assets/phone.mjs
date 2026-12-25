@@ -111,9 +111,13 @@ const libraryStatus = pick("library-status");
 const instrumentalAvailability = pick("instrumental-availability");
 const queueSeparator = pick("queue-separator");
 const currentInstrumental = pick("current-instrumental");
-const audioControls = pick("audio-selection");
 const originalAudio = pick("audio-original");
 const instrumentalAudio = pick("audio-instrumental");
+const audioBand = pick("audio-band");
+const instrumentalAudioStatus = pick("audio-instrumental-status");
+const audioAuto = pick("audio-auto");
+const audioAutoSwitch = pick("audio-auto-switch");
+const instrumentalShortLabels = { waiting: t("Waiting"), preparing: t("Preparing"), failed: t("Couldn’t prepare") };
 const instrumentalLabels = {
     waiting: t("Waiting to prepare"),
     preparing: t("Preparing instrumental"),
@@ -699,14 +703,21 @@ function renderLyricRetrieval() {
 function renderAudio() {
     const current = view?.playback.entry;
     const mode = audioSelection?.mode ?? "original";
-    const ready = current && instrumentals?.get(current.song_id) === "ready";
+    const status = current ? instrumentals?.get(current.song_id) ?? "waiting" : "";
+    const ready = status === "ready";
     const available = view?.playback.type === "playing" || view?.playback.type === "paused";
     const disabled = !live || !available || !audioSelection || audioSelection.switching;
-    audioControls.hidden = !live || !current || instrumentals === null;
+    audioBand.hidden = !live || !current || instrumentals === null;
     originalAudio.disabled = disabled;
     instrumentalAudio.disabled = disabled || !ready;
     originalAudio.setAttribute("aria-pressed", String(mode === "original"));
     instrumentalAudio.setAttribute("aria-pressed", String(mode === "instrumental"));
+    instrumentalAudioStatus.hidden = ready || !status;
+    write(instrumentalAudioStatus, instrumentalShortLabels[status] ?? "");
+    // While the instrumental is still being made, the room can ask to switch over once it is ready.
+    audioAuto.hidden = ready || status === "failed" || !status;
+    audioAutoSwitch.checked = audioSelection?.preference === "instrumental";
+    audioAutoSwitch.disabled = disabled;
 }
 
 function selectAudio(mode) {
@@ -1080,6 +1091,7 @@ const session = createSessionClient({
         if (["set_normalization_parameter", "reset_normalization"].includes(intent?.type)) renderNormalizationSettings();
         if (["seek", "set_practice_loop", "clear_practice_loop"].includes(intent?.type)) renderSeek();
         if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
+        if (intent?.type === "select_audio") renderAudio();
         if (intent?.type === "undo_skip") {
             showNotice(t("Couldn’t undo the skip. The next song has already moved on."));
             return true;
@@ -1203,6 +1215,9 @@ const session = createSessionClient({
 
 originalAudio.addEventListener("click", () => selectAudio("original"));
 instrumentalAudio.addEventListener("click", () => selectAudio("instrumental"));
+audioAutoSwitch.addEventListener("change", () => {
+    if (!audioSelection || !dispatch({ type: "select_audio", mode: audioAutoSwitch.checked ? "instrumental" : "original", play_token: audioSelection.play_token })) renderAudio();
+});
 
 function setSearch(value) {
     search.value = value;

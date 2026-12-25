@@ -41,6 +41,13 @@
                 <button id="skip" class="player-action" type="button" aria-label="Skip song" disabled><svg aria-hidden="true"><use href="#i-skip"/></svg></button>
             </div>
         </div>
+        <div id="audio-band" hidden>
+            <div id="audio-selection" class="audio-switch" role="group" aria-label="Room audio">
+                <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
+                <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental<small id="audio-instrumental-status" hidden></small></button>
+            </div>
+            <label id="audio-auto" class="audio-auto" hidden><input id="audio-auto-switch" type="checkbox" disabled> Switch to Instrumental when it’s ready</label>
+        </div>
         <div id="player-pages" role="tablist" aria-label="Song controls">
             <button id="control-tab-0" type="button" role="tab" aria-controls="control-panel-0" aria-selected="false" tabindex="-1">Playback</button>
             <button id="control-tab-1" type="button" role="tab" aria-controls="control-panel-1" aria-selected="true">Sound</button>
@@ -93,10 +100,6 @@
                     </div>
                 </div>
                 <div class="control-group">
-                    <div id="audio-selection" class="pair" role="group" aria-label="Shared audio" hidden>
-                        <button id="audio-original" type="button" aria-pressed="true" disabled>Original</button>
-                        <button id="audio-instrumental" type="button" aria-pressed="false" disabled>Instrumental</button>
-                    </div>
                     <div class="row"><label for="volume"><strong>Room volume</strong></label><input class="grow" id="volume" type="range" min="0" max="100" value="100" disabled><output id="volume-value" for="volume">100%</output></div>
                     <div id="normalization-control" class="block" data-host hidden>
                         <label><input id="normalization" type="checkbox" checked disabled> Automatic loudness leveling</label>

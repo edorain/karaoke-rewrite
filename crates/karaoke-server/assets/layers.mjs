@@ -44,6 +44,7 @@ function setReveal(amount) {
     updateContentTouch();
     controls.inert = !playerOpen;
     pick("player-pages").inert = !playerOpen;
+    pick("audio-band").inert = !playerOpen;
 }
 
 function setPlayer(open, animate = true, snap = false) {
@@ -56,7 +57,7 @@ function setPlayer(open, animate = true, snap = false) {
     // Keep keyboard focus out of whichever layer just became inert.
     const focused = document.activeElement;
     if (open && foregroundContent.contains(focused)) tabs[controlIndex].focus({ preventScroll: true });
-    else if (!open && (controls.contains(focused) || pick("player-pages").contains(focused))) {
+    else if (!open && [controls, pick("player-pages"), pick("audio-band")].some(layer => layer.contains(focused))) {
         pick("player-toggle").focus({ preventScroll: true });
     }
 }
@@ -234,6 +235,8 @@ window.addEventListener("resize", () => {
     setPlayer(playerOpen, false);
     setControlPage(controlIndex);
 });
+// The audio switch grows when its checkbox appears, which moves the tabs and shrinks the pages.
+if (globalThis.ResizeObserver) new ResizeObserver(() => setReveal(reveal)).observe(pick("audio-band"));
 document.addEventListener("keydown", event => {
     if (document.querySelector("dialog[open]")) return;
     if (event.key === "Escape" && playerOpen) setPlayer(false);
