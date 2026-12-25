@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use crate::queue::{Applied, CurrentEntry, Event, QueueEntry, Rejection, State};
+use crate::queue::{
+    Applied, CurrentEntry, Event, PendingEntry, QueueEntry, Rejection, Skipped, State,
+};
 use crate::{PlayToken, Playback, PlaybackObservation, Volume};
 
 use super::commit;
@@ -83,10 +85,60 @@ pub(super) fn start_if_idle(state: &mut State, events: &mut Vec<Event>) -> Resul
 }
 
 pub(super) fn skip(state: &mut State) -> Result<Vec<Event>, Rejection> {
-    if state.current().is_none() {
+    let current = state
+        .current()
+        .ok_or(Rejection::InvalidPlaybackState)?
+        .entry
+        .clone();
+    let position = state.playback.position().unwrap_or_default();
+    let event = advance(state)?;
+    state.skipped = Some(Skipped {
+        entry: current,
+        position,
+        replacement: state.current().map(|current| current.play_token),
+    });
+    Ok(vec![event])
+}
+
+/// Reloads the skipped song and returns its replacement, if any, to the front of the queue.
+///
+/// Clients add the skipped song before loading it and re-add the replacement afterwards, so the
+/// batch replays with the same checks as an ordinary add and load.
+pub(super) fn undo_skip(state: &mut State) -> Result<Vec<Event>, Rejection> {
+    if state.undo_skip_position().is_none() {
         return Err(Rejection::InvalidPlaybackState);
     }
-    Ok(vec![advance(state)?])
+    let skipped = state
+        .skipped
+        .take()
+        .ok_or(Rejection::InvalidPlaybackState)?;
+    if !state.has_song(&skipped.entry.song) {
+        return Err(Rejection::UnknownSong);
+    }
+    let replacement = state.current().map(|current| current.entry.clone());
+    let mut events = vec![Event::EntryAdded(pending(&skipped.entry))];
+    events.push(load(state, skipped.entry)?);
+    if let Some(replacement) = replacement {
+        let entry = pending(&replacement);
+        state.pending.insert(0, entry.clone());
+        events.push(Event::EntryAdded(entry));
+        if state.pending.len() > 1 {
+            events.push(Event::EntryReordered {
+                entry: replacement.id,
+                after: None,
+            });
+        }
+    }
+    Ok(events)
+}
+
+fn pending(entry: &QueueEntry) -> PendingEntry {
+    PendingEntry {
+        id: entry.id,
+        song: Some(entry.song.clone()),
+        title: entry.title.clone(),
+        singer: entry.singer,
+    }
 }
 
 pub(super) fn restart(state: &mut State) -> Result<Vec<Event>, Rejection> {

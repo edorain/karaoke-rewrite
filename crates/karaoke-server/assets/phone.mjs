@@ -81,6 +81,7 @@ const noticeAction = pick("notice-action");
 const noticeClose = pick("notice-close");
 const songTitles = new Map();
 let noticeTimer;
+let skippedTitle = "";
 const queueRows = pick("queue-entries");
 const queueMotion = matchMedia("(prefers-reduced-motion: no-preference)");
 const queueCount = pick("queue-count");
@@ -268,29 +269,41 @@ function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
 }
 
-// One toast for every notice. "Added" closes after 4.5 s and offers Queue;
-// warnings and errors use the error colour, stay 8 s and can be closed sooner.
+// One toast for every notice. "Added" closes after 4.5 s and offers Queue, "Skipped" stays 8 s
+// and offers Undo; warnings and errors use the error colour, stay 8 s and can be closed sooner.
 const NOTICE_ADDED_MS = 4500;
-const NOTICE_ERROR_MS = 8000;
+const NOTICE_LONG_MS = 8000;
+const noticeActions = {
+    queue: { label: () => t("Queue"), go: "line", ms: NOTICE_ADDED_MS },
+    undoSkip: { label: () => t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: NOTICE_LONG_MS },
+};
+let noticeRun = null;
 
-function showNotice(message, withQueueShortcut = false) {
+function showNotice(message, actionName = null) {
+    const action = noticeActions[actionName] ?? null;
     clearTimeout(noticeTimer);
     write(noticeText, message);
-    noticeAction.hidden = !withQueueShortcut;
-    noticeClose.hidden = withQueueShortcut;
-    notice.classList.toggle("error", !withQueueShortcut);
-    notice.hidden = !message;
-    if (message) {
-        noticeTimer = setTimeout(() => { notice.hidden = true; }, withQueueShortcut ? NOTICE_ADDED_MS : NOTICE_ERROR_MS);
+    noticeAction.hidden = !action;
+    noticeClose.hidden = Boolean(action);
+    if (action) {
+        write(noticeAction, action.label());
+        if (action.go) noticeAction.dataset.go = action.go;
+        else delete noticeAction.dataset.go;
     }
+    noticeRun = action?.run ?? null;
+    notice.classList.toggle("error", !action);
+    notice.hidden = !message;
+    if (message) noticeTimer = setTimeout(() => { notice.hidden = true; }, action?.ms ?? NOTICE_LONG_MS);
 }
 
-function showAdded(intent) {
+function showAccepted(intent) {
     if (intent.type === "add_to_queue") {
         const title = songTitles.get(intent.song_id) ?? intent.song_id;
-        showNotice(t("Added · {title}", { title }), true);
+        showNotice(t("Added · {title}", { title }), "queue");
     } else if (intent.type === "request_download_and_queue") {
-        showNotice(t("Downloading · In queue"), true);
+        showNotice(t("Downloading · In queue"), "queue");
+    } else if (intent.type === "skip") {
+        showNotice(skippedTitle ? t("Skipped · {title}", { title: skippedTitle }) : t("Skipped"), "undoSkip");
     }
 }
 
@@ -1265,7 +1278,7 @@ const session = createSessionClient({
         syncControls();
     },
     onNotice: message => showNotice(t(message)),
-    onAccepted: showAdded,
+    onAccepted: showAccepted,
     onNewSession() {
         rememberDownloadDismissal(null);
         downloadProgress = null;
@@ -1277,6 +1290,10 @@ const session = createSessionClient({
         if (["set_normalization_parameter", "reset_normalization"].includes(intent?.type)) renderNormalizationSettings();
         if (["seek", "set_practice_loop", "clear_practice_loop"].includes(intent?.type)) renderSeek();
         if (["select_subtitle", "set_lyric_offset"].includes(intent?.type)) renderSubtitles();
+        if (intent?.type === "undo_skip") {
+            showNotice(t("Couldn’t undo the skip. The next song has already moved on."));
+            return true;
+        }
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
@@ -1544,7 +1561,16 @@ for (const slider of [loopStart, loopEnd]) {
 
 pause.addEventListener("click", () => dispatch({ type: view.playback.type === "paused" ? "resume" : "pause" }));
 restart.addEventListener("click", () => dispatch({ type: "restart" }));
-skip.addEventListener("click", () => dispatch({ type: "skip" }));
+skip.addEventListener("click", () => {
+    skippedTitle = view?.playback.entry?.title ?? "";
+    dispatch({ type: "skip" });
+});
+noticeAction.addEventListener("click", () => {
+    if (!noticeRun) return;
+    const run = noticeRun;
+    showNotice("");
+    run();
+});
 
 entryUp.addEventListener("click", () => {
     const pending = view.pending;

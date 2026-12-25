@@ -49,6 +49,7 @@ pub fn apply(state: &State, command: Command, ctx: &Ctx) -> Result<Applied, Reje
             }
         }
         Command::Skip => playback::skip(&mut next)?,
+        Command::UndoSkip => playback::undo_skip(&mut next)?,
         Command::Restart => playback::restart(&mut next)?,
         Command::Pause => playback::pause(&mut next)?,
         Command::Resume => playback::resume(&mut next)?,
@@ -141,6 +142,7 @@ const fn requires_host(command: &Command) -> bool {
         | Command::RenameSelf(_)
         | Command::SelectPicture(_)
         | Command::Skip
+        | Command::UndoSkip
         | Command::Restart
         | Command::Pause
         | Command::Resume

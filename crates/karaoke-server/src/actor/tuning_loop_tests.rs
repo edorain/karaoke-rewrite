@@ -157,3 +157,51 @@ fn a_seek_outside_the_loop_ends_it_and_a_seek_inside_keeps_it() {
     );
     assert_eq!(shown(&scenario), Some((2_000, 12_000)));
 }
+
+#[test]
+fn undoing_a_skip_reloads_the_song_and_seeks_back_to_where_it_was() {
+    let mut scenario = Scenario::loading();
+    let guest = scenario.guest;
+    let mut seeks = with_duration(&mut scenario);
+    scenario
+        .session
+        .player_observed(PlaybackObservation::Position {
+            token: scenario.token,
+            elapsed: Duration::from_secs(9),
+        });
+    send(&mut scenario.session, guest, 2, Intent::Skip);
+    assert!(
+        scenario.session.state.current().is_none(),
+        "the room is quiet"
+    );
+    send(&mut scenario.session, guest, 3, Intent::UndoSkip);
+    let current = scenario
+        .session
+        .state
+        .current()
+        .expect("the song is back")
+        .play_token;
+    assert_ne!(current, scenario.token);
+    assert!(seeks.try_recv().is_err(), "the seek waits for the new load");
+    scenario
+        .session
+        .player_observed(PlaybackObservation::Loaded(current));
+    scenario
+        .session
+        .seek_duration(current, Duration::from_secs(20));
+    let resume = seeks.try_recv().expect("the undone song resumes");
+    assert_eq!(
+        (resume.token, resume.position),
+        (current, Duration::from_secs(9))
+    );
+    scenario
+        .session
+        .seek_duration(current, Duration::from_secs(21));
+    assert!(seeks.try_recv().is_err(), "it resumes once");
+    send(&mut scenario.session, guest, 4, Intent::UndoSkip);
+    reject(
+        &mut scenario.guest_frames,
+        4,
+        WireRejection::InvalidPlaybackState,
+    );
+}

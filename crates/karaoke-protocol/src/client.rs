@@ -138,6 +138,8 @@ pub enum Intent {
     },
     /// Advance past the current song.
     Skip,
+    /// Brings back the song that the last skip moved past, while its replacement is current.
+    UndoSkip,
     /// Reload the current song.
     Restart,
     /// Pause playback.
@@ -273,6 +275,7 @@ impl Intent {
             | Self::RenameSelf { .. }
             | Self::SelectPicture { .. }
             | Self::Skip
+            | Self::UndoSkip
             | Self::Restart
             | Self::Pause
             | Self::Resume
@@ -297,6 +300,7 @@ impl Intent {
             Self::ClearQueue
             | Self::RescanLibrary
             | Self::Skip
+            | Self::UndoSkip
             | Self::Restart
             | Self::Pause
             | Self::Resume
@@ -366,6 +370,7 @@ impl TryFrom<Intent> for Command {
             Intent::SelectPicture { picture } => Self::SelectPicture(valid_picture(picture)?),
             Intent::RenameSelf { name } => Self::RenameSelf(valid_name(name)?),
             Intent::Skip => Self::Skip,
+            Intent::UndoSkip => Self::UndoSkip,
             Intent::Restart => Self::Restart,
             Intent::Pause => Self::Pause,
             Intent::Resume => Self::Resume,

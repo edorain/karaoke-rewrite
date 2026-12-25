@@ -149,6 +149,7 @@ impl Session {
             | Intent::RenameSelf { .. }
             | Intent::SelectPicture { .. }
             | Intent::Skip
+            | Intent::UndoSkip
             | Intent::Restart
             | Intent::Pause
             | Intent::Resume

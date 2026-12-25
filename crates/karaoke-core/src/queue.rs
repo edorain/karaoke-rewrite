@@ -191,6 +191,8 @@ pub enum Command {
     RescanLibrary,
     /// Advances past the current song.
     Skip,
+    /// Brings back the song that the last skip moved past, while its replacement is still current.
+    UndoSkip,
     /// Reloads the current request from the start.
     Restart,
     /// Pauses playing media.
@@ -339,6 +341,15 @@ pub struct State {
     volume: Option<Volume>,
     join_qr: bool,
     pending: Vec<PendingEntry>,
+    skipped: Option<Skipped>,
+}
+
+/// The song that the last skip moved past, kept so that the skip can be undone once.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Skipped {
+    entry: QueueEntry,
+    position: Duration,
+    replacement: Option<PlayToken>,
 }
 
 impl State {
@@ -363,6 +374,7 @@ impl State {
             volume: None,
             join_qr: false,
             pending: Vec::new(),
+            skipped: None,
         }
     }
 
@@ -448,6 +460,17 @@ impl State {
             return Err(Rejection::SongInUse);
         }
         Ok(())
+    }
+
+    /// Where an undone skip would resume, while the last skip can still be undone.
+    #[must_use]
+    pub fn undo_skip_position(&self) -> Option<Duration> {
+        self.skipped
+            .as_ref()
+            .filter(|skipped| {
+                skipped.replacement == self.current().map(|current| current.play_token)
+            })
+            .map(|skipped| skipped.position)
     }
 
     /// Returns the request selected for playback, if any.

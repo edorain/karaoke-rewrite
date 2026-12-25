@@ -12,6 +12,8 @@ use crate::player_worker::SeekRequest;
 pub(super) struct Seek {
     pub(super) worker: Option<mpsc::Sender<SeekRequest>>,
     range: Option<(PlayToken, u64)>,
+    /// Where an undone skip resumes once its new load reports a duration.
+    resume: Option<(PlayToken, Duration, ConnectionId)>,
 }
 
 impl Session {
@@ -29,6 +31,15 @@ impl Session {
             .range
             .filter(|(generation, _)| *generation == token)
             .map(|(_, duration_ms)| duration_ms)
+    }
+
+    pub(super) fn resume_after_load(
+        &mut self,
+        token: PlayToken,
+        position: Duration,
+        connection: ConnectionId,
+    ) {
+        self.seek.resume = (!position.is_zero()).then_some((token, position, connection));
     }
 
     pub(super) fn seek_duration(&mut self, token: PlayToken, length: Duration) {
@@ -58,6 +69,14 @@ impl Session {
                 .collect();
             for id in dropped {
                 self.disconnect(id);
+            }
+        }
+        if let Some((resume, position, connection)) = self.seek.resume.take()
+            && resume == token
+        {
+            let position_ms = u64::try_from(position.as_millis()).unwrap_or(u64::MAX);
+            if let Err(reason) = self.request_seek(connection, token, position_ms) {
+                debug!(?reason, "undone skip starts from the beginning");
             }
         }
     }

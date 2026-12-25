@@ -595,6 +595,9 @@ impl Session {
         };
         let adding = matches!(command, Command::AddToQueue(_));
         let rescanning = matches!(command, Command::RescanLibrary);
+        let resume = matches!(command, Command::UndoSkip)
+            .then(|| self.state.undo_skip_position())
+            .flatten();
         let entry_id = self.last_entry.checked_add(1).map(EntryId::new);
         let applied = apply(
             &self.state,
@@ -625,10 +628,24 @@ impl Session {
                     self.last_entry = entry.get();
                 }
                 let revision = applied.state.revision().get();
-                self.publish(applied);
+                self.publish_resuming(applied, resume, id);
                 Outcome::Accepted(revision)
             }
             Err(reason) => Outcome::Rejected(reason.into()),
+        }
+    }
+
+    /// Publishes an accepted change; after an undone skip, the new load resumes where it was.
+    fn publish_resuming(
+        &mut self,
+        applied: Applied,
+        resume: Option<Duration>,
+        id: ConnectionId,
+    ) {
+        let resumed = applied.state.current().map(|current| current.play_token);
+        self.publish(applied);
+        if let (Some(position), Some(token)) = (resume, resumed) {
+            self.resume_after_load(token, position, id);
         }
     }
 
