@@ -602,7 +602,8 @@ exec mpv "$@"
     await host.viewport(390, 844);
     await maya.viewport(390, 844);
     await checkCard(alex);
-    await alex.wait(ticket("find-ticket", "On the mic", "Room is quiet"));
+    assert.equal(await alex.js("document.querySelector('#find-ticket')"), null, "Songs has no ticket");
+    await alex.wait("document.querySelector('#line-ticket').hidden");
     await checkPressFeedback(alex);
     await alex.tap("#search");
     await alex.viewport(320, 360);
@@ -630,11 +631,10 @@ exec mpv "$@"
     await add(alex, "First");
     await alex.wait("!document.querySelector('#pause').disabled");
     await search(alex, "");
-    await alex.wait(ticket("find-ticket", "Your turn", "First"));
+    await alex.wait(ticket("line-ticket", "Your turn", "First"));
     await add(maya, "Second");
     await waitQueue(maya, ["Second"]);
     await search(maya, "");
-    await maya.wait(ticket("find-ticket", "Your next song", "Second"));
     await showCard(maya, "line");
     await maya.wait(ticket("line-ticket", "On the mic · Alex", "First"));
     assert.equal(await maya.js("document.querySelector('#queue-entries small.mine').textContent"), "You");
