@@ -135,6 +135,19 @@ impl MpvPlayer {
         Ok(())
     }
 
+    /// Draws a room notice over the current song, or removes it.
+    ///
+    /// The notice uses its own overlay slot beside the join QR and exit prompt.
+    ///
+    /// # Errors
+    /// Returns an error if no song is loaded or mpv rejects the overlay.
+    pub fn set_notice(&mut self, drawing: Option<&str>) -> io::Result<()> {
+        let engine = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        self.runtime
+            .block_on(engine.exchange(notice_command(drawing)))?;
+        Ok(())
+    }
+
     /// Presents the idle join screen using a supervised, paused background.
     /// It has no active song generation and is stopped before loading a song.
     /// # Errors
@@ -492,6 +505,23 @@ fn qr_command(drawing: Option<&str>) -> Value {
             json!([
                 "osd-overlay",
                 42_i32,
+                "ass-events",
+                data,
+                1280_i32,
+                720_i32,
+                1_i32
+            ])
+        },
+    )
+}
+
+fn notice_command(drawing: Option<&str>) -> Value {
+    drawing.map_or_else(
+        || json!(["osd-overlay", 44_i32, "none", ""]),
+        |data| {
+            json!([
+                "osd-overlay",
+                44_i32,
                 "ass-events",
                 data,
                 1280_i32,

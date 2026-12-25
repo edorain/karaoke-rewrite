@@ -774,3 +774,61 @@ fn make_lyric_fixtures(root: &std::path::Path) {
     fs::write(root.join("sample.ko.ass"), ass).unwrap();
     fs::write(root.join("sample.zh.ssa"), ass).unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires mpv, FFmpeg and local IPC support"]
+async fn real_mpv_accepts_a_room_notice_beside_the_join_qr() {
+    use karaoke_core::{ClientId, PlayToken};
+    use karaoke_player::{MpvPlayer, Player, PlayerEvent};
+
+    use crate::tv_notices::{Notice, Place, drawing};
+    let runtime = tokio::runtime::Handle::current();
+    let mut tasks = JoinSet::new();
+    tasks.spawn_blocking(move || {
+        let root = tempfile::tempdir().unwrap();
+        make_video(root.path());
+        let mut player = MpvPlayer::new(
+            runtime,
+            MpvOptions {
+                output: MpvOutput::Headless,
+                ..MpvOptions::default()
+            },
+        );
+        let token = PlayToken::new(1);
+        player.load(&root.path().join("sample.mp4"), token).unwrap();
+        assert_eq!(next_engine_event(&mut player), PlayerEvent::Loaded(token));
+        let qr = crate::web::join_qr_overlay("http://192.0.2.2:8787")
+            .unwrap()
+            .unwrap();
+        player.set_join_qr(Some(&qr)).unwrap();
+        let notice = drawing(&Notice::Added {
+            singer: ClientId::new(1),
+            name: "Mei".to_owned(),
+            count: 1,
+            title: "海阔天空 {test}".to_owned(),
+            place: Place::InLine(2),
+        });
+        player.set_notice(Some(&notice)).unwrap();
+        player.play().unwrap();
+        player.set_notice(None).unwrap();
+        loop {
+            match next_engine_event(&mut player) {
+                PlayerEvent::Ended(ended) => {
+                    assert_eq!(ended, token, "the song reaches its own end");
+                    break;
+                }
+                PlayerEvent::Error { .. } => panic!("the notice disrupted playback"),
+                PlayerEvent::Loaded(_)
+                | PlayerEvent::Position { .. }
+                | PlayerEvent::Duration { .. }
+                | PlayerEvent::SkipRequested(_) => {}
+            }
+        }
+        player.stop().unwrap();
+    });
+    timeout(Duration::from_secs(25), tasks.join_next())
+        .await
+        .expect("playback with a notice is bounded")
+        .expect("mpv test task was spawned")
+        .expect("mpv test task succeeds");
+}

@@ -22,7 +22,7 @@ pub(super) async fn drive(
     }
 }
 
-fn dispatch(session: &mut Session, message: Message) {
+pub(super) fn dispatch(session: &mut Session, message: Message) {
     match message {
         Message::Join {
             role,
@@ -71,7 +71,7 @@ fn dispatch(session: &mut Session, message: Message) {
         Message::AudioFinished(token, mode, success) => {
             session.audio_finished(token, mode, success);
         }
-        Message::SeekDuration(token, duration) => session.seek_duration(token, duration),
+        Message::SeekDuration(token, duration) => session.media_length(token, duration),
         Message::SeekFailed(request) => session.seek_failed(request),
         Message::Loudness(message) => session.loudness_message(message),
         Message::TuningFinished(request, success) => session.tuning_finished(request, success),
