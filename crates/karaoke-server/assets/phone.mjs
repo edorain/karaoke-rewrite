@@ -97,6 +97,7 @@ const entryRemove = pick("entry-remove");
 const clearQueue = pick("clear-queue");
 const clearQueueDialog = pick("clear-queue-dialog");
 const search = pick("search");
+const searchClear = pick("search-clear");
 const librarySort = pick("library-sort");
 const libraryFolder = pick("library-folder");
 const libraryCount = pick("library-count");
@@ -132,12 +133,6 @@ const downloadCaptions = pick("download-captions");
 const downloadQualityNames = { best: t("Best available"), up_to_720p: t("Up to 720p"), up_to_360p: t("Up to 360p") };
 const downloadForm = pick("download-form");
 const downloadSubmit = pick("download-submit");
-const downloadBanner = pick("download-banner");
-const downloadStatus = pick("download-status");
-const downloadVideo = pick("download-video");
-const downloadAnnouncement = pick("download-announcement");
-const openDownloadDetails = pick("open-download-details");
-const dismissDownload = pick("dismiss-download");
 const downloadDetails = pick("download-details");
 const downloadDescription = pick("download-description");
 const retryDownload = pick("retry-download");
@@ -208,13 +203,18 @@ let committedName = "";
 let downloadProgress = null;
 let downloadCopy = null;
 let rejectedDownload = null;
+let rejectionCount = 0;
 let downloadRetryIntent = null;
-const dismissedDownloadKey = "karaoke.dismissedDownload";
-let dismissedDownload = null;
+// A download outcome is shown once in the toast. The tab remembers the last outcome the
+// participant has seen (a success that was shown, or a failure they closed), so reconnects and
+// reloads do not repeat it.
+const seenDownloadKey = "karaoke.seenDownload";
+let seenDownload = null;
+let shownDownload = null;
 try {
-    dismissedDownload = sessionStorage.getItem(dismissedDownloadKey);
+    seenDownload = sessionStorage.getItem(seenDownloadKey);
 } catch {
-    // Keep dismissal in memory when browser storage is unavailable.
+    // Keep the memory in this page when browser storage is unavailable.
 }
 
 
@@ -229,7 +229,15 @@ const showNotice = createToast({
     close: noticeClose,
     actions: {
         queue: { label: t("Queue"), go: "line", ms: 4500 },
-        undoSkip: { label: t("Undo"), run: () => dispatch({ type: "undo_skip" }), ms: 8000 },
+        undoSkip: { label: t("Undo"), run: () => { showNotice(""); dispatch({ type: "undo_skip" }); }, ms: 8000 },
+        downloadAdded: { label: t("Queue"), go: "line", ms: 4500 },
+        downloadIssue: {
+            label: t("Details"),
+            tone: "error",
+            run: () => downloadDetails.showModal(),
+            onClose: () => rememberDownloadSeen(downloadKey()),
+            ms: null,
+        },
     },
 });
 
@@ -254,6 +262,8 @@ function dispatch(intent, expectedRevision = null) {
     } : intent;
     const sent = session.command(command, expectedRevision);
     if (sent) showNotice("");
+    // A requested download leaves the search empty, ready for the next song.
+    if (sent && intent.type === "download_and_queue") setSearch("");
     return sent;
 }
 
@@ -266,13 +276,17 @@ function describeDownloadCopy(copy) {
 }
 
 
+function downloadKey() {
+    if (rejectedDownload) return rejectedDownload.key;
+    return downloadProgress ? `${downloadProgress.job_id}:${downloadProgress.status}` : null;
+}
+
 function renderDownload() {
     const status = downloadProgress?.status;
     const message = rejectedDownload?.message ?? downloadMessages[status] ?? "";
     const copy = rejectedDownload?.copy ?? downloadCopy;
     const hasIssue = Boolean(rejectedDownload || downloadIssues.has(status));
     const succeeded = !rejectedDownload && status === "succeeded";
-    const dismissed = succeeded && dismissedDownload === String(downloadProgress.job_id);
     downloadRetryIntent = rejectedDownload ? rejectedDownload.retry : null;
     if (!rejectedDownload && copy && (status === "failed" || status === "timed_out")) {
         downloadRetryIntent = {
@@ -282,26 +296,25 @@ function renderDownload() {
             captions: copy.captions,
         };
     }
-    downloadBanner.hidden = !message || dismissed;
-    openDownloadDetails.hidden = !hasIssue;
-    dismissDownload.hidden = !succeeded || dismissed;
-    downloadVideo.hidden = !copy?.video_id;
-    write(downloadStatus, message);
-    write(downloadAnnouncement, dismissed ? "" : message);
-    write(downloadVideo, copy?.video_id ? t("YouTube video {id}", { id: copy.video_id }) : "");
     write(downloadDescription, copy ? `${message} ${describeDownloadCopy(copy)}` : message);
     retryDownload.hidden = !downloadRetryIntent;
     if (!hasIssue && downloadDetails.open) downloadDetails.close();
+    const key = downloadKey();
+    if ((succeeded || hasIssue) && key !== shownDownload && key !== seenDownload) {
+        shownDownload = key;
+        showNotice(message, succeeded ? "downloadAdded" : "downloadIssue");
+        if (succeeded) rememberDownloadSeen(key);
+    }
     syncDownloadControls();
 }
 
-function rememberDownloadDismissal(jobId) {
-    dismissedDownload = jobId;
+function rememberDownloadSeen(key) {
+    if (!key || key.startsWith("rejected:")) return;
+    seenDownload = key;
     try {
-        if (jobId === null) sessionStorage.removeItem(dismissedDownloadKey);
-        else sessionStorage.setItem(dismissedDownloadKey, jobId);
+        sessionStorage.setItem(seenDownloadKey, key);
     } catch {
-        // The current page can still hide the banner.
+        // The current page still remembers it.
     }
 }
 
@@ -1050,7 +1063,14 @@ const session = createSessionClient({
     onNotice: message => showNotice(t(message)),
     onAccepted: showAccepted,
     onNewSession() {
-        rememberDownloadDismissal(null);
+        // Job IDs start again in a new server session.
+        seenDownload = null;
+        shownDownload = null;
+        try {
+            sessionStorage.removeItem(seenDownloadKey);
+        } catch {
+            // Nothing stored.
+        }
         downloadProgress = null;
         downloadCopy = null;
         rejectedDownload = null;
@@ -1067,6 +1087,7 @@ const session = createSessionClient({
         if (["set_pitch", "set_tempo", "set_video_offset"].includes(intent?.type)) renderTuning();
         if (intent?.type !== "request_download_and_queue") return false;
         rejectedDownload = {
+            key: `rejected:${++rejectionCount}`,
             message: downloadRejectionMessages[reason] ?? t("Couldn’t request the download."),
             copy: { ...intent, video_id: downloadVideoId(intent.url) },
             retry: ["download_queue_full", "busy", "conflict"].includes(reason) ? intent : null,
@@ -1183,7 +1204,13 @@ const session = createSessionClient({
 originalAudio.addEventListener("click", () => selectAudio("original"));
 instrumentalAudio.addEventListener("click", () => selectAudio("instrumental"));
 
+function setSearch(value) {
+    search.value = value;
+    search.dispatchEvent(new Event("input"));
+}
+
 search.addEventListener("input", () => {
+    searchClear.hidden = !search.value;
     clearTimeout(searchTimer);
     browseRequest?.abort();
     nextOffset = null;
@@ -1193,6 +1220,10 @@ search.addEventListener("input", () => {
     write(libraryStatus, t("Searching…"));
     resetYoutube();
     searchTimer = setTimeout(() => browse(), 180);
+});
+searchClear.addEventListener("click", () => {
+    setSearch("");
+    search.focus();
 });
 pick("search-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -1224,14 +1255,6 @@ downloadSubmit.addEventListener("click", () => {
     if (link) dispatch({ type: "download_and_queue", url: link });
 });
 
-openDownloadDetails.addEventListener("click", () => downloadDetails.showModal());
-dismissDownload.addEventListener("click", () => {
-    if (rejectedDownload || downloadProgress?.status !== "succeeded") return;
-    const hadFocus = document.activeElement === dismissDownload;
-    rememberDownloadDismissal(String(downloadProgress.job_id));
-    renderDownload();
-    if (hadFocus) document.querySelector("nav [aria-current]")?.focus({ preventScroll: true });
-});
 retryDownload.addEventListener("click", () => {
     if (downloadRetryIntent && dispatch(downloadRetryIntent)) downloadDetails.close();
 });

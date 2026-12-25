@@ -15,7 +15,7 @@ h1{font-size:clamp(33px,9vw,43px);letter-spacing:-.065em;line-height:1.06;margin
 h2{font-size:20px;letter-spacing:-.04em}
 small,.hint{display:block;color:var(--muted);font-size:14px;font-weight:450;margin-top:3px}
 strong,small,p{overflow-wrap:anywhere}
-header,.row,.between,.pair,nav,.brand,.search,.stamp,.download-banner,.profile-card{display:flex;align-items:center;gap:12px}
+header,.row,.between,.pair,nav,.brand,.search,.stamp,.profile-card{display:flex;align-items:center;gap:12px}
 header,.between{justify-content:space-between}
 .brand{font-size:21px;letter-spacing:-.055em;font-weight:900;gap:7px}
 .mark{display:flex;align-items:center;gap:3px;transform:rotate(-12deg)}
@@ -30,14 +30,20 @@ header,.between{justify-content:space-between}
 .search{background:#211e2b;border:2px solid var(--rule);padding:0 14px;box-shadow:0 4px #0e0c13;border-radius:18px;margin-bottom:12px;gap:9px}
 .search:focus-within{border-color:#693dd2;box-shadow:0 4px #693dd2}
 .search input{height:55px;width:100%;min-width:0;outline:0}
+.search input::-webkit-search-cancel-button{display:none}
+.search-clear{flex:none;width:44px;min-height:44px;padding:0;border-radius:12px;color:var(--muted);font-size:18px}
+#youtube{margin:0 0 16px}
 svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .symbols{position:absolute;width:0;height:0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .rows{list-style:none;margin:0;padding:0}
-.row{padding:14px 0;border-bottom:1px solid var(--rule)}
+.row{padding:14px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap}
 .grow,.row-text{flex:1;min-width:0}
 .row strong,.row-text{display:block;line-height:1.23;letter-spacing:-.025em;font-size:17px;font-weight:700}
-.row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* The title keeps at least 7rem; on a narrow screen the actions (such as the host's Rename,
+   Delete and Add) move under it instead of squeezing it. */
+.row>.row-text{flex:1 1 7rem}
+.row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .row-actions button,.add,.soft{background:var(--soft);font-size:14px}
 .add-song,.add{border-radius:25px;min-width:70px}
 .ticket{position:relative;background:var(--gold);color:#222039;display:flex;align-items:center;gap:14px;padding:16px 19px;border-radius:16px;width:100%;text-align:left;margin:18px 0 24px;overflow:hidden}
@@ -122,7 +128,6 @@ dialog input[type=search],dialog input[type=text],dialog select{width:100%}
 #join-qr{display:flex;align-items:center;justify-content:center;gap:8px}
 #join-qr[aria-pressed=true]{background:var(--gold);color:#222039}
 /* DWF01: the requester's download stays in view while the card's list scrolls. */
-.download-banner{position:sticky;top:0;z-index:2;background:var(--panel);border-radius:16px;padding:10px 12px;margin-top:12px;font-size:14px}
 #notice{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));width:min(92%,480px);left:50%;transform:translateX(-50%);background:#c7f2d8;color:#202d27;z-index:22;padding:14px;border-radius:16px;box-shadow:0 6px 25px #22203922}
 #notice.error{background:#ffd6cc;color:#3b1510}
 .notice-close{flex:none;width:44px;min-height:44px;padding:0;border-radius:12px;font-size:18px;background:#3b151014}

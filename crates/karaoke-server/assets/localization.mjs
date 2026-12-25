@@ -57,6 +57,7 @@ const chinese = {
     "Add": "添加",
     "Add {title}": "添加 {title}",
     "Added · {title}": "已添加 · {title}",
+    "Clear search": "清除搜索",
     "Skipped · {title}": "已跳过 · {title}",
     "Skipped": "已跳过",
     "Undo": "撤销",
