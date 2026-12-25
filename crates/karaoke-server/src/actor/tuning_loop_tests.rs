@@ -110,3 +110,50 @@ fn a_new_load_clears_the_loop_and_it_is_never_remembered() {
     );
     assert_eq!(shown(&scenario), None);
 }
+
+fn seek(scenario: &mut Scenario, connection: ConnectionId, id: u64, position_ms: u64) {
+    send(
+        &mut scenario.session,
+        connection,
+        id,
+        Intent::Seek {
+            play_token: scenario.token.get(),
+            position_ms,
+        },
+    );
+}
+
+#[test]
+fn a_seek_outside_the_loop_ends_it_and_a_seek_inside_keeps_it() {
+    let mut scenario = Scenario::loading();
+    let guest = scenario.guest;
+    let mut seeks = with_duration(&mut scenario);
+    set_loop(&mut scenario, guest, 2, (2_000, 12_000));
+    let request = scenario.worker.try_recv().unwrap();
+    scenario.session.tuning_finished(request, true);
+
+    seek(&mut scenario, guest, 3, 4_000);
+    assert_eq!(seeks.try_recv().unwrap().position, Duration::from_secs(4));
+    assert!(
+        scenario.worker.try_recv().is_err(),
+        "a seek inside the loop leaves it alone"
+    );
+
+    seek(&mut scenario, guest, 4, 15_000);
+    assert_eq!(seeks.try_recv().unwrap().position, Duration::from_secs(15));
+    let clear = scenario.worker.try_recv().unwrap();
+    assert_eq!(clear.change, PitchTempoChange::Loop(None));
+    scenario.session.tuning_finished(clear, true);
+    assert_eq!(shown(&scenario), None, "the loop ends for everyone");
+
+    set_loop(&mut scenario, guest, 5, (2_000, 12_000));
+    let request = scenario.worker.try_recv().unwrap();
+    scenario.session.tuning_finished(request, true);
+    seek(&mut scenario, guest, 6, 30_000);
+    reject(&mut scenario.guest_frames, 6, WireRejection::InvalidCommand);
+    assert!(
+        scenario.worker.try_recv().is_err(),
+        "an invalid seek leaves the loop in place"
+    );
+    assert_eq!(shown(&scenario), Some((2_000, 12_000)));
+}

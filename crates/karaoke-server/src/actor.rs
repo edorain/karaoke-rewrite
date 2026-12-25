@@ -650,7 +650,7 @@ impl Session {
             position_ms,
         } = *intent
         {
-            self.request_seek(id, PlayToken::new(play_token), position_ms)
+            self.seek_leaving_loop(id, PlayToken::new(play_token), position_ms)
         } else if let Intent::SetNormalization { enabled } = *intent {
             self.set_normalization(enabled)
         } else if let Intent::SetNormalizationParameter { parameter, value } = *intent {

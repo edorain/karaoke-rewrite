@@ -272,6 +272,28 @@ impl Session {
         Ok(())
     }
 
+    /// Seeks, first ending a practice loop that the target lies outside (LOOP02).
+    pub(super) fn seek_leaving_loop(
+        &mut self,
+        connection: ConnectionId,
+        token: PlayToken,
+        position_ms: u64,
+    ) -> Result<(), WireRejection> {
+        let duration_ms = self
+            .seek_duration_ms(token)
+            .ok_or(WireRejection::InvalidPlaybackState)?;
+        if position_ms >= duration_ms {
+            return Err(WireRejection::InvalidCommand);
+        }
+        let outside = self.tuning.practice_loop.is_some_and(|range| {
+            position_ms < u64::from(range.start_ms()) || position_ms >= u64::from(range.end_ms())
+        });
+        if outside {
+            self.request_tuning(connection, token, PitchTempoChange::Loop(None))?;
+        }
+        self.request_seek(connection, token, position_ms)
+    }
+
     pub(super) fn tuning_finished(&mut self, request: TuningRequest, success: bool) {
         if self.tuning.pending != Some(request)
             || self
