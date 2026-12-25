@@ -77,6 +77,10 @@ const joinQrControl = pick("join-qr-control");
 const joinQrStatus = pick("join-qr-status");
 const pictureChoices = document.querySelectorAll(".picture-choice");
 const notice = pick("notice");
+const noticeText = pick("notice-text");
+const noticeAction = pick("notice-action");
+const songTitles = new Map();
+let noticeTimer;
 const queueRows = pick("queue-entries");
 const queueMotion = matchMedia("(prefers-reduced-motion: no-preference)");
 const queueCount = pick("queue-count");
@@ -100,6 +104,7 @@ const renameSongDialog = pick("rename-song-dialog");
 const renameSongTitle = pick("rename-song-title");
 const libraryStatus = pick("library-status");
 const instrumentalAvailability = pick("instrumental-availability");
+const queueSeparator = pick("queue-separator");
 const currentInstrumental = pick("current-instrumental");
 const audioControls = pick("audio-selection");
 const originalAudio = pick("audio-original");
@@ -259,9 +264,21 @@ function write(element, value) {
     if (element.textContent !== value) element.textContent = value;
 }
 
-function showNotice(message) {
-    write(notice, message);
+function showNotice(message, withQueueShortcut = false) {
+    clearTimeout(noticeTimer);
+    write(noticeText, message);
+    noticeAction.hidden = !withQueueShortcut;
     notice.hidden = !message;
+    if (withQueueShortcut) noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
+}
+
+function showAdded(intent) {
+    if (intent.type === "add_to_queue") {
+        const title = songTitles.get(intent.song_id) ?? intent.song_id;
+        showNotice(t("Added · {title}", { title }), true);
+    } else if (intent.type === "request_download_and_queue") {
+        showNotice(t("Downloading · In queue"), true);
+    }
 }
 
 
@@ -750,7 +767,27 @@ function selectAudio(mode) {
     }
 }
 
+function renderQueueSeparator() {
+    if (!isHost() || !live || !view) {
+        queueSeparator.hidden = true;
+        return;
+    }
+    const counts = { waiting: 0, preparing: 0, ready: 0, failed: 0 };
+    for (const entry of view.pending) {
+        const status = instrumentals?.get(entry.song_id) ?? "waiting";
+        if (status in counts) counts[status] += 1;
+    }
+    const text = instrumentals === null
+        ? t("Vocal separator unavailable on this host")
+        : view.pending.length
+            ? t("Vocal separator: {ready} ready, {preparing} preparing, {waiting} waiting, {failed} failed", counts)
+            : t("Vocal separator idle");
+    write(queueSeparator, text);
+    queueSeparator.hidden = false;
+}
+
 function refreshInstrumentals(song) {
+    renderQueueSeparator();
     instrumentalAvailability.hidden = !live || instrumentals !== null;
     renderAudio();
     for (const element of document.querySelectorAll("[data-instrumental-song]")) {
@@ -914,6 +951,7 @@ function renderQueue() {
     write(queueCount, pending.length ? `(${pending.length})` : "");
     write(queueEmpty, t("The queue is empty."));
     queueEmpty.hidden = pending.length > 0;
+    renderQueueSeparator();
 }
 
 function queueSubtitle(entry) {
@@ -973,6 +1011,7 @@ function refreshLoudness(song) {
 
 function renderLibrary(page, offset) {
     const entries = page.songs.map(song => {
+        songTitles.set(song.song_id, song.title);
         const actions = [
             button(t("+ Add"), { type: "add_to_queue", song_id: song.song_id }, t("Add {title}", { title: song.title }), "add-song add"),
         ];
@@ -1214,6 +1253,7 @@ const session = createSessionClient({
         syncControls();
     },
     onNotice: message => showNotice(t(message)),
+    onAccepted: showAdded,
     onNewSession() {
         rememberDownloadDismissal(null);
         downloadProgress = null;

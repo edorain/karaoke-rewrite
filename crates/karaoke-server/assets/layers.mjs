@@ -39,6 +39,12 @@ function setPlayer(open, animate = true, snap = false) {
     foreground.toggleAttribute("data-animate", animate);
     const { collapsed, expanded } = cardPositions();
     setReveal(open ? expanded - collapsed : 0);
+    // Keep keyboard focus out of whichever layer just became inert.
+    const focused = document.activeElement;
+    if (open && foregroundContent.contains(focused)) tabs[controlIndex].focus({ preventScroll: true });
+    else if (!open && (controls.contains(focused) || pick("player-pages").contains(focused))) {
+        pick("player-toggle").focus({ preventScroll: true });
+    }
 }
 
 function setControlPage(index, animate = false) {
@@ -112,7 +118,10 @@ function moveDrag(event) {
     if (!drag.axis) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return;
         drag.axis = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
-        if (drag.axis === "horizontal" && drag.surface === foreground) {
+        // The Now Playing surface is a fixed stage: a vertical drag there scrolls the control page,
+        // and only the card, its grip, the mini player tap, keys and the wheel on the card move the card.
+        if ((drag.axis === "horizontal" && drag.surface === foreground)
+            || (drag.axis === "vertical" && drag.surface === player)) {
             drag = null;
             return;
         }
@@ -186,12 +195,12 @@ for (const surface of [player, foreground]) {
 let wheelTimer;
 player.addEventListener("wheel", event => {
     if (event.target.closest("select")) return;
-    event.preventDefault();
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) {
+        event.preventDefault();
         controls.scrollLeft += event.deltaX || event.deltaY;
         clearTimeout(wheelTimer);
         wheelTimer = setTimeout(() => setControlPage(Math.round(controls.scrollLeft / controls.clientWidth), true), 100);
-    } else if (event.deltaY) setPlayer(event.deltaY < 0);
+    }
 }, { passive: false });
 foreground.addEventListener("wheel", event => {
     if (event.target.closest("select")) return;
@@ -209,10 +218,11 @@ document.addEventListener("keydown", event => {
     if (document.querySelector("dialog[open]")) return;
     if (event.key === "Escape" && playerOpen) setPlayer(false);
     if (playerOpen && event.target.closest("#player") && !event.target.matches("input, select")) {
-        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        const onTab = event.target.matches("[role=tab]");
+        const tabKeys = { ArrowRight: controlIndex + 1, ArrowLeft: controlIndex - 1, Home: 0, End: tabs.length - 1 };
+        if (event.key in tabKeys && (onTab || event.key.startsWith("Arrow"))) {
             event.preventDefault();
-            const onTab = event.target.matches("[role=tab]");
-            setControlPage(controlIndex + (event.key === "ArrowRight" ? 1 : -1), true);
+            setControlPage(tabKeys[event.key], true);
             if (onTab) tabs[controlIndex].focus({ preventScroll: true });
         } else if (event.key === "ArrowUp") {
             event.preventDefault();

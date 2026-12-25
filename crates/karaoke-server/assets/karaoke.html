@@ -222,6 +222,7 @@
                     <button id="line-ticket" type="button" class="ticket" hidden></button>
                     <div class="between"><h2>Up next <span id="queue-count" class="hint"></span></h2><button type="button" class="soft" data-go="find">+ Find songs</button></div>
                     <p id="queue-empty" class="hint">Waiting for the queue</p>
+                    <p id="queue-separator" class="hint" data-host hidden></p>
                     <ol id="queue-entries" class="rows" aria-label="Pending requests"></ol>
                     <ul id="download-jobs" class="rows" aria-label="Active downloads" data-host hidden></ul>
                     <button id="clear-queue" type="button" class="wide soft" aria-haspopup="dialog" disabled>Clear pending songs</button>
@@ -235,7 +236,7 @@
         <button type="button" data-go="find" aria-current="page"><svg aria-hidden="true"><use href="#i-search"/></svg>Songs</button>
         <button type="button" data-go="line"><svg aria-hidden="true"><use href="#i-queue"/></svg>Queue</button>
     </nav>
-    <p id="notice" role="status" hidden></p>
+    <div id="notice" role="status" hidden><span class="between"><strong id="notice-text"></strong><button id="notice-action" type="button" class="dark" data-go="line" hidden>Queue</button></span></div>
 
     <dialog id="session-sheet" class="sheet" aria-labelledby="session-heading">
         <div class="between"><h2 id="session-heading">Your session</h2><button type="button" class="close" aria-label="Close" data-close>✕</button></div>
