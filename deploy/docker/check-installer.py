@@ -210,6 +210,100 @@ class Installer(unittest.TestCase):
         self.assertIn("running", result.stdout.lower())
         self.assertEqual(sum('build' in cmd for cmd in self.commands()), 1)
 
+    def test_repeat_keeps_saved_answers_without_asking(self):
+        library = self.home / "songs"
+        first = self.run_installer(f"{library}\n10.0.0.20\nHDMI-A-1\n3\n\n\n")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        config = self.project / ".env"
+        original = config.read_bytes()
+        # Only the start confirmation remains, so one answer is enough.
+        result = self.run_installer("\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(config.read_bytes(), original)
+        for prompt in ("Song directory [", "LAN address [", "TV output", "Vocal separation [",
+                       "Instrumental cache directory ["):
+            self.assertNotIn(prompt, result.stderr)
+        self.assertIn(f"Keeping song directory: {library}", result.stdout)
+        self.assertIn("Keeping LAN address: 10.0.0.20", result.stdout)
+        self.assertIn("Keeping TV output: HDMI-A-1", result.stdout)
+        self.assertIn("Keeping vocal separation: HTDemucs (CPU)", result.stdout)
+        self.assertIn("Keeping instrumental cache directory:", result.stdout)
+        self.assertIn("--reconfigure", result.stdout)
+        self.assertIn(["docker", "compose", "up", "-d", "--no-build"], self.commands())
+
+    def test_repeat_keeps_roformer_and_still_checks_gpu_and_models(self):
+        models = self.home / "models"
+        models.mkdir()
+        for name in ("mel_band_roformer_instrumental_becruily.ckpt",
+                     "config_mel_band_roformer_instrumental_becruily.yaml"):
+            (models / name).write_text("test")
+        first = self.run_installer(f"\n\n\n\n{models}\n\n\n", GPU="yes", VALID_MODELS="yes")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.log.unlink()
+        result = self.run_installer("\n", GPU="yes", VALID_MODELS="yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Roformer model directory [", result.stderr)
+        self.assertIn("Keeping vocal separation: Mel-Band Roformer", result.stdout)
+        self.assertIn(f"Keeping Roformer model directory: {models}", result.stdout)
+        self.assertTrue(any(cmd[:2] == ["docker", "run"] for cmd in self.commands()))
+        # A saved preset that no longer passes its checks is asked about again.
+        result = self.run_installer("4\n\n", GPU="yes", GPU_CONTAINER_FAIL="yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("CUDA container access failed", result.stderr)
+        self.assertIn("Vocal separation [", result.stderr)
+        self.assertEqual(self.resolved()["karaoke"]["image"], "karaoke:local")
+
+    def test_repeat_keeps_automatic_tv_output(self):
+        first = self.run_installer("\n\n\n\n\n")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        result = self.run_installer("\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("TV output", result.stderr)
+        self.assertIn("Keeping TV output: automatic", result.stdout)
+        self.assertIsNone(self.resolved()["karaoke"]["environment"].get("KARAOKE_MPV_SCREEN"))
+
+    def test_repeat_asks_only_for_missing_or_unusable_settings(self):
+        first = self.run_installer("\n\n\n3\n\n\n")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        config = self.project / ".env"
+        cache = self.home / "other-cache"
+        lines = [line for line in config.read_text().splitlines()
+                 if not line.startswith(("KARAOKE_SEPARATOR_CACHE_DIR=", "KARAOKE_LAN_IP="))]
+        config.write_text("\n".join(lines) + '\nKARAOKE_LAN_IP="172.16.0.9"\n')
+        result = self.run_installer(f"10.0.0.20\n{cache}\n\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Song directory [", result.stderr)
+        self.assertNotIn("Vocal separation [", result.stderr)
+        self.assertIn("Saved LAN address 172.16.0.9 is not available", result.stdout)
+        self.assertIn("LAN address [", result.stderr)
+        self.assertIn("Instrumental cache directory [", result.stderr)
+        services = self.resolved()
+        self.assertEqual(services["guest-publish"]["ports"][0]["host_ip"], "10.0.0.20")
+        self.assertIn(str(cache), [volume["source"] for volume in services["karaoke"]["volumes"]])
+
+    def test_reconfigure_asks_every_question_again(self):
+        first = self.run_installer("\n\n\n\n\n")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        library = self.home / "new-songs"
+        result = self.run_installer(f"{library}\n10.0.0.20\n\n3\n\n\n", "--reconfigure", "--local-build")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for prompt in ("Song directory [", "LAN address [", "TV output", "Vocal separation [",
+                       "Instrumental cache directory ["):
+            self.assertIn(prompt, result.stderr)
+        self.assertNotIn("Keeping", result.stdout)
+        services = self.resolved()
+        self.assertEqual(services["karaoke"]["image"], "karaoke:instrumentals")
+        self.assertEqual(services["karaoke"]["volumes"][0]["source"], str(library))
+        self.assertEqual(services["guest-publish"]["ports"][0]["host_ip"], "10.0.0.20")
+
+    def test_unknown_or_repeated_flags_show_usage(self):
+        for arguments in (("--reconfigure", "--reconfigure"), ("--quiet",)):
+            with self.subTest(arguments=arguments):
+                result = self.run_installer("", *arguments)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Usage: ./install.sh [--local-build] [--reconfigure]", result.stderr)
+                self.assertFalse((self.project / ".env").exists())
+
     def test_missing_desktop_socket_leaves_configuration_untouched(self):
         result = self.run_installer("", WAYLAND_DISPLAY="missing")
         self.assertNotEqual(result.returncode, 0)
