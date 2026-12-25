@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { applyRevision, createSessionClient, installSnapshot, TOKEN_KEY } from "./session.mjs";
+import { barCount, resamplePeaks } from "./waveform.mjs";
 
 const first = { entry_id: 1, song_id: "一.MP4", title: "一 🎤", singer_id: 9 };
 const second = { entry_id: 2, song_id: "Café.mp4", title: "Café", singer_id: 9 };
@@ -259,4 +260,24 @@ test("phone locale prefers a saved supported language and otherwise detects Chin
     assert.equal(english("Queue"), "Queue");
     assert.equal(chinese("Add {title}", { title: "Queue" }), "添加 Queue");
     assert.equal(chinese("Unknown message"), "Unknown message");
+});
+
+test("waveform outlines reach the seek handler without closing the connection", () => {
+    const outlines = [];
+    const { sockets, scheduled } = testClient("saved", { onSeek: frame => outlines.push(frame) });
+    sockets[0].open();
+    sockets[0].receive(welcome());
+    sockets[0].receive(snapshot(3, [first]));
+    const outline = { type: "waveform", protocol_version: 1, play_token: 7, mode: "original", peaks: [0, 50, 100] };
+    sockets[0].receive(outline);
+    assert.deepEqual(outlines, [outline]);
+    assert.equal(scheduled.length, 0);
+});
+
+test("seek bars keep the loudest point they cover and repeat a short outline", () => {
+    assert.deepEqual(resamplePeaks([0, 40, 10, 90, 30, 20], 3), [40, 90, 30]);
+    assert.deepEqual(resamplePeaks([10, 80], 4), [10, 10, 80, 80]);
+    assert.deepEqual(resamplePeaks([], 4), []);
+    assert.equal(barCount(330), 66);
+    assert.equal(barCount(40), 24);
 });

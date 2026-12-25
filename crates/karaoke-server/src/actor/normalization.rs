@@ -430,8 +430,24 @@ impl Session {
             }
             self.publish_loudness_change(job, wire);
             self.update_normalization();
+            self.publish_waveforms(&job.song);
         }
         self.schedule_loudness();
+    }
+
+    /// The measured outline of one audio variant from the current catalog.
+    pub(super) fn measured_waveform(&self, song: &SongId, mode: WireAudioMode) -> Option<Vec<u8>> {
+        let revision = self.state.catalog_revision()?;
+        let peaks = &self
+            .normalization
+            .results
+            .get(&(song.clone(), mode))
+            .filter(|record| record.revision == revision)?
+            .analysis
+            .as_ref()?
+            .measurements
+            .waveform;
+        (!peaks.is_empty()).then(|| peaks.clone())
     }
 
     fn publish_loudness_change(&mut self, job: &Job, analysis: WireLoudness) {

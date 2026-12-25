@@ -1,4 +1,4 @@
-// SEEK01–SEEK03 and LOOP01–LOOP02: both roles seek and share a practice loop.
+// SEEK01–SEEK03, LOOP01–LOOP02 and WAVE01–WAVE02: both roles seek over the song's waveform and share a practice loop.
 import assert from "node:assert/strict";
 import { live, paused, resumed, showControls } from "./guest-page.mjs";
 
@@ -14,10 +14,10 @@ const bounds = (start, end) => `${looping} &&
 
 export async function checkSeekAndLoop(alex, maya, host) {
     const clients = [alex, maya, host];
-    const everyone = async (expression, label) => {
+    const everyone = async (expression, label, timeout) => {
         for (const client of clients) {
             try {
-                await client.wait(expression, label);
+                await client.wait(expression, label, timeout);
             } catch (error) {
                 console.log("STATE", label, await client.js(`[${position}, document.querySelector('#loop').textContent,
                     document.querySelector('#loop-start-time').textContent, document.querySelector('#region').hidden,
@@ -30,9 +30,16 @@ export async function checkSeekAndLoop(alex, maya, host) {
     await everyone("!document.querySelector('#seek').disabled", "guests and host may seek");
     assert.equal(await alex.js("document.querySelector('#seek-duration').textContent"), "10:00");
 
+    // The loudness scan of the current song draws its waveform on every phone.
+    const drawn = `!document.querySelector('#wave').hidden && document.querySelector('#sound').hasAttribute('data-wave') &&
+        document.querySelectorAll('#wave i').length >= 24`;
+    await everyone(drawn, "the seek track draws the song's waveform", 60000);
+
     // A tap on the middle of the track, while playing.
     await alex.tap("#seek");
     await everyone(near(300, 8000), "the guest's pointer seek reaches everyone");
+    const playedShare = `document.querySelectorAll('#wave i.played').length / document.querySelectorAll('#wave i').length`;
+    await everyone(`${playedShare} > 0.4 && ${playedShare} < 0.65`, "the played bars follow the position");
 
     await host.tap("#pause");
     await everyone(paused, "paused");
@@ -77,5 +84,5 @@ export async function checkSeekAndLoop(alex, maya, host) {
     await maya.tap("#restart");
     await everyone(`${notLooping} && ${position} < 15000 && !document.querySelector('#seek').disabled`, "Restart clears it");
     await everyone(resumed, "Restart plays again");
-    console.log("PASS guest and host seek, five-second jumps, shared practice loop, restore and clearing");
+    console.log("PASS guest and host seek over the waveform, five-second jumps, shared practice loop, restore and clearing");
 }
