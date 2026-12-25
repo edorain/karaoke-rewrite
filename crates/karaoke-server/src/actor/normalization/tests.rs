@@ -116,6 +116,7 @@ fn example_analysis() -> Analysis {
             range_tenths: 30_i32,
             peak_tenths: Some(-20_i32),
             gains: vec![0_i32],
+            waveform: Vec::new(),
         }),
     }
 }
