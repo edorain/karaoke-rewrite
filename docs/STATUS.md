@@ -38,7 +38,7 @@
 
 ## Ticket and Your session contrast (2026-12-26)
 
-- At the human's request the yellow ticket left Songs in every state; Queue keeps it while someone is singing and hides it while the room is quiet (LAY04, LAY05). The Your next song, Downloading and Room is quiet ticket states went with it, along with their strings and the stamp style.
+- At the human's request the yellow ticket left Songs in every state; Queue always shows it: the singer while a song is loaded, and Room is quiet with Pick the first song (opening Songs) otherwise (LAY04, LAY05). The Your next song and Downloading ticket states went with it, along with their strings and the stamp style.
 - Your session: Save had dark text on the soft fill (the pair button rule overrode its gold), and disabled buttons faded to 55% opacity, which left Show join code on TV dark on dim gold while the TV was idle. Save is now gold when it can save and soft with light grey text when it cannot; disabled buttons in the sheet keep full opacity; the join code shown automatically while idle is a gold outline.
 - VERIFIED locally: Rust checks and the simulated-browser run. The Chromium ticket checks changed in a `test-change:` commit and run in GitHub checks. UNVERIFIED: the look on a phone.
 
