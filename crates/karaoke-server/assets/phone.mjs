@@ -501,18 +501,28 @@ function setLoop(start, end) {
     dispatch({ type: "set_practice_loop", play_token: seekRange.play_token, start_ms: first, end_ms: last });
 }
 
-// Queue's ticket: the song on the mic, or an invitation to pick the first song while the room is quiet.
+// Queue's ticket: your turn, your countdown to your next song, who is on the mic, or an invitation
+// to pick the first song while the room is quiet.
 function ticket(element, current) {
+    const ready = view.pending.filter(entry => !entry.downloading);
+    const mine = ready.findIndex(entry => entry.singer_id === member.clientId);
     element.dataset.go = current ? "sing" : "find";
     let label;
+    let title = current?.title;
     let detail;
-    if (!current) {
-        [label, detail] = [t("On the mic"), t("Pick the first song")];
-    } else if (current.singer_id === member.clientId) {
+    let stamp = null;
+    if (current && current.singer_id === member.clientId) {
         [label, detail] = [t("Your turn"), t("Adjust this song ›")];
-    } else {
+    } else if (mine >= 0) {
+        label = t("Your next song");
+        title = ready[mine].title;
+        detail = mine ? t("After {singer}", { singer: singerName(ready[mine - 1].singer_id) }) : t("Get ready to sing");
+        stamp = [mine ? String(mine) : t("Next"), mine ? t("ahead") : t("up")];
+    } else if (current) {
         const paused = view.playback.type === "paused";
         [label, detail] = [`${paused ? t("Paused") : t("On the mic")} · ${singerName(current.singer_id)}`, t("Adjust ›")];
+    } else {
+        [label, title, detail] = [t("On the mic"), t("Room is quiet"), t("Pick the first song")];
     }
     const text = document.createElement("span");
     text.className = "grow";
@@ -520,11 +530,19 @@ function ticket(element, current) {
     labelElement.className = "label";
     labelElement.textContent = label;
     const titleElement = document.createElement("strong");
-    titleElement.textContent = current ? current.title : t("Room is quiet");
+    titleElement.textContent = title;
     const detailElement = document.createElement("small");
     detailElement.textContent = detail;
     text.append(labelElement, titleElement, detailElement);
     element.replaceChildren(text);
+    if (stamp) {
+        const stampElement = document.createElement("span");
+        stampElement.className = "stamp";
+        const number = document.createElement("b");
+        number.textContent = stamp[0];
+        stampElement.append(number, stamp[1]);
+        element.append(stampElement);
+    }
 }
 
 function render(model, identity) {
