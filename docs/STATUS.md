@@ -1,5 +1,12 @@
 # Status
 
+## TV room notices (2026-12-25)
+
+- Approved by the human on 2026-12-25 from the [TV notices mockup](https://claude.ai/artifact/Pw5y3KVwvb9NAHBsmsL7fb): the corner card with all six events. Recorded as D23 with the [TV room notices](SPEC.md#tv-room-notices) rules.
+- Implemented. The actor turns accepted changes into notices (`tv_notices.rs`) and sends them over a bounded channel to the player worker, which keeps a board of them and draws one at a time in mpv overlay slot 44, beside the join QR (42) and the exit prompt (43). Up next uses the length mpv reports, which already reaches the actor for seeking.
+- VERIFIED. New tests cover each event's wording and target song, ordinals, quiet cases (skip into an empty queue, undo, short songs), turn-taking, the 6-second display, merged adds, song-bound notices waiting and expiring, renames, inert user text and fitting long and wide titles. Actor tests cover joins, renames, adds, skips, undo and Up next from the reported length. An opt-in test drew a card in real headless mpv 0.37 next to the QR without disturbing playback. The card layout was checked by rendering the same ASS events with libass through FFmpeg. `cargo nextest` passed with 237 tests and fourteen skipped. Formatting, clippy, documentation, dependency policy, unused dependencies, the JavaScript session test and both instrumental checks passed. The installer check fails the same 20 tests on the base commit in this environment (root user, no Compose).
+- UNVERIFIED. The card on the attached TV (font, size across a room, bright videos) and `just check-browser`, as no Chromium was available here; this change does not touch the phone pages. mpv draws overlay events without fades, so the card appears and disappears at once.
+
 ## Layered phone interface and guest-host parity (2026-12-24)
 
 - Approved by the human on 2026-12-24: build the [layered design](design/README.md) as the new interface, give guests its seek, jump and practice loop controls, keep only granular controls such as normalization for Host, and reuse one interface where Host mode reveals components. Recorded as [D22](adr/0016-guest-host-parity.md) with the [shared seek and practice loop](SPEC.md#phase-3-shared-seek-and-practice-loop) and [layered phone interface](SPEC.md#layered-phone-interface) rules.
