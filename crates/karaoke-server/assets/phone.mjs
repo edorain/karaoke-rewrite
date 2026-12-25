@@ -1236,6 +1236,25 @@ search.addEventListener("input", () => {
     resetYoutube();
     searchTimer = setTimeout(() => browse(), 180);
 });
+// With the keyboard up, the search hides the brand row, heading and tab bar so results get the room.
+// A keyboard counts as up when the visible viewport has shrunk well below its tallest height. Showing
+// them again waits a moment, so the layout does not move under a finger that just left the field.
+let tallestViewport = 0;
+let searchingTimer = null;
+function updateSearching() {
+    const viewport = globalThis.visualViewport;
+    const height = viewport?.height ?? innerHeight;
+    tallestViewport = Math.max(tallestViewport, height);
+    const keyboard = viewport ? height < tallestViewport * 0.8 : true;
+    const searching = document.activeElement === search && keyboard;
+    clearTimeout(searchingTimer);
+    if (searching) document.body.dataset.searching = "";
+    else if ("searching" in document.body.dataset) searchingTimer = setTimeout(() => delete document.body.dataset.searching, 250);
+}
+search.addEventListener("focus", updateSearching);
+search.addEventListener("blur", updateSearching);
+globalThis.visualViewport?.addEventListener("resize", updateSearching);
+addEventListener("orientationchange", () => { tallestViewport = 0; });
 searchClear.addEventListener("click", () => {
     setSearch("");
     search.focus();

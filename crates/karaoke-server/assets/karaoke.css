@@ -62,6 +62,11 @@ svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .block p{margin-top:7px}
 select,input[type=text],input[type=search]:not(#search){background:#211e2b;border:1px solid var(--rule);padding:8px;max-width:100%}
 .filters{margin-bottom:6px}.filters .pair label{flex:1;display:grid;gap:4px;font-size:14px;color:var(--muted)}
+/* While someone types a search with the keyboard up, the room above it goes to results: the
+   brand row, the heading and the tab bar step aside. */
+body[data-searching] #foreground-content header,body[data-searching] #connection,body[data-searching] #library-heading,body[data-searching] nav{display:none}
+body[data-searching] #find{padding-top:4px}
+#library-heading{font-size:clamp(28px,8.2vw,40px);margin:18px 0 16px}
 nav{position:fixed;z-index:21;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 40px),440px);background:#2d283a;color:var(--ink);gap:6px;padding:7px;border:1px solid #51475f;border-radius:999px;box-shadow:0 12px 38px #0008}
 nav button{flex:1;min-width:0;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:10px;color:#e4e0ef;font-size:16px;padding:14px 10px;border-radius:999px}
 nav [aria-current]{background:var(--gold);color:#222039}
