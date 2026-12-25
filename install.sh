@@ -15,22 +15,27 @@ confirm() {
     [[ $answer == [yY] || $answer == [yY][eE][sS] ]]
 }
 
+usage='Usage: ./install.sh [--local-build] [--reconfigure]'
+local_build=false
+# Saved answers are reused unless --reconfigure asks every question again.
+reuse=true
+for argument in "$@"; do
+    case $argument in
+        --local-build) [[ $local_build == false ]] || fail "$usage"; local_build=true ;;
+        --reconfigure) [[ $reuse == true ]] || fail "$usage"; reuse=false ;;
+        *) fail "$usage" ;;
+    esac
+done
 release_tag=
-case ${1:-} in
-    --local-build) [[ $# == 1 ]] || fail 'Usage: ./install.sh [--local-build]' ;;
-    '')
-        [[ $# == 0 ]] || fail 'Usage: ./install.sh [--local-build]'
-        if command -v git >/dev/null && ! git symbolic-ref -q HEAD >/dev/null 2>&1 &&
-            tags=$(git tag --points-at HEAD 2>/dev/null); then
-            while IFS= read -r tag; do
-                if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                    [[ -z $release_tag ]] || fail 'Multiple release tags identify this checkout. Use --local-build or check out a unique release.'
-                    release_tag=$tag
-                fi
-            done <<< "$tags"
-        fi ;;
-    *) fail 'Usage: ./install.sh [--local-build]' ;;
-esac
+if [[ $local_build == false ]] && command -v git >/dev/null && ! git symbolic-ref -q HEAD >/dev/null 2>&1 &&
+    tags=$(git tag --points-at HEAD 2>/dev/null); then
+    while IFS= read -r tag; do
+        if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            [[ -z $release_tag ]] || fail 'Multiple release tags identify this checkout. Use --local-build or check out a unique release.'
+            release_tag=$tag
+        fi
+    done <<< "$tags"
+fi
 
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires x86-64 Linux.'
 uid=$(id -u)
@@ -91,6 +96,16 @@ if [[ -f .env ]]; then
     done <<< "$environment"
 fi
 
+# Reuse a saved setting instead of asking, and say which value is kept.
+kept=false
+keep() {
+    local name=$1 label=$2
+    [[ $reuse == true && -n ${current[$name]:-} ]] || return 1
+    answer=${current[$name]}
+    printf 'Keeping %s: %s\n' "$label" "$answer"
+    kept=true
+}
+
 # Compose can accept named ports, but the karaoke server requires numeric ports.
 guest_port=${current[KARAOKE_GUEST_PORT]:-8787}
 host_port=${current[KARAOKE_HOST_PORT]:-8788}
@@ -111,7 +126,8 @@ absolute_path() {
     realpath -m -- "$value"
 }
 
-ask 'Song directory' "${current[KARAOKE_LIBRARY_ROOT]:-$HOME/Music/Karaoke}"
+keep KARAOKE_LIBRARY_ROOT 'song directory' ||
+    ask 'Song directory' "${current[KARAOKE_LIBRARY_ROOT]:-$HOME/Music/Karaoke}"
 library=$(absolute_path "$answer")
 selected[KARAOKE_LIBRARY_ROOT]=$library
 
@@ -123,28 +139,43 @@ route=$(ip -4 route show default)
 interface=$(awk 'NR == 1 {for(i=1;i<NF;i++) if($i=="dev") {print $(i+1); exit}}' <<< "$route")
 default_ip=$(awk -v interface="$interface" '$2==interface {split($4, address, "/"); print address[1]; exit}' <<< "$addresses")
 default_ip=${default_ip:-${ips[0]}}
-if [[ " ${ips[*]} " == *" ${current[KARAOKE_LAN_IP]:-not-configured} "* ]]; then
-    default_ip=${current[KARAOKE_LAN_IP]}
+saved_ip=${current[KARAOKE_LAN_IP]:-}
+if [[ -n $saved_ip && " ${ips[*]} " == *" $saved_ip "* ]]; then
+    default_ip=$saved_ip
+    keep KARAOKE_LAN_IP 'LAN address' && selected[KARAOKE_LAN_IP]=$answer
+elif [[ $reuse == true && -n $saved_ip ]]; then
+    printf 'Saved LAN address %s is not available on this machine now.\n' "$saved_ip"
 fi
-printf 'LAN addresses: %s\n' "${ips[*]}"
-while true; do
-    ask 'LAN address' "$default_ip"
-    if printf '%s\n' "${ips[@]}" | grep -Fxq -- "$answer"; then
-        selected[KARAOKE_LAN_IP]=$answer
-        break
-    fi
-    printf 'Choose one of the listed IPv4 addresses.\n' >&2
-done
+if [[ -z ${selected[KARAOKE_LAN_IP]:-} ]]; then
+    printf 'LAN addresses: %s\n' "${ips[*]}"
+    while true; do
+        ask 'LAN address' "$default_ip"
+        if printf '%s\n' "${ips[@]}" | grep -Fxq -- "$answer"; then
+            selected[KARAOKE_LAN_IP]=$answer
+            break
+        fi
+        printf 'Choose one of the listed IPv4 addresses.\n' >&2
+    done
+fi
 selected[KARAOKE_UID]=$uid
 selected[KARAOKE_GID]=$gid
 selected[KARAOKE_RUNTIME_DIR]=$XDG_RUNTIME_DIR
 selected[KARAOKE_WAYLAND_DISPLAY]=$wayland_display
-if command -v wlr-randr >/dev/null; then
-    wlr-randr | awk '/^[^[:space:]]/{print}' || printf 'Could not list TV outputs.\n' >&2
-elif command -v kscreen-doctor >/dev/null; then
-    kscreen-doctor -o || printf 'Could not list TV outputs.\n' >&2
+# An earlier run leaves KARAOKE_MPV_SCREEN out when automatic output was chosen.
+if keep KARAOKE_MPV_SCREEN 'TV output'; then
+    :
+elif [[ $reuse == true && -n ${current[COMPOSE_FILE]:-} && ! ${current[KARAOKE_MPV_SCREEN]+set} ]]; then
+    answer=
+    printf 'Keeping TV output: automatic\n'
+    kept=true
+else
+    if command -v wlr-randr >/dev/null; then
+        wlr-randr | awk '/^[^[:space:]]/{print}' || printf 'Could not list TV outputs.\n' >&2
+    elif command -v kscreen-doctor >/dev/null; then
+        kscreen-doctor -o || printf 'Could not list TV outputs.\n' >&2
+    fi
+    ask 'TV output (blank for automatic)' "${current[KARAOKE_MPV_SCREEN]:-}"
 fi
-ask 'TV output (blank for automatic)' "${current[KARAOKE_MPV_SCREEN]:-}"
 if [[ -n $answer ]]; then
     selected[KARAOKE_MPV_SCREEN]=$answer
 elif [[ ${current[KARAOKE_MPV_SCREEN]+set} ]]; then
@@ -193,20 +224,33 @@ preset=4
 if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
     preset=1
 fi
+preset_names=('' 'Mel-Band Roformer (NVIDIA CUDA)' 'HTDemucs (NVIDIA CUDA)' 'HTDemucs (CPU)' 'Basic playback')
 current_preset=${current[COMPOSE_FILE]:-}
+saved_preset=
 case ${current_preset%:compose.release.yaml} in
-    "$roformer") preset=1 ;;
-    "$cuda") preset=2 ;;
-    "$cpu") preset=3 ;;
-    "$base") preset=4 ;;
+    "$roformer") preset=1; saved_preset=1 ;;
+    "$cuda") preset=2; saved_preset=2 ;;
+    "$cpu") preset=3; saved_preset=3 ;;
+    "$base") preset=4; saved_preset=4 ;;
     '') if [[ -n ${current[KARAOKE_ROFORMER_MODEL_DIR]:-} && $preset == 1 ]]; then preset=1; fi ;;
     *) printf 'Existing custom COMPOSE_FILE: %s\n' "${current[COMPOSE_FILE]}"
        confirm 'Replace it with a standard karaoke preset?' n || fail 'Custom Compose configuration preserved.' ;;
 esac
+[[ $reuse == true ]] || saved_preset=
+first_pass=true
 while true; do
-    printf '\n1. Mel-Band Roformer (recommended, NVIDIA CUDA)\n2. HTDemucs (NVIDIA CUDA)\n3. HTDemucs (CPU)\n4. Basic playback\n'
-    ask 'Vocal separation' "$preset"
-    preset=$answer
+    # A saved preset that fails its checks below is asked about on the next pass.
+    if [[ $first_pass == true && -n $saved_preset ]]; then
+        preset=$saved_preset
+        printf 'Keeping vocal separation: %s\n' "${preset_names[preset]}"
+        kept=true
+    else
+        [[ $first_pass == true ]] || reuse=false
+        printf '\n1. Mel-Band Roformer (recommended, NVIDIA CUDA)\n2. HTDemucs (NVIDIA CUDA)\n3. HTDemucs (CPU)\n4. Basic playback\n'
+        ask 'Vocal separation' "$preset"
+        preset=$answer
+    fi
+    first_pass=false
     case $preset in
         1|2)
             if ! command -v nvidia-smi >/dev/null || ! nvidia-smi -L >/dev/null 2>&1; then
@@ -227,8 +271,10 @@ while true; do
         if [[ -z ${current[KARAOKE_ROFORMER_MODEL_DIR]:-} && -f target/separation-quality-study/models/$model_checkpoint ]]; then
             default_models=$PWD/target/separation-quality-study/models
         fi
-        printf 'Roformer requires an approximately 871 MB checkpoint and matching YAML.\n'
-        ask 'Roformer model directory' "$default_models"
+        if ! keep KARAOKE_ROFORMER_MODEL_DIR 'Roformer model directory'; then
+            printf 'Roformer requires an approximately 871 MB checkpoint and matching YAML.\n'
+            ask 'Roformer model directory' "$default_models"
+        fi
         models=$(absolute_path "$answer")
         [[ $models/ != "$library/"* ]] || fail 'Place the model directory outside the song library.'
         if [[ ! -e $models/$model_checkpoint || ! -e $models/$model_config ]]; then
@@ -246,7 +292,8 @@ while true; do
         selected[KARAOKE_ROFORMER_MODEL_DIR]=$models
     fi
     if [[ $preset != 4 ]]; then
-        ask 'Instrumental cache directory' "${current[KARAOKE_SEPARATOR_CACHE_DIR]:-$HOME/.cache/karaoke/instrumentals}"
+        keep KARAOKE_SEPARATOR_CACHE_DIR 'instrumental cache directory' ||
+            ask 'Instrumental cache directory' "${current[KARAOKE_SEPARATOR_CACHE_DIR]:-$HOME/.cache/karaoke/instrumentals}"
         cache=$(absolute_path "$answer")
         [[ $cache/ != "$library/"* && $library/ != "$cache/"* ]] || fail 'Place the cache outside the song library.'
         if [[ $preset == 1 ]]; then
@@ -274,6 +321,9 @@ while true; do
     selected[COMPOSE_PATH_SEPARATOR]=:
     break
 done
+if [[ $kept == true ]]; then
+    printf 'To change kept settings, run ./install.sh --reconfigure\n'
+fi
 
 # Preserve the original dotenv text and append only changed managed assignments.
 # Escape backslashes, quotes and interpolation within Compose double quotes.
