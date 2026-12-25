@@ -121,7 +121,8 @@ dialog input[type=search],dialog input[type=text],dialog select{width:100%}
 #name-form label{font-weight:700}
 #join-qr{display:flex;align-items:center;justify-content:center;gap:8px}
 #join-qr[aria-pressed=true]{background:var(--gold);color:#222039}
-.download-banner{background:var(--panel);border-radius:16px;padding:10px 12px;margin-top:12px;font-size:14px}
+/* DWF01: the requester's download stays in view while the card's list scrolls. */
+.download-banner{position:sticky;top:0;z-index:2;background:var(--panel);border-radius:16px;padding:10px 12px;margin-top:12px;font-size:14px}
 #notice{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));width:min(92%,480px);left:50%;transform:translateX(-50%);background:#c7f2d8;color:#202d27;z-index:22;padding:14px;border-radius:16px;box-shadow:0 6px 25px #22203922}
 #notice.error{background:#ffd6cc;color:#3b1510}
 .notice-close{flex:none;width:44px;min-height:44px;padding:0;border-radius:12px;font-size:18px;background:#3b151014}
