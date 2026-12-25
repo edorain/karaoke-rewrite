@@ -19,7 +19,7 @@ export async function checkVideoTiming(alex, maya, host) {
     };
     await shared("0 ms");
     for (const client of clients) {
-        assert(!await client.js("document.querySelector('#video-timing-control').open"), "video timing starts collapsed");
+        assert(await client.js("document.querySelector('#video-timing-control').open"), "video timing starts expanded");
         await openVideoTiming(client);
     }
     await alex.tap("#video-earlier");

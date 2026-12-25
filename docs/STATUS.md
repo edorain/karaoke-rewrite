@@ -31,6 +31,10 @@
 - Reported by the human on 2026-12-25: scrolling the Songs and Queue card stopped dead on lift-off. Cause: the card's list had `touch-action: none`, so every touch drag was scrolled by script, which has no momentum. Fixed: the list now scrolls natively, with `pan-y` once scrolled and `pan-down` at its top, so only a downward pull from the top is left to the card gesture; it is `none` while Now Playing is open. Where `pan-down` is unsupported, the list scrolls natively everywhere and the grip opens Now Playing. VERIFIED in the simulated-browser run (the touch-action follows the scroll position). Momentum on a real phone is UNVERIFIED.
 - Released by the human on 2026-12-25 and implemented: each host normalization setting now shows its name and value above a − slider + row, instead of the minus and plus stacked above and below the slider. The browser's tap highlight is off and a mouse or touch focus draws no outline, while the keyboard focus ring stays. At the human's request, Now Playing opens on Sound. VERIFIED in the simulated-browser run (row order and label, Sound selected first, tab keys from Sound). The look on a real phone is UNVERIFIED.
 
+## Video timing open by default (2026-12-25)
+
+- Requested by the human on 2026-12-25: the Advanced video timing section in the Lyrics tab is expanded when the page loads instead of collapsed (LAY03). It still collapses when its summary is tapped. The Chromium video timing check now expects it expanded, in a reviewed `test-change:` commit.
+
 ## Release packaging (2026-12-21)
 
 - Approved: public GHCR, versioned `vX.Y.Z` tags, explicit updates, and first publication as `v0.1.0`. Tagged release checkouts pull one of four preset images; development branches and `--local-build` use the existing local build. The release override removes the build configuration and keeps a fixed image reference for all services and offline restarts. Roformer assets remain operator-supplied.
