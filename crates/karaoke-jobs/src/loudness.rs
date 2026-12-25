@@ -8,6 +8,12 @@ use tokio_util::sync::CancellationToken;
 
 const REPORT_LIMIT: u64 = 16 * 1024 * 1024;
 const MEASUREMENT_LIMIT: Duration = Duration::from_secs(600);
+/// Most points in a waveform outline.
+pub const WAVEFORM_POINTS: usize = 200;
+/// Loudness below the loudest point that still draws, in tenths of a LU.
+const WAVEFORM_RANGE_TENTHS: i32 = 300;
+/// Momentary loudness at or below this level draws nothing, in tenths of a LUFS.
+const WAVEFORM_SILENCE_TENTHS: i32 = -700;
 
 /// Whole-track measurements and the study's smoothed gain, in millidecibels.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,6 +26,9 @@ pub struct Loudness {
     pub peak_tenths: Option<i32>,
     /// Gain points at one-second intervals, starting at one second.
     pub gains: Vec<i32>,
+    /// Outline of the momentary loudness over the whole track, from 0 to
+    /// 100, with at most [`WAVEFORM_POINTS`] evenly spaced points.
+    pub waveform: Vec<u8>,
 }
 
 /// Container format of an opened audio source.
@@ -115,6 +124,7 @@ fn parse(report: &str) -> io::Result<Loudness> {
 fn parse_raw(report: &str) -> io::Result<(Loudness, Vec<i32>)> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid loudness report");
     let mut levels = Vec::new();
+    let mut momentary = Vec::new();
     let (frames, summary) = report.rsplit_once("Summary:").ok_or_else(invalid)?;
     for line in frames
         .lines()
@@ -123,6 +133,9 @@ fn parse_raw(report: &str) -> io::Result<(Loudness, Vec<i32>)> {
         let Some(time) = value(line, "t:").and_then(|time| time.parse::<f64>().ok()) else {
             continue;
         };
+        if let Some(level) = value(line, "M:").and_then(tenths) {
+            momentary.push(level);
+        }
         if (time - time.round()).abs() < 0.025_f64 && time >= 0.975_f64 {
             levels.push(tenths(value(line, "S:").ok_or_else(invalid)?).ok_or_else(invalid)?);
         }
@@ -146,9 +159,45 @@ fn parse_raw(report: &str) -> io::Result<(Loudness, Vec<i32>)> {
             range_tenths,
             peak_tenths,
             gains: envelope(&levels, NormalizationSettings::default()),
+            waveform: waveform(&momentary),
         },
         levels,
     ))
+}
+
+/// Reduces momentary loudness, sampled every 100 ms, to an outline relative
+/// to the track's loudest point. Each point keeps the loudest sample it covers.
+fn waveform(momentary: &[i32]) -> Vec<u8> {
+    let count = momentary.len().min(WAVEFORM_POINTS);
+    let points: Vec<i32> = (0..count)
+        .filter_map(|index| {
+            let start = index.checked_mul(momentary.len())?.checked_div(count)?;
+            let end = index
+                .checked_add(1)?
+                .checked_mul(momentary.len())?
+                .checked_div(count)?
+                .max(start.checked_add(1)?);
+            momentary.get(start..end)?.iter().copied().max()
+        })
+        .collect();
+    let Some(loudest) = points.iter().copied().max() else {
+        return Vec::new();
+    };
+    if loudest <= WAVEFORM_SILENCE_TENTHS {
+        return vec![0; points.len()];
+    }
+    let floor = loudest.saturating_sub(WAVEFORM_RANGE_TENTHS);
+    points
+        .iter()
+        .map(|&level| {
+            let above = level.clamp(floor, loudest).saturating_sub(floor);
+            let scaled = above
+                .saturating_mul(100)
+                .checked_div(WAVEFORM_RANGE_TENTHS)
+                .unwrap_or_default();
+            u8::try_from(scaled).unwrap_or(u8::MAX)
+        })
+        .collect()
 }
 
 fn value<'a>(line: &'a str, label: &str) -> Option<&'a str> {
@@ -255,6 +304,42 @@ mod tests {
         assert_eq!(analysis.peak_tenths, Some(-12_i32));
         assert_eq!(analysis.gains, vec![3_000_i32, 3_000_i32]);
         assert!(parse("no audio").is_err());
+    }
+
+    #[test]
+    fn ffmpeg_report_outlines_momentary_loudness_against_the_loudest_point() {
+        let report = "[Parsed_ebur128_1 @ 0] t: 0.0999792  TARGET:-23 LUFS    M:-120.7 S:-120.7     I: -70.0 LUFS       LRA:   0.0 LU  FTPK: -20.0 dBFS  TPK: -20.0 dBFS\n\
+            [Parsed_ebur128_1 @ 0] t: 0.199979   TARGET:-23 LUFS    M: -26.8 S:-120.7     I: -26.8 LUFS       LRA:   0.0 LU  FTPK: -20.1 dBFS  TPK: -20.0 dBFS\n\
+            [Parsed_ebur128_1 @ 0] t: 0.299979   TARGET:-23 LUFS    M: -11.8 S:-120.7     I: -20.0 LUFS       LRA:   0.0 LU  FTPK: -2.0 dBFS  TPK: -2.0 dBFS\n\
+            [Parsed_ebur128_1 @ 0] t: 0.399979   TARGET:-23 LUFS    M: -60.0 S:-120.7     I: -20.0 LUFS       LRA:   0.0 LU  FTPK: -40.0 dBFS  TPK: -2.0 dBFS\n\
+            [Parsed_ebur128_1 @ 0] Summary:\n\
+            Integrated loudness:\n I: -20.0 LUFS\n Threshold: -30.0 LUFS\n Loudness range:\n LRA: 1.0 LU\n True peak:\n Peak: -2.0 dBFS\n";
+        let analysis = parse(report).expect("valid report");
+        assert_eq!(analysis.waveform, vec![0_u8, 50_u8, 100_u8, 0_u8]);
+    }
+
+    #[test]
+    fn waveform_keeps_the_loudest_sample_of_each_point() {
+        let momentary: Vec<i32> = (0_i32..1_000_i32)
+            .map(|index| {
+                if index % 5_i32 == 0_i32 {
+                    -100_i32
+                } else {
+                    -400_i32
+                }
+            })
+            .collect();
+        let outline = waveform(&momentary);
+        assert_eq!(outline.len(), WAVEFORM_POINTS);
+        assert!(outline.iter().all(|&point| point == 100_u8));
+        let quiet = waveform(&[-400_i32, -250_i32, -100_i32]);
+        assert_eq!(quiet, vec![0_u8, 50_u8, 100_u8]);
+    }
+
+    #[test]
+    fn waveform_is_flat_for_silence_and_empty_without_samples() {
+        assert_eq!(waveform(&[-1_207_i32; 12]), vec![0_u8; 12]);
+        assert_eq!(waveform(&[]), Vec::<u8>::new());
     }
 }
 

@@ -9,7 +9,9 @@ mod loudness;
 mod separator;
 
 pub use downloader::{DownloadWork, Downloader, Transfer, VideoMatch, YtDlp};
-pub use loudness::{Loudness, LoudnessFormat, analyze_loudness, analyze_loudness_raw, envelope};
+pub use loudness::{
+    Loudness, LoudnessFormat, WAVEFORM_POINTS, analyze_loudness, analyze_loudness_raw, envelope,
+};
 
 pub use separator::{PreparedAudio, Separator};
 

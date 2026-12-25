@@ -71,6 +71,13 @@ impl Session {
                 self.disconnect(id);
             }
         }
+        if let Some(song) = self
+            .state
+            .current()
+            .map(|current| current.entry.song.clone())
+        {
+            self.publish_waveforms(&song);
+        }
         if let Some((resume, position, connection)) = self.seek.resume.take()
             && resume == token
         {
