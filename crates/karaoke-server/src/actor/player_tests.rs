@@ -273,3 +273,76 @@ mod seek {
         );
     }
 }
+
+fn receipt(
+    frames: &mut mpsc::Receiver<karaoke_protocol::ServerMessage>,
+    id: u64,
+) -> Option<karaoke_protocol::ServerMessage> {
+    use karaoke_protocol::ServerMessage;
+    std::iter::from_fn(|| frames.try_recv().ok()).find(|frame| {
+        matches!(frame, ServerMessage::Accepted { command_id, .. } | ServerMessage::Rejected { command_id, .. } if *command_id == id)
+    })
+}
+
+#[test]
+fn a_position_update_does_not_make_a_queue_edit_stale() {
+    use karaoke_protocol::{ServerMessage, WireRejection};
+    use std::time::Duration;
+
+    let song = SongId::new("song.mp4".to_owned()).expect("valid library path");
+    let mut session = Session::new(BTreeSet::from([song.clone()]));
+    let (desired, updates) = watch::channel(Desired::default());
+    session.player = Some(desired);
+    let (outbound, mut frames) = mpsc::channel(64);
+    let guest = session
+        .join(WireRole::Guest, None, outbound, CancellationToken::new())
+        .expect("guest joins");
+    for command_id in 1..=3 {
+        let command = Intent::AddToQueue {
+            song_id: song.as_str().to_owned(),
+        };
+        let expected_revision = None;
+        session.command(
+            guest,
+            ReceiptRequest {
+                command_id,
+                expected_revision,
+                command,
+            },
+        );
+    }
+    let token = updates.borrow().track.clone().expect("loaded").token;
+    session.player_observed(PlaybackObservation::Loaded(token));
+    let shown = session.state.revision().get();
+    let elapsed = Duration::from_secs(4);
+    session.player_observed(PlaybackObservation::Position { token, elapsed });
+    assert!(
+        session.state.revision().get() > shown,
+        "the position advanced the revision"
+    );
+    let entry = session.state.pending()[1].id.get();
+    let reorder = |command_id| ReceiptRequest {
+        command_id,
+        expected_revision: Some(shown),
+        command: Intent::Reorder { entry, after: None },
+    };
+    session.command(guest, reorder(4));
+    assert!(
+        matches!(
+            receipt(&mut frames, 4),
+            Some(ServerMessage::Accepted { .. })
+        ),
+        "a reorder against the displayed queue is accepted"
+    );
+    session.command(guest, reorder(5));
+    assert!(
+        matches!(
+            receipt(&mut frames, 5),
+            Some(ServerMessage::Rejected {
+                reason: WireRejection::Stale,
+                ..
+            })
+        ),
+        "a queue that changed since is still stale"
+    );
+}

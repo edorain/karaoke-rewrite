@@ -7,8 +7,8 @@ use std::{
 };
 
 use karaoke_core::{
-    Applied, ClientId, Command, Ctx, DisplayName, EntryId, PlayToken, PlaybackObservation, SongId,
-    State, Volume, apply, apply_player_event, register_singer,
+    Applied, ClientId, Command, Ctx, DisplayName, EntryId, Event, PlayToken, PlaybackObservation,
+    SongId, State, Volume, apply, apply_player_event, register_singer,
 };
 use karaoke_jobs::JobId;
 use karaoke_protocol::{
@@ -212,6 +212,9 @@ pub(crate) struct Session {
     last_connection: u64,
     last_singer: u64,
     last_entry: u64,
+    /// The last revision that changed more than the playback position. An expected revision is
+    /// stale only when something other than position updates happened since it.
+    edited_revision: u64,
 }
 
 impl Session {
@@ -243,6 +246,7 @@ impl Session {
             last_connection: 0,
             last_singer: 0,
             last_entry: 0,
+            edited_revision: 0,
         }
     }
 
@@ -548,10 +552,9 @@ impl Session {
         if role != WireRole::Host && request.command.requires_host() {
             return Some(Outcome::Rejected(WireRejection::Forbidden));
         }
-        if request
-            .expected_revision
-            .is_some_and(|expected| expected != self.state.revision().get())
-        {
+        if request.expected_revision.is_some_and(|expected| {
+            expected < self.edited_revision || expected > self.state.revision().get()
+        }) {
             return Some(Outcome::Rejected(WireRejection::Stale));
         }
         if matches!(
@@ -692,6 +695,13 @@ impl Session {
             overlay.send_replace(applied.state.join_qr());
         }
         self.state = applied.state;
+        if !applied
+            .events
+            .iter()
+            .all(|event| matches!(event, Event::PlaybackPosition { .. }))
+        {
+            self.edited_revision = self.state.revision().get();
+        }
         if load_changed {
             self.reset_audio();
             self.reset_tuning();
