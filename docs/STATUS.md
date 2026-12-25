@@ -1,5 +1,13 @@
 # Status
 
+## Seek track waveform (2026-12-25)
+
+- Requested by the human on 2026-12-25: make the seek bar a waveform like SoundCloud. The human picked the centred-bars look from two mockups. Recorded as [D24](06-DECISIONS-FOR-THE-HUMAN.md) with the [seek track waveform rules](SPEC.md#phase-3-seek-track-waveform).
+- Implemented. The existing loudness analysis also keeps a 200-point outline of each song's momentary loudness, per audio variant, with no extra decoding. Once the current load has a seek range, every connection receives a `waveform` frame for each measured variant of the current song, live when analysis finishes and on reconnect. The phone draws the outline of the playing audio as rounded centred bars under the playhead, tints the bars a drag would skip or rewind across, shows a time bubble while dragging, and keeps the plain bar until an outline arrives.
+- VERIFIED. New Rust tests cover outline scaling against the loudest point, the loudest sample per point, silence, the wire frame, both roles receiving only the current song's outline after the seek range, live publication and no frame for a failed analysis. New JavaScript tests cover the frame reaching the page and bar fitting. The Chromium seek test gained checks for the drawn track and the played share after a seek, in a reviewed `test-change:` commit.
+- VERIFIED end to end: the native server with real FFmpeg and headless mpv 0.37 sent a loopback client the seek range and then a 200-point `waveform` frame for a 30-second song that alternates quiet and loud every five seconds, with the outline alternating between 13 and 100 to match. `just check` passed every step except the installer checks, which fail in this environment (root user, no Compose 5.8.1) as on the base commit, and `check-browser`, which needs Chromium.
+- UNVERIFIED. The drawn bars in a real browser and on a physical phone.
+
 ## Layered phone interface and guest-host parity (2026-12-24)
 
 - Approved by the human on 2026-12-24: build the [layered design](design/README.md) as the new interface, give guests its seek, jump and practice loop controls, keep only granular controls such as normalization for Host, and reuse one interface where Host mode reveals components. Recorded as [D22](adr/0016-guest-host-parity.md) with the [shared seek and practice loop](SPEC.md#phase-3-shared-seek-and-practice-loop) and [layered phone interface](SPEC.md#layered-phone-interface) rules.
