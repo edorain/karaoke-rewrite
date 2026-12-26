@@ -2,11 +2,19 @@ name: Workspace check
 
 "on":
   push:
+    branches:
+      - main
   pull_request:
   workflow_call:
 
 permissions:
   contents: read
+
+# A new push to a pull request replaces its unfinished check. Pushes to main
+# and release calls each keep their own run.
+concurrency:
+  group: workspace-check-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -27,11 +35,16 @@ jobs:
           version=$(docker compose version --short)
           test "${version#v}" = 5.8.1
       - name: Install verification tools
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: just@1.59.0,cargo-nextest@0.9.151,cargo-deny@0.22.2,cargo-machete@0.10.1
+          fallback: none
+      - name: Verify verification tool versions
         run: |
-          cargo install --locked --version 1.59.0 just
-          cargo install --locked --version 0.9.151 cargo-nextest
-          cargo install --locked --version 0.22.2 cargo-deny
-          cargo install --locked --version 0.10.1 cargo-machete
+          just --version | grep -F " 1.59.0"
+          cargo nextest --version | grep -F " 0.9.151"
+          cargo deny --version | grep -F " 0.22.2"
+          cargo machete --version | grep -F "0.10.1"
       - name: Install the browser test player
         run: |
           sudo apt-get update
