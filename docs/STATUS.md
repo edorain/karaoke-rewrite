@@ -1,5 +1,11 @@
 # Status
 
+## Faster hosted checks (2026-12-26)
+
+- Asked by the human on 2026-12-25: why the GitHub checks take so long. Measured on recent runs of the workspace check: about 9.5 to 12 minutes each, of which building just, cargo-nextest, cargo-deny and cargo-machete from source took 5m50s to 7m30s and `just check` itself about 2m45s to 3m15s (the Chromium regressions about 1m40s of that). Every push to a pull request branch also started two identical runs, one for the push and one for the pull request.
+- Changed CI only: the four tools now install from their upstream prebuilt releases at the same pinned versions, verified by hash, with a version check after install; push runs are limited to main, so each pull request push runs once; a newer push to a pull request cancels its unfinished run. `just check` and the loopback WebSocket test run unchanged.
+- Not done: a Rust build cache, because compiling takes about 40 seconds of the run and restoring the target directory would cost a similar time; running the Chromium regressions in a parallel job, because it would mean listing the `just check` steps in the workflow instead of the justfile.
+
 ## Queue drag by touch (2026-12-25)
 
 - Reported by the human on 2026-12-25: reordering by drag and drop in the phone's Queue did not work. Cause: the handle used only native HTML drag and drop, which phones do not start from a finger, and the card's list took the finger as a scroll. Fixed: a mouse keeps native drag and drop; touch and pen now follow the pointer on the handle, which holds the gesture so neither the list nor the card moves, shows the same insertion edge, scrolls the list near its edges and sends the same Q02 move on lift-off. The handle's touch area is taller.
