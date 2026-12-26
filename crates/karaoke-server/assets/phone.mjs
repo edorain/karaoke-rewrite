@@ -17,7 +17,6 @@ const currentSinger = pick("current-singer");
 const playerIdle = pick("player-idle");
 const playbackGroup = pick("playback-group");
 const loopGroup = pick("loop-group");
-const findTicket = pick("find-ticket");
 const lineTicket = pick("line-ticket");
 const time = pick("time");
 const seek = pick("seek");
@@ -502,32 +501,28 @@ function setLoop(start, end) {
     dispatch({ type: "set_practice_loop", play_token: seekRange.play_token, start_ms: first, end_ms: last });
 }
 
+// Queue's ticket: your turn, your countdown to your next song, who is on the mic, or an invitation
+// to pick the first song while the room is quiet.
 function ticket(element, current) {
     const ready = view.pending.filter(entry => !entry.downloading);
     const mine = ready.findIndex(entry => entry.singer_id === member.clientId);
+    element.dataset.go = current ? "sing" : "find";
     let label;
-    let title;
+    let title = current?.title;
     let detail;
     let stamp = null;
-    element.dataset.go = "line";
-    if (!current && view.pending.some(entry => entry.downloading)) {
-        element.replaceChildren(t("Downloading your song · View queue ›"));
-        return;
-    }
     if (current && current.singer_id === member.clientId) {
-        element.dataset.go = "sing";
-        [label, title, detail] = [t("Your turn"), current.title, t("Adjust this song ›")];
-    } else if (mine < 0 || element === lineTicket) {
-        if (element === lineTicket) element.dataset.go = "sing";
-        const paused = view.playback.type === "paused";
-        label = current ? `${paused ? t("Paused") : t("On the mic")} · ${singerName(current.singer_id)}` : t("On the mic");
-        title = current ? current.title : t("Room is quiet");
-        detail = current ? (element === lineTicket ? t("Adjust ›") : t("View queue ›")) : t("Pick the first song");
-    } else {
+        [label, detail] = [t("Your turn"), t("Adjust this song ›")];
+    } else if (mine >= 0) {
         label = t("Your next song");
         title = ready[mine].title;
         detail = mine ? t("After {singer}", { singer: singerName(ready[mine - 1].singer_id) }) : t("Get ready to sing");
         stamp = [mine ? String(mine) : t("Next"), mine ? t("ahead") : t("up")];
+    } else if (current) {
+        const paused = view.playback.type === "paused";
+        [label, detail] = [`${paused ? t("Paused") : t("On the mic")} · ${singerName(current.singer_id)}`, t("Adjust ›")];
+    } else {
+        [label, title, detail] = [t("On the mic"), t("Room is quiet"), t("Pick the first song")];
     }
     const text = document.createElement("span");
     text.className = "grow";
@@ -602,10 +597,9 @@ function render(model, identity) {
     profilePicture.querySelector("use").setAttribute("href", picture ? `#picture-${picture}` : "#i-person");
     for (const choice of pictureChoices) choice.setAttribute("aria-pressed", String(Number(choice.dataset.picture) === picture));
 
-    findTicket.hidden = Boolean(search.value.trim());
-    ticket(findTicket, current);
-    lineTicket.hidden = !current;
-    if (current) ticket(lineTicket, current);
+    // The ticket lives on Queue only.
+    lineTicket.hidden = false;
+    ticket(lineTicket, current);
 
     if (previous?.pending !== view.pending || previous?.singers !== view.singers || previousMember?.role !== member.role
         || previousMember?.clientId !== member.clientId) {
@@ -1285,7 +1279,6 @@ search.addEventListener("input", () => {
     nextOffset = null;
     songs.replaceChildren();
     more.hidden = true;
-    findTicket.hidden = Boolean(search.value.trim()) || !view;
     write(libraryStatus, t("Searching…"));
     resetYoutube();
     searchTimer = setTimeout(() => browse(), 180);
